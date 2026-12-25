@@ -581,6 +581,42 @@ function ensure50DemoUsers(data) {
   return data;
 }
 
+const FEED_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+const OWN_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+
+function pruneExpiredPosts(data) {
+  if (!data || !Array.isArray(data.posts)) return false;
+  const now = Date.now();
+  const { mediaDir } = getMasterStoragePaths();
+  let removedAny = false;
+  const keptPosts = [];
+
+  for (const post of data.posts) {
+    const createdMs = new Date(post.createdAt || 0).getTime();
+    const ageMs = now - createdMs;
+    if (createdMs > 0 && ageMs >= OWN_RETENTION_MS) {
+      removedAny = true;
+      // Delete only posting media files (pic, video, audio, file) — NEVER touch user profile/account/wallet
+      for (const m of post.media || []) {
+        if (m && m.filename) {
+          const fp = path.join(mediaDir, path.basename(m.filename));
+          try {
+            if (fs.existsSync(fp)) fs.unlinkSync(fp);
+          } catch (_) {}
+        }
+      }
+      continue;
+    }
+    keptPosts.push(post);
+  }
+
+  if (removedAny) {
+    data.posts = keptPosts;
+    data.updatedAt = new Date().toISOString();
+  }
+  return removedAny;
+}
+
 function readData() {
   const { dataFile } = getMasterStoragePaths();
   if (!fs.existsSync(dataFile)) {
@@ -602,7 +638,11 @@ function readData() {
     return initial;
   }
   try {
-    return normalizeData(JSON.parse(fs.readFileSync(dataFile, 'utf8')));
+    const parsed = normalizeData(JSON.parse(fs.readFileSync(dataFile, 'utf8')));
+    if (pruneExpiredPosts(parsed)) {
+      fs.writeFileSync(dataFile, JSON.stringify(parsed, null, 2), 'utf8');
+    }
+    return parsed;
   } catch (e) {
     console.error('Failed to parse data file, resetting:', e.message);
     const initial = getInitialData();
@@ -763,14 +803,20 @@ function buildClientPayload(data, activeUser) {
       };
     });
 
+  const nowMs = Date.now();
   const posts = data.posts
     .filter((p) => p.approvalStatus !== 'pending' || p.authorId === activeUser.id)
-    .map((p) => ({
-      ...p,
-      dislikes: Array.isArray(p.dislikes) ? p.dislikes : [],
-      likedByMe: Array.isArray(p.likes) && p.likes.includes(activeUser.id),
-      dislikedByMe: Array.isArray(p.dislikes) && p.dislikes.includes(activeUser.id),
-    }));
+    .map((p) => {
+      const createdMs = new Date(p.createdAt || 0).getTime();
+      const ageMs = createdMs > 0 ? nowMs - createdMs : 0;
+      return {
+        ...p,
+        inFeed: ageMs < FEED_RETENTION_MS,
+        dislikes: Array.isArray(p.dislikes) ? p.dislikes : [],
+        likedByMe: Array.isArray(p.likes) && p.likes.includes(activeUser.id),
+        dislikedByMe: Array.isArray(p.dislikes) && p.dislikes.includes(activeUser.id),
+      };
+    });
 
   const safeActive = sanitizeUser(activeUser);
   safeActive.dailyPostLimit = getUserDailyPostLimit(activeUser);
