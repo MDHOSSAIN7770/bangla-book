@@ -324,7 +324,7 @@ function getInitialData() {
 
 // Migrate legacy single-user file if found
 const USER_LEVEL_OPTIONS = [
-  'SUSER',
+  'User',
   'MEMBER',
   'LEVEL 01',
   'LEVEL 02',
@@ -337,6 +337,7 @@ const USER_LEVEL_OPTIONS = [
 ];
 
 const LEVEL_DAILY_POST_LIMITS = {
+  User: 10,
   SUSER: 10,
   MEMBER: 10,
   'LEVEL 01': 12,
@@ -353,12 +354,13 @@ const SIX_MONTHS_MS = 180 * 24 * 60 * 60 * 1000;
 
 function normalizeRoleLevel(raw) {
   if (typeof raw === 'number') {
-    const mapNum = { 0: 'SUSER', 1: 'LEVEL 01', 2: 'LEVEL 02', 3: 'LEVEL 03', 4: 'LEVEL 04', 5: 'LEVEL 05' };
-    return mapNum[raw] || 'SUSER';
+    const mapNum = { 0: 'User', 1: 'LEVEL 01', 2: 'LEVEL 02', 3: 'LEVEL 03', 4: 'LEVEL 04', 5: 'LEVEL 05' };
+    return mapNum[raw] || 'User';
   }
   const str = String(raw || '').trim();
+  if (str.toLowerCase() === 'suser' || str.toLowerCase() === 'user') return 'User';
   const found = USER_LEVEL_OPTIONS.find((opt) => opt.toLowerCase() === str.toLowerCase());
-  return found || 'SUSER';
+  return found || 'User';
 }
 
 function getUserDailyPostLimit(user) {
@@ -1336,7 +1338,7 @@ app.post('/api/users/register', (req, res) => {
 
   const cleanName = name.trim();
   const rawHandle = cleanName.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'user';
-  const resolvedLevel = normalizeRoleLevel(roleLevel || 'SUSER');
+  const resolvedLevel = normalizeRoleLevel(roleLevel || 'User');
   const hashedPassword = password && String(password).trim() ? hashPassword(String(password).trim()) : '';
   const newUser = {
     id: `user-${Date.now()}`,
@@ -2308,7 +2310,7 @@ app.post('/api/admin/posts/:id/approve', (req, res) => {
   });
 });
 
-// Admin ONLY: Set User Level (SUSER, MEMBER, LEVEL 01..06, Director, Investor)
+// Admin ONLY: Set User Level (User, MEMBER, LEVEL 01..06, Director, Investor)
 app.post('/api/admin/users/:id/level', (req, res) => {
   if (!requireAdmin(req, res)) return;
   const data = readData();
