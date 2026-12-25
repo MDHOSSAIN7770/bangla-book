@@ -3260,13 +3260,27 @@ function renderAdminDashboard() {
                 <span class="${p.approvalStatus === 'pending' ? 'status-badge-restricted' : 'status-badge-active'}" style="margin-left:6px;">
                   ${p.approvalStatus === 'pending' ? 'PENDING' : 'APPROVED ✓'}
                 </span>
+                ${Number(p.paidBdt || 0) > 0 ? `<span class="badge-green" style="margin-left:4px;">Paid ৳${Number(p.paidBdt).toFixed(2)}</span>` : ''}
               </span>
               <span class="small">${escapeHtml((p.content || '[Media Post]').slice(0, 140))}</span>
               <span class="muted small">${(p.likes || []).length} Likes • ${(p.dislikes || []).length} Dislikes • ${(p.comments || []).length} Comments • ${(p.media || []).length} Files</span>
             </div>
-            <div class="admin-action-bar" style="flex-wrap:wrap;gap:6px;">
-              <button class="btn btn-green small" style="padding:5px 10px;font-size:0.78rem;" onclick="adminApprovePostWithPayment('${escapeHtml(p.id)}','${escapeHtml(p.authorId)}','content')" title="Approve post & add +10 TK content payment">✅ Approve & +৳10</button>
-              <button class="btn" style="background:#1D4ED8;color:#fff;padding:5px 10px;font-size:0.78rem;" onclick="openAdminWalletBox('${escapeHtml(p.authorId)}')" title="Open BDT / Points / USD payment box for this author">💰 Add Payment</button>
+            <div class="admin-action-bar" style="flex-wrap:wrap;gap:6px;align-items:center;">
+              <select id="adminPostPaySelect_${escapeHtml(p.id)}" class="text-input" style="width:auto;padding:4px 8px;font-size:0.78rem;" onchange="onAdminPostPaySelectChange('${escapeHtml(p.id)}')" title="Select TK payment amount">
+                <option value="10">10 TK</option>
+                <option value="1">1 TK</option>
+                <option value="3">3 TK</option>
+                <option value="5">5 TK</option>
+                <option value="7">7 TK</option>
+                <option value="12">12 TK</option>
+                <option value="15">15 TK</option>
+                <option value="18">18 TK</option>
+                <option value="20">20 TK</option>
+                <option value="manual">Manual...</option>
+              </select>
+              <input type="number" id="adminPostPayManual_${escapeHtml(p.id)}" class="text-input hidden" step="0.01" min="0" placeholder="TK" style="width:74px;padding:4px 6px;font-size:0.78rem;" />
+              <button class="btn btn-green small" style="padding:5px 10px;font-size:0.78rem;" onclick="adminPaySelectedPost('${escapeHtml(p.id)}')" title="Approve post & pay selected TK amount">💰 Pay & Approve</button>
+              <button class="btn" style="background:#1D4ED8;color:#fff;padding:5px 10px;font-size:0.78rem;" onclick="openAdminWalletBox('${escapeHtml(p.authorId)}')" title="Open full BDT / Points / USD box">Manual Box</button>
               <button class="admin-mini-btn" onclick="adminEditPost('${escapeHtml(p.id)}')">Edit Post</button>
               <button class="admin-mini-btn danger" onclick="adminDeletePost('${escapeHtml(p.id)}')">Delete Post</button>
             </div>
@@ -3274,6 +3288,46 @@ function renderAdminDashboard() {
         )
         .join('')
     : '<div class="empty-state">No matching posts found.</div>';
+}
+
+function onAdminPostPaySelectChange(postId) {
+  const sel = document.getElementById(`adminPostPaySelect_${postId}`);
+  const inp = document.getElementById(`adminPostPayManual_${postId}`);
+  if (!sel || !inp) return;
+  inp.classList.toggle('hidden', sel.value !== 'manual');
+  if (sel.value === 'manual') inp.focus();
+}
+
+async function adminPaySelectedPost(postId) {
+  if (!adminToken) return showToast('Unlock Admin Panel first.');
+  const sel = document.getElementById(`adminPostPaySelect_${postId}`);
+  const inp = document.getElementById(`adminPostPayManual_${postId}`);
+  let amountBdt = 0;
+  if (sel && sel.value === 'manual') {
+    amountBdt = Number(inp ? inp.value : 0);
+  } else {
+    amountBdt = Number(sel ? sel.value : 10);
+  }
+  if (!Number.isFinite(amountBdt) || amountBdt < 0) {
+    return showToast('Enter a valid TK amount.');
+  }
+  const res = await fetch(`/api/admin/posts/${encodeURIComponent(postId)}/pay`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ amountBdt }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Could not approve payment.');
+  adminOverview = {
+    ...adminOverview,
+    users: json.users || adminOverview.users,
+    posts: json.posts || adminOverview.posts,
+    paymentLedger: json.paymentLedger || adminOverview.paymentLedger,
+  };
+  if (json.data) appData = json.data;
+  renderAll();
+  renderAdminDashboard();
+  showToast(`Approved post & added +৳${Number(amountBdt).toFixed(2)} BDT to author's Top Bar! 💰`);
 }
 
 function adminReviewUser(userId) {
