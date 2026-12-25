@@ -1472,6 +1472,7 @@
               <button type="button" class="pill" id="adminTabPayment" onclick="switchAdminTab('payment')">💰 PAYMENT URLS (<span id="adminPendingPostsCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabAi" onclick="switchAdminTab('ai')">🤖 ANWAR AI Review (<span id="adminAiCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabBot" onclick="switchAdminTab('bot')">📰 MASSBD Bot (<span id="adminBotPendingCount">0</span>)</button>
+              <button type="button" class="pill" id="adminTabSchedule" onclick="switchAdminTab('schedule')">⏰ ANWAR AI Schedule (<span id="adminSchedulePendingCount">0</span>)</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <a class="btn btn-outline-green small" href="/api/export" download="USER DATA.json">Export USER DATA</a>
@@ -1640,6 +1641,73 @@
             <div>
               <h4 style="color:var(--bb-green);margin-bottom:6px;">Bot Draft History (Approved / Rejected)</h4>
               <div id="adminBotHistoryList" class="friend-directory-list"></div>
+            </div>
+          </div>
+
+          <!-- ANWAR AI Hourly SMS / Post Scheduler (Admin Managed) -->
+          <div id="adminScheduleSection" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="storage-option-box border-green-red" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="card-header-row" style="flex-wrap:wrap;gap:8px;">
+                <div>
+                  <h4 style="color:var(--bb-green);margin:0;">⏰ ANWAR AI Hourly Auto-Poster (1 SMS / Post per Hour)</h4>
+                  <p class="small muted" style="margin:2px 0 0 0;">Schedule messages or posts below. ANWAR AI automatically publishes <strong>1 SMS or Post per hour</strong> (or at your exact scheduled time).</p>
+                </div>
+                <button type="button" class="btn btn-green small" onclick="saveAnwarSchedulerConfig()">Save Schedule Settings</button>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding-top:6px;border-top:1px solid var(--line-subtle);">
+                <label class="small" style="display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;">
+                  <input type="checkbox" id="anwarSchEnabled" checked />
+                  Enable Auto-Posting
+                </label>
+                <label class="small" style="display:flex;align-items:center;gap:6px;">
+                  Interval:
+                  <select id="anwarSchInterval" class="text-input" style="width:auto;padding:4px 8px;">
+                    <option value="60" selected>Every 1 Hour (1/hr)</option>
+                    <option value="120">Every 2 Hours</option>
+                    <option value="180">Every 3 Hours</option>
+                    <option value="360">Every 6 Hours</option>
+                    <option value="720">Every 12 Hours</option>
+                    <option value="1440">Once Daily (24h)</option>
+                  </select>
+                </label>
+                <label class="small" style="display:flex;align-items:center;gap:6px;">
+                  Active Hours:
+                  <input type="number" id="anwarSchStartHour" min="0" max="23" value="0" class="text-input" style="width:58px;padding:4px 6px;" />
+                  to
+                  <input type="number" id="anwarSchEndHour" min="0" max="23" value="23" class="text-input" style="width:58px;padding:4px 6px;" />
+                </label>
+                <label class="small" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                  <input type="checkbox" id="anwarSchLoop" checked />
+                  Loop queue / default tips
+                </label>
+              </div>
+              <div class="small muted" id="anwarSchStatusText">Ready — 1 SMS/Post per hour</div>
+            </div>
+
+            <form id="anwarScheduleAddForm" onsubmit="addAnwarScheduleItem(event)" class="storage-option-box border-red-green" style="display:flex;flex-direction:column;gap:8px;">
+              <h4 style="color:var(--bb-red);margin:0;">➕ Add Scheduled SMS / Post to ANWAR AI Queue</h4>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                <label class="field-label" style="min-width:160px;">Type
+                  <select id="anwarSchType" class="text-input">
+                    <option value="sms">📩 SMS Announcement</option>
+                    <option value="post">🤖 FEED Post</option>
+                  </select>
+                </label>
+                <label class="field-label" style="flex:1;min-width:220px;">Exact Date & Time (optional — leave blank for hourly queue)
+                  <input type="datetime-local" id="anwarSchAt" class="text-input" />
+                </label>
+              </div>
+              <label class="field-label">Message / Post Text
+                <textarea id="anwarSchText" rows="3" class="text-input" placeholder="Write Bangla or English SMS / Post for ANWAR AI to publish..." required></textarea>
+              </label>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="submit" class="btn btn-green">Add to ANWAR AI Schedule</button>
+              </div>
+            </form>
+
+            <div>
+              <h4 style="color:var(--bb-red);margin-bottom:6px;">Scheduled Queue & Posted History</h4>
+              <div id="adminScheduleList" class="friend-directory-list"></div>
             </div>
           </div>
         </div>

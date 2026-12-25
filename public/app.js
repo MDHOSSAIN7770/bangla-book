@@ -19,7 +19,7 @@ let shareTargetPostId = null;
 let editTargetPostId = null;
 let editRemovedMediaIds = [];
 let adminToken = sessionStorage.getItem('bb_admin_token') || '';
-let adminOverview = { users: [], posts: [], reviewQueue: [], paymentLedger: [], redemptionHistory: [], botQueue: [], botConfig: { enabled: true, intervalHours: 6 } };
+let adminOverview = { users: [], posts: [], reviewQueue: [], paymentLedger: [], redemptionHistory: [], botQueue: [], botConfig: { enabled: true, intervalHours: 6 }, anwarSchedule: [], anwarSchedulerConfig: { enabled: true, intervalMinutes: 60, startHour: 0, endHour: 23, loopQueue: true, totalPosted: 0 } };
 let adminActiveTab = 'users';
 let activeMessengerPeerId = null;
 let messengerPollTimer = null;
@@ -1922,6 +1922,8 @@ async function loadAdminUsers() {
     redemptionHistory: json.redemptionHistory || [],
     botQueue: json.botQueue || [],
     botConfig: json.botConfig || { enabled: true, intervalHours: 6 },
+    anwarSchedule: json.anwarSchedule || [],
+    anwarSchedulerConfig: json.anwarSchedulerConfig || { enabled: true, intervalMinutes: 60, startHour: 0, endHour: 23, loopQueue: true, totalPosted: 0 },
   };
   renderAdminDashboard();
   return true;
@@ -1935,12 +1937,16 @@ function switchAdminTab(tab) {
   document.getElementById('adminTabAi').classList.toggle('active', tab === 'ai');
   const botTabBtn = document.getElementById('adminTabBot');
   if (botTabBtn) botTabBtn.classList.toggle('active', tab === 'bot');
+  const schTabBtn = document.getElementById('adminTabSchedule');
+  if (schTabBtn) schTabBtn.classList.toggle('active', tab === 'schedule');
   document.getElementById('adminUsersList').classList.toggle('hidden', tab !== 'users');
   document.getElementById('adminPostsList').classList.toggle('hidden', tab !== 'posts');
   document.getElementById('adminPaymentSection').classList.toggle('hidden', tab !== 'payment');
   document.getElementById('adminAiList').classList.toggle('hidden', tab !== 'ai');
   const botSection = document.getElementById('adminBotSection');
   if (botSection) botSection.classList.toggle('hidden', tab !== 'bot');
+  const schSection = document.getElementById('adminScheduleSection');
+  if (schSection) schSection.classList.toggle('hidden', tab !== 'schedule');
   renderAdminDashboard();
 }
 
@@ -2040,6 +2046,127 @@ async function adminDecideRedemption(redId, decision) {
   } else {
     showToast(json.error || 'Could not update conversion.');
   }
+}
+
+function renderAnwarScheduleSection() {
+  const cfg = adminOverview.anwarSchedulerConfig || { enabled: true, intervalMinutes: 60, startHour: 0, endHour: 23, loopQueue: true, totalPosted: 0 };
+  const list = adminOverview.anwarSchedule || [];
+  const enEl = document.getElementById('anwarSchEnabled');
+  const intEl = document.getElementById('anwarSchInterval');
+  const stEl = document.getElementById('anwarSchStartHour');
+  const endEl = document.getElementById('anwarSchEndHour');
+  const loopEl = document.getElementById('anwarSchLoop');
+  const statusEl = document.getElementById('anwarSchStatusText');
+
+  if (enEl) enEl.checked = cfg.enabled !== false;
+  if (intEl) intEl.value = String(cfg.intervalMinutes || 60);
+  if (stEl) stEl.value = String(cfg.startHour ?? 0);
+  if (endEl) endEl.value = String(cfg.endHour ?? 23);
+  if (loopEl) loopEl.checked = cfg.loopQueue !== false;
+  if (statusEl) {
+    const lastTxt = cfg.lastPostedAt ? new Date(cfg.lastPostedAt).toLocaleString() : 'Never yet';
+    statusEl.textContent = `${cfg.enabled !== false ? '🟢 ACTIVE' : '⏸ PAUSED'} • Every ${cfg.intervalMinutes || 60} min • Hours ${cfg.startHour ?? 0}:00–${cfg.endHour ?? 23}:59 • Total auto-posted: ${cfg.totalPosted || 0} • Last: ${lastTxt}`;
+  }
+
+  const listEl = document.getElementById('adminScheduleList');
+  if (!listEl) return;
+  listEl.innerHTML = list.length
+    ? list
+        .map(
+          (item) => `
+        <div class="storage-option-box ${item.status === 'pending' ? 'border-red-green' : 'border-green-red'}" style="display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+            <strong style="font-size:0.9rem;">
+              ${item.type === 'post' ? '🤖 FEED Post' : '📩 SMS Announcement'}
+              <span class="${item.status === 'posted' ? 'status-badge-active' : 'status-badge-restricted'}" style="margin-left:6px;">${escapeHtml(String(item.status || 'pending').toUpperCase())}</span>
+            </strong>
+            <span class="small muted">
+              ${item.scheduledAt ? `Scheduled: ${new Date(item.scheduledAt).toLocaleString()}` : 'Hourly Queue'}
+              ${item.postedAt ? ` • Posted: ${new Date(item.postedAt).toLocaleString()}` : ''}
+            </span>
+          </div>
+          <div style="white-space:pre-wrap;font-size:0.92rem;background:var(--bg-canvas);padding:8px 10px;border-radius:8px;border:1px solid var(--line-subtle);">${escapeHtml(item.text || '')}</div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+            ${item.status === 'pending' ? `<button type="button" class="btn btn-green small" onclick="postAnwarScheduleNow('${escapeHtml(item.id)}')">⚡ Post Now</button>` : ''}
+            <button type="button" class="admin-mini-btn danger" onclick="deleteAnwarScheduleItem('${escapeHtml(item.id)}')">Delete</button>
+          </div>
+        </div>`
+        )
+        .join('')
+    : '<div class="empty-state">No custom scheduled messages yet. Add one above — or ANWAR AI will rotate built-in helpful Bangla/English tips 1 per hour while enabled!</div>';
+}
+
+async function saveAnwarSchedulerConfig() {
+  if (!adminToken) return;
+  const payload = {
+    enabled: Boolean(document.getElementById('anwarSchEnabled')?.checked),
+    intervalMinutes: Number(document.getElementById('anwarSchInterval')?.value || 60),
+    startHour: Number(document.getElementById('anwarSchStartHour')?.value || 0),
+    endHour: Number(document.getElementById('anwarSchEndHour')?.value ?? 23),
+    loopQueue: Boolean(document.getElementById('anwarSchLoop')?.checked),
+  };
+  const res = await fetch('/api/admin/anwar-schedule/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Failed to save schedule settings');
+  adminOverview.anwarSchedulerConfig = json.anwarSchedulerConfig || adminOverview.anwarSchedulerConfig;
+  renderAnwarScheduleSection();
+  showToast('ANWAR AI schedule settings saved!');
+}
+
+async function addAnwarScheduleItem(e) {
+  if (e) e.preventDefault();
+  if (!adminToken) return;
+  const text = (document.getElementById('anwarSchText')?.value || '').trim();
+  const type = document.getElementById('anwarSchType')?.value || 'sms';
+  const scheduledAt = document.getElementById('anwarSchAt')?.value || '';
+  if (!text) return showToast('Please write a message first.');
+  const res = await fetch('/api/admin/anwar-schedule', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ text, type, scheduledAt }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Failed to add scheduled message');
+  document.getElementById('anwarSchText').value = '';
+  document.getElementById('anwarSchAt').value = '';
+  adminOverview.anwarSchedule = json.anwarSchedule || adminOverview.anwarSchedule;
+  adminOverview.anwarSchedulerConfig = json.anwarSchedulerConfig || adminOverview.anwarSchedulerConfig;
+  renderAdminDashboard();
+  showToast('Scheduled SMS/Post added to ANWAR AI queue!');
+}
+
+async function postAnwarScheduleNow(id) {
+  if (!adminToken) return;
+  const res = await fetch(`/api/admin/anwar-schedule/${encodeURIComponent(id)}/post-now`, {
+    method: 'POST',
+    headers: { 'x-admin-token': adminToken },
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Failed to publish scheduled item');
+  adminOverview.anwarSchedule = json.anwarSchedule || adminOverview.anwarSchedule;
+  adminOverview.anwarSchedulerConfig = json.anwarSchedulerConfig || adminOverview.anwarSchedulerConfig;
+  adminOverview.posts = json.posts || adminOverview.posts;
+  if (json.data) appData = json.data;
+  renderAll();
+  renderAdminDashboard();
+  showToast('ANWAR AI published the message to FEED!');
+}
+
+async function deleteAnwarScheduleItem(id) {
+  if (!adminToken) return;
+  const res = await fetch(`/api/admin/anwar-schedule/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { 'x-admin-token': adminToken },
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Failed to delete item');
+  adminOverview.anwarSchedule = json.anwarSchedule || adminOverview.anwarSchedule;
+  renderAdminDashboard();
+  showToast('Removed from schedule queue.');
 }
 
 function renderAdminBotSection() {
@@ -2275,6 +2402,12 @@ function renderAdminDashboard() {
   const botCountEl = document.getElementById('adminBotPendingCount');
   if (botCountEl) botCountEl.textContent = botPendingCount;
   renderAdminBotSection();
+
+  const anwarSchedule = adminOverview.anwarSchedule || [];
+  const schPendingCount = anwarSchedule.filter((s) => s.status === 'pending').length;
+  const schCountEl = document.getElementById('adminSchedulePendingCount');
+  if (schCountEl) schCountEl.textContent = schPendingCount;
+  renderAnwarScheduleSection();
 
   // Populate PAYMENT URLS user selector & pending posts
   const paySelect = document.getElementById('payUserSelect');
@@ -3259,6 +3392,8 @@ document.addEventListener('DOMContentLoaded', () => {
         redemptionHistory: json.redemptionHistory || [],
         botQueue: json.botQueue || [],
         botConfig: json.botConfig || { enabled: true, intervalHours: 6 },
+        anwarSchedule: json.anwarSchedule || [],
+        anwarSchedulerConfig: json.anwarSchedulerConfig || { enabled: true, intervalMinutes: 60, startHour: 0, endHour: 23, loopQueue: true, totalPosted: 0 },
       };
       renderAdminDashboard();
       adminLoginForm.classList.add('hidden');
