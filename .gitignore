@@ -1,0 +1,7 @@
+node_modules/
+drive-data/
+config.json
+sessions.json
+service-account.json
+.env
+*.log

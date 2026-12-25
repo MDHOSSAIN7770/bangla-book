@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: bangla-book
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MASTER_DRIVE_FOLDER_ID
+        value: 1_uqBvoGh7iSodBQX0x8x7woOicn4HqNi
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: GOOGLE_SERVICE_ACCOUNT_JSON
+        sync: false

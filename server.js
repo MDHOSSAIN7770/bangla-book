@@ -1,0 +1,2279 @@
+const express = require('express');
+const multer = require('multer');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const crypto = require('crypto');
+const driveSync = require('./drive-sync');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+const ADMIN_EMAIL = 'mrahaman27@gmail.com';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Z@rajshahi4512';
+const activeAdminTokens = new Set();
+
+const SESSIONS_PATH = path.join(__dirname, 'sessions.json');
+const ONLINE_TTL_MS = 60 * 1000; // 60 seconds heartbeat window
+const onlinePresence = {}; // { [userId]: timestampMs }
+
+function markUserOnline(userId) {
+  if (userId) onlinePresence[userId] = Date.now();
+}
+
+function getOnlineUserIds() {
+  const now = Date.now();
+  const ids = [];
+  for (const [uid, ts] of Object.entries(onlinePresence)) {
+    if (now - ts <= ONLINE_TTL_MS) {
+      ids.push(uid);
+    } else {
+      delete onlinePresence[uid];
+    }
+  }
+  return ids;
+}
+let userSessions = {};
+try {
+  if (fs.existsSync(SESSIONS_PATH)) {
+    userSessions = JSON.parse(fs.readFileSync(SESSIONS_PATH, 'utf8')) || {};
+  }
+} catch (_) {
+  userSessions = {};
+}
+
+function persistSessions() {
+  try {
+    fs.writeFileSync(SESSIONS_PATH, JSON.stringify(userSessions, null, 2), 'utf8');
+  } catch (_) {}
+}
+
+function createSessionToken(userId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  userSessions[token] = { userId, createdAt: new Date().toISOString() };
+  persistSessions();
+  return token;
+}
+
+function revokeSessionToken(token) {
+  if (token && userSessions[token]) {
+    delete userSessions[token];
+    persistSessions();
+  }
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 32).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPassword(password, stored) {
+  if (!stored) return true;
+  if (stored.startsWith('scrypt:')) {
+    const [, salt, hash] = stored.split(':');
+    const derived = crypto.scryptSync(String(password || ''), salt, 32).toString('hex');
+    return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(derived, 'hex'));
+  }
+  return String(password || '') === stored;
+}
+
+const CONFIG_PATH = path.join(__dirname, 'config.json');
+const DEFAULT_MASTER_DIR = path.join(__dirname, 'drive-data', 'USER DATA');
+const DEFAULT_MASTER_DRIVE_FOLDER_ID = '1_uqBvoGh7iSodBQX0x8x7woOicn4HqNi';
+const DEFAULT_MASTER_DRIVE_FOLDER_URL =
+  'https://drive.google.com/drive/folders/1_uqBvoGh7iSodBQX0x8x7woOicn4HqNi?usp=sharing';
+
+function loadConfig() {
+  try {
+    if (fs.existsSync(CONFIG_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+      return {
+        masterStorageDir: parsed.masterStorageDir || parsed.storageDir || DEFAULT_MASTER_DIR,
+        masterDriveFolderId: parsed.masterDriveFolderId || DEFAULT_MASTER_DRIVE_FOLDER_ID,
+        masterDriveFolderUrl: parsed.masterDriveFolderUrl || DEFAULT_MASTER_DRIVE_FOLDER_URL,
+      };
+    }
+  } catch (e) {
+    console.error('Error reading config.json:', e.message);
+  }
+  return {
+    masterStorageDir: DEFAULT_MASTER_DIR,
+    masterDriveFolderId: DEFAULT_MASTER_DRIVE_FOLDER_ID,
+    masterDriveFolderUrl: DEFAULT_MASTER_DRIVE_FOLDER_URL,
+  };
+}
+
+function saveConfig(cfg) {
+  const merged = Object.assign(loadConfig(), cfg);
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2), 'utf8');
+}
+
+function getMasterStoragePaths() {
+  const cfg = loadConfig();
+  const storageDir = cfg.masterStorageDir || DEFAULT_MASTER_DIR;
+  const mediaDir = path.join(storageDir, 'media');
+  const dataFile = path.join(storageDir, 'USER DATA.json');
+  fs.mkdirSync(storageDir, { recursive: true });
+  fs.mkdirSync(mediaDir, { recursive: true });
+  return { storageDir, mediaDir, dataFile };
+}
+
+function detectGoogleDrivePaths() {
+  const candidates = [
+    'G:\\My Drive',
+    'H:\\My Drive',
+    'D:\\My Drive',
+    path.join(os.homedir(), 'Google Drive', 'My Drive'),
+    path.join(os.homedir(), 'Google Drive'),
+  ];
+  const found = [];
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) {
+        found.push(path.join(p, 'BANGLA BOOK'));
+      }
+    } catch (_) {}
+  }
+  return found;
+}
+
+function getInitialData() {
+  const now = Date.now();
+  return {
+    users: [
+      {
+        id: 'user-me',
+        name: 'Rafiqul Islam',
+        username: '@rafiqul',
+        headline: 'Creator & Community Builder on BANGLA BOOK',
+        bio: 'Sharing stories, photos, videos, and ideas. All users data syncs to Master Google Drive, plus my own Drive when connected.',
+        location: 'Dhaka, Bangladesh',
+        joined: 'December 2026',
+        avatar: '',
+        cover: '',
+        color: '#006A4E',
+        connections: ['user-1', 'user-2', 'user-3'],
+        personalDrive: {
+          connectedFolder: '',
+          cloudConnected: false,
+          cloudEmail: '',
+          cloudFolderUrl: '',
+        },
+      },
+      {
+        id: 'user-1',
+        name: 'Tasnim Rahman',
+        username: '@tasnim',
+        headline: 'Photographer & Traveler',
+        bio: 'Capturing rivers, cities, and everyday moments across Bangladesh.',
+        location: 'Chattogram, Bangladesh',
+        joined: 'December 2026',
+        avatar: '',
+        cover: '',
+        color: '#006A4E',
+        connections: ['user-me', 'user-2'],
+        personalDrive: {
+          connectedFolder: '',
+          cloudConnected: false,
+          cloudEmail: '',
+          cloudFolderUrl: '',
+        },
+      },
+      {
+        id: 'user-2',
+        name: 'Arif Hossain',
+        username: '@arifh',
+        headline: 'Software Engineer',
+        bio: 'Building fast web apps and cloud tools.',
+        location: 'Dhaka, Bangladesh',
+        joined: 'December 2026',
+        avatar: '',
+        cover: '',
+        color: '#DA291C',
+        connections: ['user-me', 'user-1'],
+        personalDrive: {
+          connectedFolder: '',
+          cloudConnected: false,
+          cloudEmail: '',
+          cloudFolderUrl: '',
+        },
+      },
+      {
+        id: 'user-3',
+        name: 'Nusrat Jahan',
+        username: '@nusratj',
+        headline: 'Digital Artist & Designer',
+        bio: 'Designing bold green and red visual identities.',
+        location: 'Sylhet, Bangladesh',
+        joined: 'December 2026',
+        avatar: '',
+        cover: '',
+        color: '#047857',
+        connections: ['user-me'],
+        personalDrive: {
+          connectedFolder: '',
+          cloudConnected: false,
+          cloudEmail: '',
+          cloudFolderUrl: '',
+        },
+      },
+      {
+        id: 'user-4',
+        name: 'Kamrul Hasan',
+        username: '@kamrul',
+        headline: 'Entrepreneur',
+        bio: 'Growing local startups and connecting with founders.',
+        location: 'Rajshahi, Bangladesh',
+        joined: 'December 2026',
+        avatar: '',
+        cover: '',
+        color: '#B91C1C',
+        connections: [],
+        personalDrive: {
+          connectedFolder: '',
+          cloudConnected: false,
+          cloudEmail: '',
+          cloudFolderUrl: '',
+        },
+      },
+      {
+        id: 'user-5',
+        name: 'Farhana Akter',
+        username: '@farhana',
+        headline: 'Educator & Writer',
+        bio: 'Writing articles and sharing learning resources.',
+        location: 'Khulna, Bangladesh',
+        joined: 'December 2026',
+        avatar: '',
+        cover: '',
+        color: '#065F46',
+        connections: [],
+        personalDrive: {
+          connectedFolder: '',
+          cloudConnected: false,
+          cloudEmail: '',
+          cloudFolderUrl: '',
+        },
+      },
+    ],
+    posts: [
+      {
+        id: 'post-101',
+        authorId: 'user-me',
+        authorName: 'Rafiqul Islam',
+        authorUsername: '@rafiqul',
+        authorAvatar: '',
+        authorColor: '#006A4E',
+        content:
+          'Welcome to BANGLA BOOK! All users data is saved to the Master Google Drive, AND every user can also connect their own personal Google Drive to save their own posts and files automatically.',
+        media: [],
+        likes: ['user-1', 'user-2'],
+        shares: 3,
+        comments: [
+          {
+            id: 'c-1',
+            authorId: 'user-1',
+            authorName: 'Tasnim Rahman',
+            text: 'Love the green and red border combination! Super clean and easy to use.',
+            createdAt: new Date(now - 1000 * 60 * 45).toISOString(),
+          },
+          {
+            id: 'c-2',
+            authorId: 'user-2',
+            authorName: 'Arif Hossain',
+            text: 'Having all users data in Master Drive plus each user own Google Drive is awesome.',
+            createdAt: new Date(now - 1000 * 60 * 20).toISOString(),
+          },
+        ],
+        createdAt: new Date(now - 1000 * 60 * 90).toISOString(),
+        savedToMasterDrive: true,
+        savedToPersonalDrive: false,
+      },
+      {
+        id: 'post-102',
+        authorId: 'user-1',
+        authorName: 'Tasnim Rahman',
+        authorUsername: '@tasnim',
+        authorAvatar: '',
+        authorColor: '#006A4E',
+        content:
+          'Morning breeze by the river today. Switch accounts from the top bar to test posting as different users and connecting each user to their own Google Drive!',
+        media: [],
+        likes: ['user-2', 'user-3'],
+        shares: 1,
+        comments: [
+          {
+            id: 'c-3',
+            authorId: 'user-3',
+            authorName: 'Nusrat Jahan',
+            text: 'Sounds so peaceful! Upload some photos next time.',
+            createdAt: new Date(now - 1000 * 60 * 15).toISOString(),
+          },
+        ],
+        createdAt: new Date(now - 1000 * 60 * 180).toISOString(),
+        savedToMasterDrive: true,
+        savedToPersonalDrive: false,
+      },
+    ],
+    updatedAt: new Date(now).toISOString(),
+  };
+}
+
+// Migrate legacy single-user file if found
+const USER_LEVEL_OPTIONS = [
+  'SUSER',
+  'MEMBER',
+  'LEVEL 01',
+  'LEVEL 02',
+  'LEVEL 03',
+  'LEVEL 04',
+  'LEVEL 05',
+  'LEVEL 06',
+  'Director',
+  'Investor',
+];
+
+const LEVEL_DAILY_POST_LIMITS = {
+  SUSER: 10,
+  MEMBER: 10,
+  'LEVEL 01': 12,
+  'LEVEL 02': 15,
+  'LEVEL 03': 20,
+  'LEVEL 04': 25,
+  'LEVEL 05': 30,
+  'LEVEL 06': 35,
+  Director: 50,
+  Investor: 50,
+};
+
+const SIX_MONTHS_MS = 180 * 24 * 60 * 60 * 1000;
+
+function normalizeRoleLevel(raw) {
+  if (typeof raw === 'number') {
+    const mapNum = { 0: 'SUSER', 1: 'LEVEL 01', 2: 'LEVEL 02', 3: 'LEVEL 03', 4: 'LEVEL 04', 5: 'LEVEL 05' };
+    return mapNum[raw] || 'SUSER';
+  }
+  const str = String(raw || '').trim();
+  const found = USER_LEVEL_OPTIONS.find((opt) => opt.toLowerCase() === str.toLowerCase());
+  return found || 'SUSER';
+}
+
+function getUserDailyPostLimit(user) {
+  const lbl = normalizeRoleLevel(user && (user.roleLevel || user.level));
+  return LEVEL_DAILY_POST_LIMITS[lbl] || 10;
+}
+
+function getUserLevelLabel(levelOrRole) {
+  return normalizeRoleLevel(levelOrRole);
+}
+
+function countUserPostsToday(data, userId) {
+  const todayStr = new Date().toISOString().slice(0, 10);
+  return (data.posts || []).filter(
+    (p) => p.authorId === userId && String(p.createdAt || '').slice(0, 10) === todayStr
+  ).length;
+}
+
+const PAYMENT_RATES_BDT = {
+  like: 0.01,
+  comment: 0.01,
+  share: 0.01,
+  memberAdd: 5,
+  reel: 10,
+  contentPost: 10,
+  picture: 1,
+  courseComplete: 1000,
+  trainingComplete: 1000,
+  teachingContent: 350,
+  engMedContent: 500,
+};
+
+const POINTS_PER_ACTION = {
+  like: 10,
+  comment: 10,
+  share: 10,
+};
+
+const MAX_NEW_MEMBERS_PER_DAY = 10;
+
+function computeUserAutoMetrics(data, userId) {
+  const userPosts = (data.posts || []).filter((p) => p.authorId === userId);
+  // Own likes are NOT counted for payment; only likes from OTHER users count
+  let validLikes = 0;
+  let totalShares = 0;
+  let pictures = 0;
+  let reels = 0;
+  let contentPosts = 0;
+  for (const p of userPosts) {
+    const othersLikes = (p.likes || []).filter((uid) => uid !== userId).length;
+    validLikes += othersLikes;
+    totalShares += Number(p.shares || 0);
+    const media = p.media || [];
+    const postPics = media.filter((m) => m.category === 'image').length;
+    const postReels = media.filter((m) => m.category === 'video').length;
+    pictures += postPics;
+    reels += postReels;
+    if (p.content && p.content.trim()) contentPosts += 1;
+  }
+
+  // Own comments ARE counted for payment
+  let totalComments = 0;
+  for (const p of data.posts || []) {
+    for (const c of p.comments || []) {
+      if (c.authorId === userId) totalComments += 1;
+    }
+  }
+
+  // Members added by this user
+  const membersAdded = (data.users || []).filter((u) => u.addedByUserId === userId).length;
+
+  const estimatedPoints =
+    validLikes * POINTS_PER_ACTION.like +
+    totalComments * POINTS_PER_ACTION.comment +
+    totalShares * POINTS_PER_ACTION.share;
+
+  const estimatedBdt = Number(
+    (
+      validLikes * PAYMENT_RATES_BDT.like +
+      totalComments * PAYMENT_RATES_BDT.comment +
+      totalShares * PAYMENT_RATES_BDT.share +
+      membersAdded * PAYMENT_RATES_BDT.memberAdd +
+      reels * PAYMENT_RATES_BDT.reel +
+      contentPosts * PAYMENT_RATES_BDT.contentPost +
+      pictures * PAYMENT_RATES_BDT.picture
+    ).toFixed(2)
+  );
+
+  return {
+    validLikes,
+    totalComments,
+    totalShares,
+    membersAdded,
+    reels,
+    contentPosts,
+    pictures,
+    estimatedPoints,
+    estimatedBdt,
+  };
+}
+
+function normalizeData(raw) {
+  if (!raw) return getInitialData();
+  if (Array.isArray(raw.users) && Array.isArray(raw.posts)) {
+    raw.adminReviewQueue = Array.isArray(raw.adminReviewQueue) ? raw.adminReviewQueue : [];
+    raw.paymentLedger = Array.isArray(raw.paymentLedger) ? raw.paymentLedger : [];
+    raw.redemptionHistory = Array.isArray(raw.redemptionHistory) ? raw.redemptionHistory : [];
+    raw.messages = Array.isArray(raw.messages) ? raw.messages : [];
+    raw.marketingSubmissions = Array.isArray(raw.marketingSubmissions) ? raw.marketingSubmissions : [];
+    raw.posts = raw.posts.map((p) => ({
+      ...p,
+      approvalStatus: p.approvalStatus || 'approved',
+    }));
+    raw.users = raw.users.map((u) => {
+      const handleClean = (u.username || u.name || u.id)
+        .replace(/^@/, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '') || 'user';
+      return {
+        ...u,
+        email: (u.email || `${handleClean}@banglabook.com`).toLowerCase(),
+        whatsapp: u.whatsapp || '',
+        telegram: u.telegram || '',
+        xHandle: u.xHandle || '',
+        instagramHandle: u.instagramHandle || '',
+        facebookHandle: u.facebookHandle || '',
+        status: u.status || 'active',
+        statusReason: u.statusReason || '',
+        privacy: {
+          showEmail: Boolean(u.privacy && u.privacy.showEmail),
+          showMobile: Boolean(u.privacy && u.privacy.showMobile),
+        },
+        roleLevel: normalizeRoleLevel(u.roleLevel || u.level),
+        level: normalizeRoleLevel(u.roleLevel || u.level),
+        avatarLastChangedAt: u.avatarLastChangedAt || '',
+        powerWallet: {
+          bdt: Number((u.powerWallet && u.powerWallet.bdt) || 0),
+          usd: Number((u.powerWallet && u.powerWallet.usd) || 0),
+          points: Number((u.powerWallet && u.powerWallet.points) || 0),
+          lastApprovedAt: (u.powerWallet && u.powerWallet.lastApprovedAt) || '',
+          note: (u.powerWallet && u.powerWallet.note) || '',
+        },
+        connections: Array.isArray(u.connections) ? u.connections : [],
+        personalDrive: u.personalDrive || {
+          connectedFolder: '',
+          cloudConnected: false,
+          cloudEmail: '',
+          cloudFolderUrl: '',
+        },
+      };
+    });
+    return raw;
+  }
+  // Legacy shape { profile, network, posts }
+  const initial = getInitialData();
+  if (raw.profile) {
+    initial.users[0] = {
+      ...initial.users[0],
+      ...raw.profile,
+      connections: Array.isArray(raw.network)
+        ? raw.network.filter((n) => n.connected).map((n) => n.id)
+        : initial.users[0].connections,
+    };
+  }
+  if (Array.isArray(raw.posts)) {
+    initial.posts = raw.posts.map((p) => ({
+      ...p,
+      savedToMasterDrive: true,
+      savedToPersonalDrive: Boolean(p.savedToPersonalDrive || p.driveSynced),
+    }));
+  }
+  return initial;
+}
+
+function readData() {
+  const { dataFile } = getMasterStoragePaths();
+  if (!fs.existsSync(dataFile)) {
+    const legacyCandidates = [
+      path.join(__dirname, 'drive-data', 'all-users-drive', 'banglabook-all-users.json'),
+      path.join(__dirname, 'drive-data', 'banglabook-data.json'),
+    ];
+    for (const legacyFile of legacyCandidates) {
+      if (fs.existsSync(legacyFile)) {
+        try {
+          const migrated = normalizeData(JSON.parse(fs.readFileSync(legacyFile, 'utf8')));
+          fs.writeFileSync(dataFile, JSON.stringify(migrated, null, 2), 'utf8');
+          return migrated;
+        } catch (_) {}
+      }
+    }
+    const initial = getInitialData();
+    fs.writeFileSync(dataFile, JSON.stringify(initial, null, 2), 'utf8');
+    return initial;
+  }
+  try {
+    return normalizeData(JSON.parse(fs.readFileSync(dataFile, 'utf8')));
+  } catch (e) {
+    console.error('Failed to parse data file, resetting:', e.message);
+    const initial = getInitialData();
+    fs.writeFileSync(dataFile, JSON.stringify(initial, null, 2), 'utf8');
+    return initial;
+  }
+}
+
+function buildUserPersonalSnapshot(data, user) {
+  const userPosts = data.posts.filter((p) => p.authorId === user.id);
+  const userComments = [];
+  for (const p of data.posts) {
+    for (const c of p.comments || []) {
+      if (c.authorId === user.id || c.authorName === user.name) {
+        userComments.push({ postId: p.id, ...c });
+      }
+    }
+  }
+  return {
+    app: 'BANGLA BOOK — Personal User Google Drive Backup',
+    owner: {
+      id: user.id,
+      name: user.name,
+      username: user.username,
+      headline: user.headline,
+      bio: user.bio,
+      location: user.location,
+      joined: user.joined,
+      avatar: user.avatar,
+      cover: user.cover,
+      connections: user.connections,
+    },
+    myPosts: userPosts,
+    myComments: userComments,
+    syncedAt: new Date().toISOString(),
+  };
+}
+
+function syncUserToPersonalFolder(data, userId) {
+  const user = data.users.find((u) => u.id === userId);
+  if (!user || !user.personalDrive || !user.personalDrive.connectedFolder) {
+    return false;
+  }
+  try {
+    const personalDir = path.resolve(user.personalDrive.connectedFolder);
+    const personalMediaDir = path.join(personalDir, 'media');
+    fs.mkdirSync(personalDir, { recursive: true });
+    fs.mkdirSync(personalMediaDir, { recursive: true });
+
+    const snapshot = buildUserPersonalSnapshot(data, user);
+    const safeUser = (user.username || user.id).replace(/[^a-zA-Z0-9_-]/g, '');
+    const personalDataFile = path.join(personalDir, `banglabook-${safeUser}.json`);
+    fs.writeFileSync(personalDataFile, JSON.stringify(snapshot, null, 2), 'utf8');
+
+    // Mirror this user's uploaded media files into their personal Drive folder
+    const { mediaDir } = getMasterStoragePaths();
+    for (const post of snapshot.myPosts) {
+      for (const m of post.media || []) {
+        if (m.filename) {
+          const src = path.join(mediaDir, m.filename);
+          const dst = path.join(personalMediaDir, m.filename);
+          if (fs.existsSync(src) && !fs.existsSync(dst)) {
+            fs.copyFileSync(src, dst);
+          }
+        }
+      }
+    }
+    return true;
+  } catch (err) {
+    console.error(`Failed syncing personal folder for ${userId}:`, err.message);
+    return false;
+  }
+}
+
+function writeData(data, syncPersonalForUserId = null) {
+  const { dataFile } = getMasterStoragePaths();
+  data.updatedAt = new Date().toISOString();
+  // 1. Always save ALL USERS data to Master Google Drive / PC folder
+  fs.writeFileSync(dataFile, JSON.stringify(data, null, 2), 'utf8');
+
+  // 2. Also save to the specific user's own connected Personal Drive folder if enabled
+  if (syncPersonalForUserId) {
+    syncUserToPersonalFolder(data, syncPersonalForUserId);
+  }
+  // 3. Auto-sync to Master Google Drive via Service Account in background (if configured)
+  if (driveSync.isConfigured()) {
+    driveSync.syncUserDataJson(data).catch(() => {});
+  }
+  return data;
+}
+
+function getActiveUser(req, data) {
+  const token = req.headers['x-auth-token'];
+  if (token && userSessions[token]) {
+    const foundByToken = data.users.find((u) => u.id === userSessions[token].userId);
+    if (foundByToken) return foundByToken;
+  }
+  const requestedId = req.headers['x-user-id'] || req.query.userId;
+  if (requestedId) {
+    const found = data.users.find((u) => u.id === requestedId);
+    if (found) return found;
+  }
+  return data.users[0];
+}
+
+function sanitizeUser(u) {
+  const { password, ...safe } = u;
+  return { ...safe, hasPassword: Boolean(password) };
+}
+
+function buildClientPayload(data, activeUser) {
+  markUserOnline(activeUser.id);
+  const onlineIds = new Set(getOnlineUserIds());
+  const connectionsSet = new Set(activeUser.connections || []);
+  const network = data.users
+    .filter((u) => u.id !== activeUser.id)
+    .map((u) => {
+      const priv = u.privacy || { showEmail: false, showMobile: false };
+      return {
+        id: u.id,
+        name: u.name,
+        username: u.username,
+        role: u.headline || 'BANGLA BOOK Member',
+        location: u.location || 'Bangladesh',
+        email: priv.showEmail ? u.email || '' : '',
+        whatsapp: priv.showMobile ? u.whatsapp || '' : '',
+        emailHidden: !priv.showEmail,
+        mobileHidden: !priv.showMobile,
+        telegram: u.telegram || '',
+        xHandle: u.xHandle || '',
+        instagramHandle: u.instagramHandle || (u.socialLinks && u.socialLinks.instagram) || '',
+        facebookHandle: u.facebookHandle || (u.socialLinks && u.socialLinks.facebook) || '',
+        connected: connectionsSet.has(u.id),
+        isOnline: onlineIds.has(u.id),
+        mutual: Math.max(1, (u.connections || []).length),
+        color: u.color || '#006A4E',
+        hasPersonalDrive: Boolean(
+          u.personalDrive && (u.personalDrive.connectedFolder || u.personalDrive.cloudConnected)
+        ),
+      };
+    });
+
+  const onlineUsers = data.users
+    .filter((u) => onlineIds.has(u.id))
+    .map((u) => {
+      const isMe = u.id === activeUser.id;
+      const priv = u.privacy || { showEmail: false, showMobile: false };
+      return {
+        id: u.id,
+        name: u.name,
+        username: u.username,
+        role: u.headline || 'BANGLA BOOK Member',
+        avatar: u.avatar || '',
+        color: u.color || '#006A4E',
+        whatsapp: isMe || priv.showMobile ? u.whatsapp || '' : '',
+        telegram: u.telegram || '',
+        isMe,
+      };
+    });
+
+  const posts = data.posts
+    .filter((p) => p.approvalStatus !== 'pending' || p.authorId === activeUser.id)
+    .map((p) => ({
+      ...p,
+      dislikes: Array.isArray(p.dislikes) ? p.dislikes : [],
+      likedByMe: Array.isArray(p.likes) && p.likes.includes(activeUser.id),
+      dislikedByMe: Array.isArray(p.dislikes) && p.dislikes.includes(activeUser.id),
+    }));
+
+  const safeActive = sanitizeUser(activeUser);
+  safeActive.dailyPostLimit = getUserDailyPostLimit(activeUser);
+  safeActive.postsToday = countUserPostsToday(data, activeUser.id);
+  safeActive.levelLabel = getUserLevelLabel(activeUser.level);
+
+  const unreadMessages = (data.messages || []).filter(
+    (m) => m.toUserId === activeUser.id && !m.read
+  );
+  const unreadBySender = {};
+  for (const m of unreadMessages) {
+    unreadBySender[m.fromUserId] = (unreadBySender[m.fromUserId] || 0) + 1;
+  }
+
+  const myRedemptions = (data.redemptionHistory || []).filter((r) => r.userId === activeUser.id);
+
+  return {
+    activeUser: safeActive,
+    profile: safeActive,
+    users: data.users.map((u) => ({
+      id: u.id,
+      name: u.name,
+      username: u.username,
+      headline: u.headline,
+      color: u.color,
+      avatar: u.avatar,
+      personalDrive: u.personalDrive,
+    })),
+    network,
+    onlineUsers,
+    onlineCount: onlineUsers.length,
+    unreadMessageCount: unreadMessages.length,
+    unreadBySender,
+    myRedemptions,
+    marketingSubmissions: (Array.isArray(data.marketingSubmissions) ? data.marketingSubmissions : []).map(
+      ({ authorEmail, ...safeMkt }) => safeMkt
+    ),
+    posts,
+    updatedAt: data.updatedAt,
+  };
+}
+
+// Dynamic multer storage -> always writes to Master All-Users media folder first
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const { mediaDir } = getMasterStoragePaths();
+    cb(null, mediaDir);
+  },
+  filename: (req, file, cb) => {
+    const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e6)}-${safeName}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 100 * 1024 * 1024 },
+});
+
+app.use(express.json({ limit: '25mb' }));
+
+// Serve index.html with dynamic absolute HTTPS og:image URL so WhatsApp/Facebook/Telegram previews always show the Bangladesh Flag banner on any domain
+app.get(['/', '/index.html'], (req, res) => {
+  const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+  const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
+  const origin = `${proto}://${host}`;
+  const ogImageUrl = `${origin}/images/bangla-book-og.jpg`;
+  const html = fs
+    .readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')
+    .replace(/__OG_IMAGE_URL__/g, ogImageUrl)
+    .replace(/__OG_SITE_URL__/g, `${origin}/`);
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('html').send(html);
+});
+
+app.use(
+  express.static(path.join(__dirname, 'public'), {
+    setHeaders: (res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+    },
+  })
+);
+
+// Serve media files from Master media folder (fallback to previous media dirs)
+// Note: dotfiles: 'allow' is required when the storage path lives under a dot-directory like .gemini
+app.get('/media/:filename', (req, res) => {
+  const { mediaDir } = getMasterStoragePaths();
+  const safeFile = path.basename(req.params.filename);
+  const candidates = [
+    path.join(mediaDir, safeFile),
+    path.join(__dirname, 'drive-data', 'all-users-drive', 'media', safeFile),
+    path.join(__dirname, 'drive-data', 'media', safeFile),
+  ];
+  for (const fullPath of candidates) {
+    if (fs.existsSync(fullPath)) {
+      return res.sendFile(fullPath, { dotfiles: 'allow' });
+    }
+  }
+  return res.status(404).json({ error: 'Media file not found' });
+});
+
+// Get Master Storage Config & Detected Google Drive Desktop folders
+app.get('/api/config', (req, res) => {
+  const cfg = loadConfig();
+  const { storageDir, mediaDir, dataFile } = getMasterStoragePaths();
+  let mediaCount = 0;
+  try {
+    mediaCount = fs.readdirSync(mediaDir).length;
+  } catch (_) {}
+  res.json({
+    masterStorageDir: storageDir,
+    masterDriveFolderId: cfg.masterDriveFolderId,
+    masterDriveFolderUrl: cfg.masterDriveFolderUrl,
+    serviceAccountConfigured: driveSync.isConfigured(),
+    storageDir,
+    dataFile,
+    mediaDir,
+    mediaCount,
+    detectedDrivePaths: detectGoogleDrivePaths(),
+  });
+});
+
+// Update Master All-Users Google Drive / PC storage directory
+app.post('/api/config/storage-dir', (req, res) => {
+  const { storageDir, migrateExisting = true } = req.body || {};
+  if (!storageDir || typeof storageDir !== 'string' || !storageDir.trim()) {
+    return res.status(400).json({ error: 'Valid storage directory path is required.' });
+  }
+  const targetDir = path.resolve(storageDir.trim());
+  const prev = getMasterStoragePaths();
+
+  try {
+    const targetMedia = path.join(targetDir, 'media');
+    fs.mkdirSync(targetDir, { recursive: true });
+    fs.mkdirSync(targetMedia, { recursive: true });
+
+    if (migrateExisting && path.resolve(prev.storageDir) !== targetDir) {
+      const targetDataFile = path.join(targetDir, 'banglabook-all-users.json');
+      if (fs.existsSync(prev.dataFile) && !fs.existsSync(targetDataFile)) {
+        fs.copyFileSync(prev.dataFile, targetDataFile);
+      }
+      if (fs.existsSync(prev.mediaDir)) {
+        for (const f of fs.readdirSync(prev.mediaDir)) {
+          const src = path.join(prev.mediaDir, f);
+          const dst = path.join(targetMedia, f);
+          if (fs.statSync(src).isFile() && !fs.existsSync(dst)) {
+            fs.copyFileSync(src, dst);
+          }
+        }
+      }
+    }
+
+    saveConfig({ masterStorageDir: targetDir });
+    const data = readData();
+    const activeUser = getActiveUser(req, data);
+    res.json({
+      success: true,
+      storageDir: targetDir,
+      masterStorageDir: targetDir,
+      data: buildClientPayload(data, activeUser),
+    });
+  } catch (err) {
+    res.status(500).json({ error: `Could not set master storage directory: ${err.message}` });
+  }
+});
+
+// Get full client state for active user
+app.get('/api/data', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  res.json(buildClientPayload(data, activeUser));
+});
+
+// Get raw full All-Users JSON (for Master Google Drive Cloud Sync)
+app.get('/api/raw-all-users', (req, res) => {
+  res.json(readData());
+});
+
+// Get personal snapshot JSON for active user (for Personal Google Drive Cloud Sync)
+app.get('/api/raw-personal', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  res.json(buildUserPersonalSnapshot(data, activeUser));
+});
+
+// Overwrite/sync full All-Users data (after pulling from Master Google Drive Cloud)
+app.put('/api/data', (req, res) => {
+  const incoming = normalizeData(req.body);
+  if (!incoming || !Array.isArray(incoming.users) || !Array.isArray(incoming.posts)) {
+    return res.status(400).json({ error: 'Invalid BANGLA BOOK data format.' });
+  }
+  const saved = writeData(incoming);
+  const activeUser = getActiveUser(req, saved);
+  res.json(buildClientPayload(saved, activeUser));
+});
+
+function normalizeMobile11(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length === 13 && digits.startsWith('88')) {
+    return digits.slice(2);
+  }
+  if (digits.length === 11) {
+    return digits;
+  }
+  return '';
+}
+
+// STRICT RULE: Login ONLY using Email Address OR 11-digit Mobile No (with or without +88)
+app.post('/api/auth/login', (req, res) => {
+  const data = readData();
+  const rawInput = String((req.body && (req.body.identifier || req.body.email)) || '').trim();
+  if (!rawInput) {
+    return res.status(400).json({
+      error: 'Please enter a valid Email Address or 11-digit Mobile No (with or without +88).',
+    });
+  }
+
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawInput);
+  const mobile11 = normalizeMobile11(rawInput);
+
+  if (!isEmail && !mobile11) {
+    return res.status(400).json({
+      error: 'Strict Rule: Login only with a valid Email Address or an 11-digit Mobile No (with or without +88).',
+    });
+  }
+
+  let user = null;
+  if (isEmail) {
+    const cleanEmail = rawInput.toLowerCase();
+    user = data.users.find((u) => (u.email || '').toLowerCase() === cleanEmail);
+  } else if (mobile11) {
+    user = data.users.find((u) => normalizeMobile11(u.whatsapp) === mobile11);
+  }
+
+  if (!user) {
+    return res.status(404).json({
+      error: 'No account found with that Email Address or Mobile No. Please Sign Up first.',
+    });
+  }
+  if (user.status === 'banned') {
+    return res.status(403).json({
+      error: `This account has been BANNED by Admin.${user.statusReason ? ' Reason: ' + user.statusReason : ''}`,
+    });
+  }
+  if (user.status === 'blocked') {
+    return res.status(403).json({
+      error: `This account has been BLOCKED by Admin.${user.statusReason ? ' Reason: ' + user.statusReason : ''}`,
+    });
+  }
+  const enteredPassword = req.body && req.body.password ? String(req.body.password) : '';
+  if (user.password) {
+    if (!enteredPassword || !verifyPassword(enteredPassword, user.password)) {
+      return res.status(401).json({ error: 'Incorrect password. Please try again.' });
+    }
+  } else if (enteredPassword.trim()) {
+    user.password = hashPassword(enteredPassword.trim());
+    writeData(data, user.id);
+  }
+
+  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+  let lateLoginWarning = '';
+  if (user.lastLoginAt) {
+    const elapsed = Date.now() - new Date(user.lastLoginAt).getTime();
+    if (elapsed >= SEVEN_DAYS_MS) {
+      lateLoginWarning = 'YOU ARE SO LATE !';
+    } else {
+      lateLoginWarning = 'YOU ARE SO ACTIVE !!!';
+    }
+  } else {
+    lateLoginWarning = 'YOU ARE SO ACTIVE !!!';
+  }
+  user.lastLoginAt = new Date().toISOString();
+  writeData(data, user.id);
+
+  const authToken = createSessionToken(user.id);
+  res.json({
+    success: true,
+    authToken,
+    lateLoginWarning,
+    user: sanitizeUser(user),
+    data: buildClientPayload(data, user),
+  });
+});
+
+// Real-time Online Presence Heartbeat
+app.post('/api/presence/ping', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  markUserOnline(activeUser.id);
+  const onlineIds = new Set(getOnlineUserIds());
+  const onlineUsers = data.users
+    .filter((u) => onlineIds.has(u.id))
+    .map((u) => {
+      const isMe = u.id === activeUser.id;
+      const priv = u.privacy || { showEmail: false, showMobile: false };
+      return {
+        id: u.id,
+        name: u.name,
+        username: u.username,
+        role: u.headline || 'BANGLA BOOK Member',
+        avatar: u.avatar || '',
+        color: u.color || '#006A4E',
+        whatsapp: isMe || priv.showMobile ? u.whatsapp || '' : '',
+        telegram: u.telegram || '',
+        isMe,
+      };
+    });
+  const unreadMessageCount = (data.messages || []).filter(
+    (m) => m.toUserId === activeUser.id && !m.read
+  ).length;
+  res.json({ onlineCount: onlineUsers.length, onlineUsers, unreadMessageCount });
+});
+
+// Built-in Facebook-style Messenger Endpoints
+app.get('/api/messages/:peerId', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  const peerId = req.params.peerId;
+  data.messages = Array.isArray(data.messages) ? data.messages : [];
+
+  let changed = false;
+  const thread = data.messages.filter((m) => {
+    const isMatch =
+      (m.fromUserId === activeUser.id && m.toUserId === peerId) ||
+      (m.fromUserId === peerId && m.toUserId === activeUser.id);
+    if (isMatch && m.toUserId === activeUser.id && !m.read) {
+      m.read = true;
+      changed = true;
+    }
+    return isMatch;
+  });
+
+  if (changed) writeData(data);
+  const unreadMessageCount = data.messages.filter(
+    (m) => m.toUserId === activeUser.id && !m.read
+  ).length;
+  res.json({ messages: thread, unreadMessageCount });
+});
+
+app.post('/api/messages/:peerId', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  if (!checkUserCanAct(activeUser, res)) return;
+
+  const peerId = req.params.peerId;
+  const peer = data.users.find((u) => u.id === peerId);
+  if (!peer) return res.status(404).json({ error: 'Recipient user not found.' });
+
+  const text = String((req.body && req.body.text) || '').trim();
+  if (!text) return res.status(400).json({ error: 'Message cannot be empty.' });
+
+  // Protect Messenger with ANWAR AI moderation
+  if (!enforceAiModeration(data, activeUser, text, 'messenger', null, res)) return;
+
+  data.messages = Array.isArray(data.messages) ? data.messages : [];
+  const msg = {
+    id: `msg-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
+    fromUserId: activeUser.id,
+    fromName: activeUser.name,
+    toUserId: peer.id,
+    toName: peer.name,
+    text,
+    createdAt: new Date().toISOString(),
+    read: false,
+  };
+  data.messages.push(msg);
+  writeData(data, activeUser.id);
+
+  const thread = data.messages.filter(
+    (m) =>
+      (m.fromUserId === activeUser.id && m.toUserId === peerId) ||
+      (m.fromUserId === peerId && m.toUserId === activeUser.id)
+  );
+  res.status(201).json({ message: msg, messages: thread });
+});
+
+// Marketing Page: Submit Social Media Posted Link + Writing Note (saved to Central Drive)
+app.post('/api/marketing', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  if (!checkUserCanAct(activeUser, res)) return;
+
+  const platform = String((req.body && req.body.platform) || 'Facebook').trim();
+  const link = String((req.body && req.body.link) || '').trim();
+  const note = String((req.body && req.body.note) || '').trim();
+
+  if (!link && !note) {
+    return res.status(400).json({ error: 'Please paste your posted social media link or write a note.' });
+  }
+  if (!enforceAiModeration(data, activeUser, `${link} ${note}`, 'marketing', null, res)) return;
+
+  data.marketingSubmissions = Array.isArray(data.marketingSubmissions) ? data.marketingSubmissions : [];
+  const item = {
+    id: `mkt-${Date.now()}`,
+    authorId: activeUser.id,
+    authorName: activeUser.name,
+    authorEmail: activeUser.email || activeUser.username,
+    platform,
+    link,
+    note,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+  };
+  data.marketingSubmissions.unshift(item);
+  writeData(data, activeUser.id);
+  res.status(201).json({ item, data: buildClientPayload(data, activeUser) });
+});
+
+// Logout endpoint (revokes server session token & clears online presence)
+app.post('/api/auth/logout', (req, res) => {
+  const token = req.headers['x-auth-token'];
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  if (activeUser && onlinePresence[activeUser.id]) {
+    delete onlinePresence[activeUser.id];
+  }
+  revokeSessionToken(token);
+  res.json({ success: true });
+});
+
+// Sign Up: Name, Select Level, and EITHER Email Address OR 11-digit Mobile No (verified against database)
+app.post('/api/users/register', (req, res) => {
+  const data = readData();
+  const { name, whatsapp, email, password, roleLevel, headline, location } = req.body || {};
+  if (!name || !name.trim()) {
+    return res.status(400).json({ error: 'Full Name is required.' });
+  }
+
+  const cleanWhatsapp = String(whatsapp || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const mobile11 = cleanWhatsapp ? normalizeMobile11(cleanWhatsapp) : '';
+  const hasValidEmail = cleanEmail ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) : false;
+
+  if (!cleanEmail && !cleanWhatsapp) {
+    return res.status(400).json({
+      error: 'Please enter either an Email Address or an 11-digit Mobile / WhatsApp No.',
+    });
+  }
+  if (cleanEmail && !hasValidEmail) {
+    return res.status(400).json({ error: 'Please enter a valid Email Address.' });
+  }
+  if (cleanWhatsapp && !mobile11) {
+    return res.status(400).json({
+      error: 'Please enter a valid 11-digit Mobile / WhatsApp No (with or without +88).',
+    });
+  }
+
+  // Verify uniqueness in database
+  if (hasValidEmail && data.users.some((u) => (u.email || '').toLowerCase() === cleanEmail)) {
+    return res.status(409).json({ error: 'This Email Address is already registered in our database. Please login.' });
+  }
+  if (mobile11 && data.users.some((u) => normalizeMobile11(u.whatsapp) === mobile11)) {
+    return res.status(409).json({ error: 'This Mobile No is already registered in our database. Please login.' });
+  }
+
+  const cleanName = name.trim();
+  const rawHandle = cleanName.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'user';
+  const resolvedLevel = normalizeRoleLevel(roleLevel || 'SUSER');
+  const hashedPassword = password && String(password).trim() ? hashPassword(String(password).trim()) : '';
+  const newUser = {
+    id: `user-${Date.now()}`,
+    name: cleanName,
+    username: `@${rawHandle}`,
+    email: hasValidEmail ? cleanEmail : '',
+    whatsapp: cleanWhatsapp,
+    password: hashedPassword,
+    status: 'active',
+    statusReason: '',
+    roleLevel: resolvedLevel,
+    level: resolvedLevel,
+    powerWallet: { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' },
+    headline: (headline || `${resolvedLevel} on BANGLA BOOK`).trim(),
+    bio: `${resolvedLevel} member of BANGLA BOOK.`,
+    location: (location || 'Bangladesh').trim(),
+    joined: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+    avatar: '',
+    cover: '',
+    color: data.users.length % 2 === 0 ? '#006A4E' : '#DA291C',
+    connections: data.users[0] ? [data.users[0].id] : [],
+    personalDrive: {
+      connectedFolder: '',
+      cloudConnected: false,
+      cloudEmail: '',
+      cloudFolderUrl: '',
+    },
+  };
+  data.users.push(newUser);
+  writeData(data);
+  const authToken = createSessionToken(newUser.id);
+  res.status(201).json({
+    authToken,
+    user: sanitizeUser(newUser),
+    data: buildClientPayload(data, newUser),
+  });
+});
+
+// Set or disconnect a user's OWN Personal Google Drive PC Folder
+app.post('/api/users/:id/personal-drive-folder', (req, res) => {
+  const data = readData();
+  const user = data.users.find((u) => u.id === req.params.id);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
+  const folder = (req.body && req.body.folder ? req.body.folder : '').trim();
+  user.personalDrive = user.personalDrive || {};
+
+  if (!folder) {
+    user.personalDrive.connectedFolder = '';
+    writeData(data);
+    return res.json({
+      success: true,
+      connectedFolder: '',
+      data: buildClientPayload(data, user),
+    });
+  }
+
+  try {
+    const resolved = path.resolve(folder);
+    fs.mkdirSync(resolved, { recursive: true });
+    user.personalDrive.connectedFolder = resolved;
+    writeData(data, user.id);
+    res.json({
+      success: true,
+      connectedFolder: resolved,
+      data: buildClientPayload(data, user),
+    });
+  } catch (err) {
+    res.status(500).json({ error: `Could not connect personal folder: ${err.message}` });
+  }
+});
+
+// Record user's OWN Personal Google Drive Cloud API status
+app.post('/api/users/:id/personal-drive-cloud', (req, res) => {
+  const data = readData();
+  const user = data.users.find((u) => u.id === req.params.id);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
+  const { cloudConnected, cloudEmail, cloudFolderUrl } = req.body || {};
+  user.personalDrive = user.personalDrive || {};
+  user.personalDrive.cloudConnected = Boolean(cloudConnected);
+  user.personalDrive.cloudEmail = cloudEmail || '';
+  user.personalDrive.cloudFolderUrl = cloudFolderUrl || '';
+
+  writeData(data, user.id);
+  res.json({ success: true, data: buildClientPayload(data, user) });
+});
+
+// Export All-Users JSON backup
+app.get('/api/export', (req, res) => {
+  const data = readData();
+  res.setHeader('Content-Disposition', 'attachment; filename="USER DATA.json"');
+  res.json(data);
+});
+
+// Export active user's personal JSON backup
+app.get('/api/export-personal', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  const snapshot = buildUserPersonalSnapshot(data, activeUser);
+  const safeUser = (activeUser.username || activeUser.id).replace(/[^a-zA-Z0-9_-]/g, '');
+  res.setHeader('Content-Disposition', `attachment; filename="banglabook-${safeUser}.json"`);
+  res.json(snapshot);
+});
+
+function checkUserCanAct(activeUser, res) {
+  if (!activeUser) return false;
+  if (activeUser.status === 'banned') {
+    res.status(403).json({ error: 'Your account is BANNED by Admin.' });
+    return false;
+  }
+  if (activeUser.status === 'blocked') {
+    res.status(403).json({ error: 'Your account is BLOCKED by Admin.' });
+    return false;
+  }
+  if (activeUser.status === 'restricted') {
+    res.status(403).json({ error: 'Your account is RESTRICTED by Admin. Posting, commenting, editing, and reactions are disabled.' });
+    return false;
+  }
+  return true;
+}
+
+// Built-in AI Moderation Agent: detects English, Banglish, and Bangla slang/abusive/toxic language
+const AI_SLANG_PATTERNS = [
+  // English profanity / abuse / harassment
+  { label: 'Profanity', regex: /\b(f+[\W_]*u+[\W_]*c+[\W_]*k+|f\*ck|fck|fuk|sh+[\W_]*i+[\W_]*t+|sh1t|b+[\W_]*i+[\W_]*t+[\W_]*c+[\W_]*h+|b1tch|a+[\W_]*s+[\W_]*s+[\W_]*h+[\W_]*o+[\W_]*l+[\W_]*e+|b+[\W_]*a+[\W_]*s+[\W_]*t+[\W_]*a+[\W_]*r+[\W_]*d+|d+[\W_]*i+[\W_]*c+[\W_]*k+|c+[\W_]*u+[\W_]*n+[\W_]*t+|w+[\W_]*h+[\W_]*o+[\W_]*r+[\W_]*e+|s+[\W_]*l+[\W_]*u+[\W_]*t+|m+o+t+h+e+r+f+u+c+k+e*r*|mf|wtf|stfu|idiot|stupid|moron|loser|scammer|fraud|kill\s+you|die\s+soon)\b/i },
+  // Banglish slang / abusive terms
+  { label: 'Banglish Slang', regex: /\b(madarchod|maderchod|chodna|choda|chudi|chudbo|khanki|magi|haramjada|haramzada|kutta|kuttar\s*baccha|shuorer\s*baccha|suorer\s*baccha|bokachoda|boka\s*choda|baler|baaler|bara|chagol|sala|shala|harami|beyadob|gadha|pagol\s*choda|randi|bessa|besha)\b/i },
+  // Unicode Bangla slang / abusive terms
+  { label: 'Bangla Slang', regex: /(মাদারচোদ|চোদনা|চোদা|খানকি|মাগী|হারামজাদা|কুত্তার\s*বাচ্চা|শুয়োরের\s*বাচ্চা|বাল|বালের|বোকাচোদা|হারামি|বেয়াদব|রান্ডি|বেশ্যা|শালা)/i },
+];
+
+function runAiModerationAgent(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return { flagged: false, reasons: [] };
+  const reasons = [];
+  for (const rule of AI_SLANG_PATTERNS) {
+    if (rule.regex.test(clean)) {
+      reasons.push(rule.label);
+    }
+  }
+  return {
+    flagged: reasons.length > 0,
+    reasons: Array.from(new Set(reasons)),
+  };
+}
+
+function enforceAiModeration(data, activeUser, text, type, targetPostId, res) {
+  const verdict = runAiModerationAgent(text);
+  if (!verdict.flagged) return true;
+
+  // Instantly block the user's access
+  activeUser.status = 'blocked';
+  activeUser.statusReason = `ANWAR AI: ${verdict.reasons.join(', ')} detected in ${type}.`;
+
+  // Send detailed incident report to Admin Review Queue
+  data.adminReviewQueue = Array.isArray(data.adminReviewQueue) ? data.adminReviewQueue : [];
+  data.adminReviewQueue.unshift({
+    id: `ai-${Date.now()}`,
+    userId: activeUser.id,
+    userName: activeUser.name,
+    userEmail: activeUser.email || activeUser.username,
+    userWhatsapp: activeUser.whatsapp || '',
+    type,
+    targetPostId: targetPostId || null,
+    flaggedText: text,
+    reasons: verdict.reasons,
+    detectedAt: new Date().toISOString(),
+    reviewStatus: 'pending',
+  });
+
+  writeData(data, activeUser.id);
+  res.status(403).json({
+    blockedByAI: true,
+    error: `ANWAR AI: Slang/abusive language (${verdict.reasons.join(', ')}) detected! Your account has been BLOCKED instantly and sent to Admin Review.`,
+  });
+  return false;
+}
+
+// Upload files + create post
+app.post('/api/posts', upload.array('files', 10), (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  if (!checkUserCanAct(activeUser, res)) return;
+  const content = (req.body.content || '').trim();
+  const files = req.files || [];
+
+  if (!content && files.length === 0) {
+    return res.status(400).json({ error: 'Please enter text or attach media/files to post.' });
+  }
+  const dailyLimit = getUserDailyPostLimit(activeUser);
+  const postsToday = countUserPostsToday(data, activeUser.id);
+  if (postsToday >= dailyLimit) {
+    return res.status(429).json({
+      error: `Daily posting limit reached! Your level (${getUserLevelLabel(activeUser.level)}) allows ${dailyLimit} posts per day.`,
+    });
+  }
+  if (!enforceAiModeration(data, activeUser, content, 'post', null, res)) return;
+
+  let masterDriveMediaMeta = [];
+  let personalDriveMediaMeta = [];
+  try {
+    if (req.body.masterDriveMediaMeta) masterDriveMediaMeta = JSON.parse(req.body.masterDriveMediaMeta);
+  } catch (_) {}
+  try {
+    if (req.body.personalDriveMediaMeta) personalDriveMediaMeta = JSON.parse(req.body.personalDriveMediaMeta);
+  } catch (_) {}
+
+  const media = files.map((file, idx) => {
+    let category = 'document';
+    if (file.mimetype.startsWith('image/')) category = 'image';
+    else if (file.mimetype.startsWith('video/')) category = 'video';
+    else if (file.mimetype.startsWith('audio/')) category = 'audio';
+
+    const mMeta = masterDriveMediaMeta[idx] || {};
+    const pMeta = personalDriveMediaMeta[idx] || {};
+    return {
+      id: `media-${Date.now()}-${idx}`,
+      filename: file.filename,
+      originalName: file.originalname,
+      mimeType: file.mimetype,
+      size: file.size,
+      category,
+      url: `/media/${encodeURIComponent(file.filename)}`,
+      masterDriveWebViewLink: mMeta.driveWebViewLink || null,
+      personalDriveWebViewLink: pMeta.driveWebViewLink || null,
+    };
+  });
+
+  const hasPersonalFolder = Boolean(activeUser.personalDrive && activeUser.personalDrive.connectedFolder);
+  const hasPersonalCloud = req.body.savedToPersonalDrive === 'true';
+
+  const newPost = {
+    id: `post-${Date.now()}`,
+    authorId: activeUser.id,
+    authorName: activeUser.name,
+    authorUsername: activeUser.username,
+    authorAvatar: activeUser.avatar || '',
+    authorColor: activeUser.color || '#006A4E',
+    content,
+    media,
+    likes: [],
+    dislikes: [],
+    shares: 0,
+    comments: [],
+    createdAt: new Date().toISOString(),
+    approvalStatus: 'pending',
+    savedToMasterDrive: true,
+    savedToPersonalDrive: hasPersonalFolder || hasPersonalCloud,
+  };
+
+  data.posts.unshift(newPost);
+  writeData(data, activeUser.id);
+  res.status(201).json({ post: newPost, data: buildClientPayload(data, activeUser) });
+});
+
+// STRICT LIFETIME RULE: One user can click Like OR Dislike only ONCE for lifetime per post
+app.post('/api/posts/:id/like', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  if (!checkUserCanAct(activeUser, res)) return;
+  const post = data.posts.find((p) => p.id === req.params.id);
+  if (!post) return res.status(404).json({ error: 'Post not found' });
+
+  post.likes = Array.isArray(post.likes) ? post.likes : [];
+  post.dislikes = Array.isArray(post.dislikes) ? post.dislikes : [];
+
+  if (post.likes.includes(activeUser.id) || post.dislikes.includes(activeUser.id)) {
+    return res.status(409).json({
+      error: 'Strict Rule: You can click Like or Dislike only ONCE for lifetime on this post.',
+    });
+  }
+
+  post.likes.push(activeUser.id);
+
+  // Award +10 Points to post author ONLY if NOT own like (money is NOT added until user redeems points)
+  if (post.authorId !== activeUser.id) {
+    const author = data.users.find((u) => u.id === post.authorId);
+    if (author) {
+      author.powerWallet = author.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+      author.powerWallet.points = Math.round((author.powerWallet.points || 0) + POINTS_PER_ACTION.like);
+    }
+  }
+
+  writeData(data, activeUser.id);
+  res.json({ post, data: buildClientPayload(data, activeUser) });
+});
+
+// STRICT LIFETIME RULE: One user can click Like OR Dislike only ONCE for lifetime per post
+app.post('/api/posts/:id/dislike', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  if (!checkUserCanAct(activeUser, res)) return;
+  const post = data.posts.find((p) => p.id === req.params.id);
+  if (!post) return res.status(404).json({ error: 'Post not found' });
+
+  post.likes = Array.isArray(post.likes) ? post.likes : [];
+  post.dislikes = Array.isArray(post.dislikes) ? post.dislikes : [];
+
+  if (post.likes.includes(activeUser.id) || post.dislikes.includes(activeUser.id)) {
+    return res.status(409).json({
+      error: 'Strict Rule: You can click Like or Dislike only ONCE for lifetime on this post.',
+    });
+  }
+
+  post.dislikes.push(activeUser.id);
+  writeData(data, activeUser.id);
+  res.json({ post, data: buildClientPayload(data, activeUser) });
+});
+
+// Add Comment
+app.post('/api/posts/:id/comments', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  if (!checkUserCanAct(activeUser, res)) return;
+  const post = data.posts.find((p) => p.id === req.params.id);
+  if (!post) return res.status(404).json({ error: 'Post not found' });
+
+  const text = (req.body.text || '').trim();
+  if (!text) return res.status(400).json({ error: 'Comment cannot be empty' });
+  if (!enforceAiModeration(data, activeUser, text, 'comment', post.id, res)) return;
+
+  const comment = {
+    id: `c-${Date.now()}`,
+    authorId: activeUser.id,
+    authorName: activeUser.name,
+    text,
+    createdAt: new Date().toISOString(),
+  };
+
+  post.comments.push(comment);
+
+  // Award +10 Points to commenter (including own comment; money is NOT added until user redeems points)
+  activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+  activeUser.powerWallet.points = Math.round((activeUser.powerWallet.points || 0) + POINTS_PER_ACTION.comment);
+
+  writeData(data, activeUser.id);
+  res.status(201).json({ comment, post, data: buildClientPayload(data, activeUser) });
+});
+
+// Share Post (+10 Points to sharer; money is NOT added until user redeems points)
+app.post('/api/posts/:id/share', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  const post = data.posts.find((p) => p.id === req.params.id);
+  if (!post) return res.status(404).json({ error: 'Post not found' });
+
+  post.shares = (post.shares || 0) + 1;
+  activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+  activeUser.powerWallet.points = Math.round((activeUser.powerWallet.points || 0) + POINTS_PER_ACTION.share);
+
+  if (req.body && req.body.repostToFeed) {
+    const dailyLimit = getUserDailyPostLimit(activeUser);
+    const postsToday = countUserPostsToday(data, activeUser.id);
+    if (postsToday >= dailyLimit) {
+      return res.status(429).json({
+        error: `Daily posting limit reached! Your level (${getUserLevelLabel(activeUser.level)}) allows ${dailyLimit} posts per day.`,
+      });
+    }
+    const note = (req.body.note || '').trim();
+    const hasPersonal = Boolean(
+      activeUser.personalDrive &&
+        (activeUser.personalDrive.connectedFolder || activeUser.personalDrive.cloudConnected)
+    );
+    const repost = {
+      id: `post-${Date.now()}`,
+      authorId: activeUser.id,
+      authorName: activeUser.name,
+      authorUsername: activeUser.username,
+      authorAvatar: activeUser.avatar || '',
+      authorColor: '#DA291C',
+      content: note
+        ? `${note}\n\nShared from ${post.authorName}:\n"${post.content}"`
+        : `Shared from ${post.authorName}:\n"${post.content}"`,
+      media: post.media || [],
+      likes: [],
+      shares: 0,
+      comments: [],
+      createdAt: new Date().toISOString(),
+      savedToMasterDrive: true,
+      savedToPersonalDrive: hasPersonal,
+    };
+    data.posts.unshift(repost);
+  }
+
+  writeData(data, activeUser.id);
+  res.json({ post, data: buildClientPayload(data, activeUser) });
+});
+
+// STRICT OWNERSHIP RULE: Edit Post (author only) — saves to Central Drive + User Drive
+app.put('/api/posts/:id', upload.array('files', 10), (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  const post = data.posts.find((p) => p.id === req.params.id);
+  if (!post) return res.status(404).json({ error: 'Post not found.' });
+
+  if (post.authorId !== activeUser.id) {
+    return res.status(403).json({
+      error: 'Strict Rule: You can only edit your own posts from your own account.',
+    });
+  }
+
+  const content = typeof req.body.content === 'string' ? req.body.content.trim() : post.content;
+  if (!enforceAiModeration(data, activeUser, content, 'post-edit', post.id, res)) return;
+  let removedMediaIds = [];
+  if (req.body && req.body.removedMediaIds) {
+    try {
+      removedMediaIds = JSON.parse(req.body.removedMediaIds);
+    } catch (_) {}
+  }
+
+  if (Array.isArray(removedMediaIds) && removedMediaIds.length > 0) {
+    post.media = (post.media || []).filter((m) => !removedMediaIds.includes(m.id));
+  }
+
+  const files = req.files || [];
+  if (files.length > 0) {
+    const newMedia = files.map((file, idx) => {
+      let category = 'document';
+      if (file.mimetype.startsWith('image/')) category = 'image';
+      else if (file.mimetype.startsWith('video/')) category = 'video';
+      else if (file.mimetype.startsWith('audio/')) category = 'audio';
+      return {
+        id: `media-${Date.now()}-${idx}`,
+        filename: file.filename,
+        originalName: file.originalname,
+        mimeType: file.mimetype,
+        size: file.size,
+        category,
+        url: `/media/${encodeURIComponent(file.filename)}`,
+        masterDriveWebViewLink: null,
+        personalDriveWebViewLink: null,
+      };
+    });
+    post.media = (post.media || []).concat(newMedia);
+  }
+
+  if (!content && (!post.media || post.media.length === 0)) {
+    return res.status(400).json({ error: 'Post cannot be completely empty.' });
+  }
+
+  post.content = content;
+  post.editedAt = new Date().toISOString();
+  post.savedToMasterDrive = true;
+
+  writeData(data, activeUser.id);
+  res.json({ post, data: buildClientPayload(data, activeUser) });
+});
+
+// STRICT OWNERSHIP RULE: Delete Post (author only)
+app.delete('/api/posts/:id', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  const post = data.posts.find((p) => p.id === req.params.id);
+  if (!post) return res.status(404).json({ error: 'Post not found.' });
+  if (post.authorId !== activeUser.id) {
+    return res.status(403).json({
+      error: 'Strict Rule: You can only delete your own posts.',
+    });
+  }
+  data.posts = data.posts.filter((p) => p.id !== req.params.id);
+  writeData(data, activeUser.id);
+  res.json({ success: true, data: buildClientPayload(data, activeUser) });
+});
+
+// Update Active User Profile
+app.put(
+  '/api/profile',
+  upload.fields([
+    { name: 'avatar', maxCount: 1 },
+    { name: 'cover', maxCount: 1 },
+  ]),
+  (req, res) => {
+    const data = readData();
+    const activeUser = getActiveUser(req, data);
+    const { name, username, headline, bio, location, whatsapp, telegram, xHandle, instagramHandle, facebookHandle, showEmail, showMobile } = req.body || {};
+
+    if (!enforceAiModeration(data, activeUser, `${name || ''} ${headline || ''} ${bio || ''}`, 'profile', null, res)) {
+      return;
+    }
+
+    if (name && name.trim()) activeUser.name = name.trim();
+    if (username && username.trim()) {
+      activeUser.username = username.trim().startsWith('@')
+        ? username.trim()
+        : `@${username.trim()}`;
+    }
+    if (typeof headline === 'string') activeUser.headline = headline.trim();
+    if (typeof bio === 'string') activeUser.bio = bio.trim();
+    if (typeof location === 'string') activeUser.location = location.trim();
+    if (typeof whatsapp === 'string') activeUser.whatsapp = whatsapp.trim();
+    if (typeof telegram === 'string') activeUser.telegram = telegram.trim().replace(/^@/, '');
+    if (typeof xHandle === 'string') activeUser.xHandle = xHandle.trim().replace(/^@/, '');
+    if (typeof instagramHandle === 'string') activeUser.instagramHandle = instagramHandle.trim().replace(/^@/, '');
+    if (typeof facebookHandle === 'string') activeUser.facebookHandle = facebookHandle.trim().replace(/^@/, '');
+    activeUser.privacy = activeUser.privacy || { showEmail: false, showMobile: false };
+    if (typeof showEmail !== 'undefined') {
+      activeUser.privacy.showEmail = showEmail === true || showEmail === 'true';
+    }
+    if (typeof showMobile !== 'undefined') {
+      activeUser.privacy.showMobile = showMobile === true || showMobile === 'true';
+    }
+    if (req.body && req.body.socialLinks) {
+      try {
+        const parsedLinks =
+          typeof req.body.socialLinks === 'string'
+            ? JSON.parse(req.body.socialLinks)
+            : req.body.socialLinks;
+        activeUser.socialLinks = {
+          facebook: (parsedLinks.facebook || '').trim(),
+          instagram: (parsedLinks.instagram || '').trim(),
+          linkedin: (parsedLinks.linkedin || '').trim(),
+        };
+      } catch (_) {}
+    }
+
+    if (req.files && req.files.avatar && req.files.avatar[0]) {
+      // STRICT RULE: Profile picture can only be changed once within 6 months (180 days)
+      if (activeUser.avatar && activeUser.avatarLastChangedAt) {
+        const lastTs = new Date(activeUser.avatarLastChangedAt).getTime();
+        const elapsed = Date.now() - lastTs;
+        if (elapsed < SIX_MONTHS_MS) {
+          const nextAllowed = new Date(lastTs + SIX_MONTHS_MS).toLocaleDateString();
+          return res.status(429).json({
+            error: `Strict Rule: You can change your profile picture only once within 6 months. Next change allowed on ${nextAllowed}.`,
+          });
+        }
+      }
+      activeUser.avatar = `/media/${encodeURIComponent(req.files.avatar[0].filename)}`;
+      activeUser.avatarLastChangedAt = new Date().toISOString();
+    }
+    if (req.files && req.files.cover && req.files.cover[0]) {
+      activeUser.cover = `/media/${encodeURIComponent(req.files.cover[0].filename)}`;
+    }
+
+    for (const post of data.posts) {
+      if (post.authorId === activeUser.id) {
+        post.authorName = activeUser.name;
+        post.authorUsername = activeUser.username;
+        post.authorAvatar = activeUser.avatar;
+      }
+    }
+
+    writeData(data, activeUser.id);
+    res.json({ profile: activeUser, data: buildClientPayload(data, activeUser) });
+  }
+);
+
+// Toggle Network connection for active user
+app.post('/api/network/toggle/:id', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  const target = data.users.find((u) => u.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'Member not found' });
+
+  activeUser.connections = activeUser.connections || [];
+  let connected = false;
+  if (activeUser.connections.includes(target.id)) {
+    activeUser.connections = activeUser.connections.filter((id) => id !== target.id);
+  } else {
+    activeUser.connections.push(target.id);
+    connected = true;
+  }
+
+  writeData(data, activeUser.id);
+  res.json({ member: { ...target, connected }, data: buildClientPayload(data, activeUser) });
+});
+
+// Add new member to Network (Strict Rule: max 10/day per user, unique Email & unique 11-digit Mobile only once)
+app.post('/api/network/add', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  const { name, role, location, email, whatsapp } = req.body || {};
+  if (!name || !name.trim()) {
+    return res.status(400).json({ error: 'Name is required' });
+  }
+
+  // Enforce 10 members/day per user limit
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const addedTodayCount = (data.users || []).filter(
+    (u) => u.addedByUserId === activeUser.id && String(u.addedAt || '').slice(0, 10) === todayStr
+  ).length;
+  if (addedTodayCount >= MAX_NEW_MEMBERS_PER_DAY) {
+    return res.status(429).json({
+      error: `Strict Rule: You can add only ${MAX_NEW_MEMBERS_PER_DAY} new members per day.`,
+    });
+  }
+
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanWhatsapp = String(whatsapp || '').trim();
+  const mobile11 = normalizeMobile11(cleanWhatsapp);
+
+  if (cleanEmail) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid Email Address.' });
+    }
+    if (data.users.some((u) => (u.email || '').toLowerCase() === cleanEmail)) {
+      return res.status(409).json({ error: 'Strict Rule: This Email Address can be added only ONCE.' });
+    }
+  }
+  if (cleanWhatsapp) {
+    if (!mobile11) {
+      return res.status(400).json({ error: 'Please enter a valid 11-digit Mobile No (with or without +88).' });
+    }
+    if (data.users.some((u) => normalizeMobile11(u.whatsapp) === mobile11)) {
+      return res.status(409).json({ error: 'Strict Rule: This Mobile No can be added only ONCE.' });
+    }
+  }
+
+  const cleanName = name.trim();
+  const handle = '@' + (cleanName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'member');
+  const newUser = {
+    id: `user-${Date.now()}`,
+    name: cleanName,
+    username: handle,
+    email: cleanEmail || `${handle.replace('@', '')}${Date.now().toString().slice(-4)}@banglabook.com`,
+    whatsapp: cleanWhatsapp,
+    addedByUserId: activeUser.id,
+    addedAt: new Date().toISOString(),
+    status: 'active',
+    level: 0,
+    powerWallet: { bdt: 0, usd: 0, lastApprovedAt: '', note: '' },
+    headline: (role || 'BANGLA BOOK Member').trim(),
+    bio: 'Member of BANGLA BOOK.',
+    location: (location || 'Bangladesh').trim(),
+    joined: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+    avatar: '',
+    cover: '',
+    color: data.users.length % 2 === 0 ? '#006A4E' : '#DA291C',
+    connections: [activeUser.id],
+    personalDrive: {
+      connectedFolder: '',
+      cloudConnected: false,
+      cloudEmail: '',
+      cloudFolderUrl: '',
+    },
+  };
+  data.users.push(newUser);
+  activeUser.connections = activeUser.connections || [];
+  activeUser.connections.push(newUser.id);
+
+  writeData(data, activeUser.id);
+  res.status(201).json({ member: sanitizeUser(newUser), data: buildClientPayload(data, activeUser) });
+});
+
+// User Redeem Points -> TK (10 Points = 0.01 TK; deducts points, adds to Top Bar TK, sends to Admin conversion history for approval)
+app.post('/api/wallet/redeem', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  if (!checkUserCanAct(activeUser, res)) return;
+
+  activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+  const availablePoints = Math.floor(Number(activeUser.powerWallet.points || 0));
+  let reqPoints = Math.floor(Number((req.body && req.body.points) || availablePoints));
+
+  if (!reqPoints || reqPoints < 10) {
+    return res.status(400).json({ error: 'Minimum 10 Points required to redeem (10 Points = 0.01 TK).' });
+  }
+  if (reqPoints > availablePoints) {
+    return res.status(400).json({ error: `Not enough points! You have ${availablePoints} Points available.` });
+  }
+
+  // Round down to nearest 10 points so conversion is exact at 10 Points = 0.01 TK
+  const pointsConverted = Math.floor(reqPoints / 10) * 10;
+  const bdtAdded = Number((pointsConverted * 0.001).toFixed(2));
+
+  // Deduct converted points from total points & add automatically to user's Top Bar TK panel
+  activeUser.powerWallet.points = Math.max(0, availablePoints - pointsConverted);
+  activeUser.powerWallet.bdt = Number(((activeUser.powerWallet.bdt || 0) + bdtAdded).toFixed(2));
+  activeUser.powerWallet.lastApprovedAt = new Date().toISOString();
+  activeUser.powerWallet.note = `Redeemed ${pointsConverted} Pts -> +৳${bdtAdded.toFixed(2)} BDT`;
+
+  data.redemptionHistory = Array.isArray(data.redemptionHistory) ? data.redemptionHistory : [];
+  const entry = {
+    id: `red-${Date.now()}`,
+    userId: activeUser.id,
+    userName: activeUser.name,
+    userEmail: activeUser.email || activeUser.username,
+    userWhatsapp: activeUser.whatsapp || '',
+    pointsConverted,
+    bdtAdded,
+    adminStatus: 'pending',
+    createdAt: new Date().toISOString(),
+  };
+  data.redemptionHistory.unshift(entry);
+
+  writeData(data, activeUser.id);
+  res.json({
+    success: true,
+    entry,
+    pointsConverted,
+    bdtAdded,
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Admin Approve or Reject/Refund a Points -> TK conversion
+app.post('/api/admin/redemptions/:id/decision', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.redemptionHistory = Array.isArray(data.redemptionHistory) ? data.redemptionHistory : [];
+  const entry = data.redemptionHistory.find((r) => r.id === req.params.id);
+  if (!entry) return res.status(404).json({ error: 'Conversion record not found.' });
+
+  const decision = String((req.body && req.body.decision) || '').toLowerCase();
+  if (decision !== 'approved' && decision !== 'rejected') {
+    return res.status(400).json({ error: 'Decision must be approved or rejected.' });
+  }
+
+  if (decision === 'rejected' && entry.adminStatus !== 'rejected') {
+    const user = data.users.find((u) => u.id === entry.userId);
+    if (user) {
+      user.powerWallet = user.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+      user.powerWallet.bdt = Math.max(0, Number(((user.powerWallet.bdt || 0) - entry.bdtAdded).toFixed(2)));
+      user.powerWallet.points = Math.round((user.powerWallet.points || 0) + entry.pointsConverted);
+    }
+  }
+  entry.adminStatus = decision;
+  entry.decidedAt = new Date().toISOString();
+
+  writeData(data, entry.userId);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Admin Panel Login & Complete User + Content Management
+function buildAdminOverview(data) {
+  const usersSummary = data.users.map((u) => ({
+    ...sanitizeUser(u),
+    postsCount: data.posts.filter((p) => p.authorId === u.id).length,
+    autoMetrics: computeUserAutoMetrics(data, u.id),
+  }));
+  return {
+    users: usersSummary,
+    posts: data.posts,
+    reviewQueue: Array.isArray(data.adminReviewQueue) ? data.adminReviewQueue : [],
+    paymentLedger: Array.isArray(data.paymentLedger) ? data.paymentLedger : [],
+    redemptionHistory: Array.isArray(data.redemptionHistory) ? data.redemptionHistory : [],
+    paymentRates: PAYMENT_RATES_BDT,
+    updatedAt: data.updatedAt,
+  };
+}
+
+function requireAdmin(req, res) {
+  const token = req.headers['x-admin-token'];
+  if (!token || !activeAdminTokens.has(token)) {
+    res.status(403).json({ error: 'Admin authentication required.' });
+    return false;
+  }
+  return true;
+}
+
+app.post('/api/admin/login', (req, res) => {
+  const { email, password } = req.body || {};
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (cleanEmail !== ADMIN_EMAIL.toLowerCase() || String(password || '') !== ADMIN_PASSWORD) {
+    return res.status(401).json({ error: 'Invalid admin email or password.' });
+  }
+  const token = crypto.randomBytes(24).toString('hex');
+  activeAdminTokens.add(token);
+
+  const data = readData();
+  res.json({ success: true, token, ...buildAdminOverview(data) });
+});
+
+app.get('/api/admin/users', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  res.json(buildAdminOverview(data));
+});
+
+// Admin Edit any user's data
+app.put('/api/admin/users/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const user = data.users.find((u) => u.id === req.params.id);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
+  const { name, email, whatsapp, headline, bio, location } = req.body || {};
+  if (name && name.trim()) user.name = name.trim();
+  if (email && email.trim()) user.email = email.trim().toLowerCase();
+  if (typeof whatsapp === 'string') user.whatsapp = whatsapp.trim();
+  if (typeof headline === 'string') user.headline = headline.trim();
+  if (typeof bio === 'string') user.bio = bio.trim();
+  if (typeof location === 'string') user.location = location.trim();
+
+  for (const post of data.posts) {
+    if (post.authorId === user.id) {
+      post.authorName = user.name;
+    }
+  }
+
+  writeData(data, user.id);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Admin ONLY: PAYMENT URLS — Approve Payment Breakdown & Publish Pending Posts to User's Page + Top Bar
+app.post('/api/admin/payment-urls/approve', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const {
+    userId,
+    postId,
+    likes = 0,
+    comments = 0,
+    shares = 0,
+    members = 0,
+    reels = 0,
+    contentPosts = 0,
+    pictures = 0,
+    courseComplete = 0,
+    trainingComplete = 0,
+    teachingContent = 0,
+    engMedContent = 0,
+    usdBonus = 0,
+    note = '',
+  } = req.body || {};
+
+  const user = data.users.find((u) => u.id === userId);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
+  const totalPoints =
+    Number(likes) * POINTS_PER_ACTION.like +
+    Number(comments) * POINTS_PER_ACTION.comment +
+    Number(shares) * POINTS_PER_ACTION.share;
+
+  const totalBdt = Number(
+    (
+      Number(likes) * PAYMENT_RATES_BDT.like +
+      Number(comments) * PAYMENT_RATES_BDT.comment +
+      Number(shares) * PAYMENT_RATES_BDT.share +
+      Number(members) * PAYMENT_RATES_BDT.memberAdd +
+      Number(reels) * PAYMENT_RATES_BDT.reel +
+      Number(contentPosts) * PAYMENT_RATES_BDT.contentPost +
+      Number(pictures) * PAYMENT_RATES_BDT.picture +
+      Number(courseComplete) * PAYMENT_RATES_BDT.courseComplete +
+      Number(trainingComplete) * PAYMENT_RATES_BDT.trainingComplete +
+      Number(teachingContent) * PAYMENT_RATES_BDT.teachingContent +
+      Number(engMedContent) * PAYMENT_RATES_BDT.engMedContent
+    ).toFixed(2)
+  );
+  const totalUsd = Number(Number(usdBonus || 0).toFixed(2));
+
+  user.powerWallet = user.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+  user.powerWallet.bdt = Number(((user.powerWallet.bdt || 0) + totalBdt).toFixed(2));
+  user.powerWallet.usd = Number(((user.powerWallet.usd || 0) + totalUsd).toFixed(2));
+  user.powerWallet.points = Math.round((user.powerWallet.points || 0) + totalPoints);
+  user.powerWallet.lastApprovedAt = new Date().toISOString();
+  user.powerWallet.note = note || `Approved via PAYMENT URLS (+৳${totalBdt} BDT | +${totalPoints} Pts)`;
+
+  // Publish the specific post (or all pending posts by this user if postId === 'all')
+  if (postId === 'all') {
+    for (const p of data.posts) {
+      if (p.authorId === user.id && p.approvalStatus === 'pending') {
+        p.approvalStatus = 'approved';
+        p.approvedAt = new Date().toISOString();
+      }
+    }
+  } else if (postId) {
+    const targetPost = data.posts.find((p) => p.id === postId);
+    if (targetPost) {
+      targetPost.approvalStatus = 'approved';
+      targetPost.approvedAt = new Date().toISOString();
+      targetPost.approvedPaymentBdt = totalBdt;
+    }
+  }
+
+  data.paymentLedger = Array.isArray(data.paymentLedger) ? data.paymentLedger : [];
+  data.paymentLedger.unshift({
+    id: `pay-${Date.now()}`,
+    userId: user.id,
+    userName: user.name,
+    userEmail: user.email,
+    postId: postId || null,
+    breakdown: {
+      likes: Number(likes),
+      comments: Number(comments),
+      members: Number(members),
+      reels: Number(reels),
+      contentPosts: Number(contentPosts),
+      pictures: Number(pictures),
+      courseComplete: Number(courseComplete),
+      trainingComplete: Number(trainingComplete),
+      teachingContent: Number(teachingContent),
+      engMedContent: Number(engMedContent),
+    },
+    totalBdt,
+    totalUsd,
+    note: user.powerWallet.note,
+    approvedAt: new Date().toISOString(),
+  });
+
+  writeData(data, user.id);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    totalBdt,
+    totalUsd,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Admin ONLY: Approve & Publish a pending post with optional instant payment
+app.post('/api/admin/posts/:id/approve', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const post = data.posts.find((p) => p.id === req.params.id);
+  if (!post) return res.status(404).json({ error: 'Post not found.' });
+  post.approvalStatus = 'approved';
+  post.approvedAt = new Date().toISOString();
+  writeData(data, post.authorId);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Admin ONLY: Set User Level (SUSER, MEMBER, LEVEL 01..06, Director, Investor)
+app.post('/api/admin/users/:id/level', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const user = data.users.find((u) => u.id === req.params.id);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
+  const resolvedLevel = normalizeRoleLevel(req.body && (req.body.roleLevel || req.body.level));
+  user.roleLevel = resolvedLevel;
+  user.level = resolvedLevel;
+  writeData(data, user.id);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Admin ONLY: Approve / Add / Set User POWER Wallet (BDT, USD & Points)
+app.post('/api/admin/users/:id/wallet', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const user = data.users.find((u) => u.id === req.params.id);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
+  const mode = String((req.body && req.body.mode) || 'add').toLowerCase();
+  const bdtVal = Number((req.body && req.body.bdt) || 0);
+  const usdVal = Number((req.body && req.body.usd) || 0);
+  const pointsVal = Number((req.body && req.body.points) || 0);
+  const note = String((req.body && req.body.note) || 'Approved by Admin').trim();
+
+  if (Number.isNaN(bdtVal) || Number.isNaN(usdVal) || Number.isNaN(pointsVal)) {
+    return res.status(400).json({ error: 'BDT, USD, and Points must be valid numbers.' });
+  }
+
+  user.powerWallet = user.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+  if (mode === 'set') {
+    user.powerWallet.bdt = Math.max(0, Number(bdtVal.toFixed(2)));
+    user.powerWallet.usd = Math.max(0, Number(usdVal.toFixed(2)));
+    user.powerWallet.points = Math.max(0, Math.round(pointsVal));
+  } else {
+    user.powerWallet.bdt = Math.max(0, Number(((user.powerWallet.bdt || 0) + bdtVal).toFixed(2)));
+    user.powerWallet.usd = Math.max(0, Number(((user.powerWallet.usd || 0) + usdVal).toFixed(2)));
+    user.powerWallet.points = Math.max(0, Math.round((user.powerWallet.points || 0) + pointsVal));
+  }
+  user.powerWallet.lastApprovedAt = new Date().toISOString();
+  user.powerWallet.note = note;
+
+  writeData(data, user.id);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Admin Restrict / Block / Ban / Activate user account
+app.post('/api/admin/users/:id/status', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const user = data.users.find((u) => u.id === req.params.id);
+  if (!user) return res.status(404).json({ error: 'User not found.' });
+
+  const allowed = ['active', 'restricted', 'blocked', 'banned'];
+  const status = String((req.body && req.body.status) || '').toLowerCase();
+  if (!allowed.includes(status)) {
+    return res.status(400).json({ error: 'Invalid status. Use active, restricted, blocked, or banned.' });
+  }
+  user.status = status;
+  user.statusReason = String((req.body && req.body.reason) || '').trim();
+
+  writeData(data, user.id);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Admin Edit any post
+app.put('/api/admin/posts/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const post = data.posts.find((p) => p.id === req.params.id);
+  if (!post) return res.status(404).json({ error: 'Post not found.' });
+
+  const content = String((req.body && req.body.content) || '').trim();
+  post.content = content;
+  post.editedAt = new Date().toISOString();
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Admin Delete any post
+app.delete('/api/admin/posts/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.posts = data.posts.filter((p) => p.id !== req.params.id);
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Admin dismiss / mark AI review item as reviewed
+app.post('/api/admin/review/:id/resolve', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.adminReviewQueue = Array.isArray(data.adminReviewQueue) ? data.adminReviewQueue : [];
+  const item = data.adminReviewQueue.find((r) => r.id === req.params.id);
+  if (item) {
+    item.reviewStatus = 'reviewed';
+    item.reviewedAt = new Date().toISOString();
+    writeData(data);
+  }
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.delete('/api/admin/users/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const targetId = req.params.id;
+  if (data.users.length <= 1) {
+    return res.status(400).json({ error: 'Cannot remove the last remaining user account.' });
+  }
+  const exists = data.users.some((u) => u.id === targetId);
+  if (!exists) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+
+  data.users = data.users
+    .filter((u) => u.id !== targetId)
+    .map((u) => ({
+      ...u,
+      connections: (u.connections || []).filter((cid) => cid !== targetId),
+    }));
+  data.posts = data.posts.filter((p) => p.authorId !== targetId);
+
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.listen(PORT, () => {
+  const { storageDir } = getMasterStoragePaths();
+  console.log(`BANGLA BOOK is running at http://localhost:${PORT}`);
+  console.log(`Master All-Users Storage Folder: ${storageDir}`);
+});
