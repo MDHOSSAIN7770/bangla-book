@@ -4749,3 +4749,65 @@ async function sendMessengerMedia(inputEl) {
     inputEl.value = '';
   }
 }
+
+// =========================================================
+// 1-Click Screenshot Capture from Any Tab / Window / Platform
+// =========================================================
+async function captureScreenshotForPost() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    return showToast('Press Win+Shift+S (or PrintScreen) to copy a screenshot, then press Ctrl+V in the post box!');
+  }
+  let stream = null;
+  try {
+    showToast('Choose any tab, window, or screen to capture...');
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { cursor: 'always' },
+      audio: false,
+    });
+    const video = document.createElement('video');
+    video.srcObject = stream;
+    video.muted = true;
+    await video.play();
+    await new Promise((r) => setTimeout(r, 150));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+
+    canvas.toBlob((blob) => {
+      if (!blob) return showToast('Could not capture screenshot.');
+      const file = new File([blob], `screenshot-${Date.now()}.png`, { type: 'image/png' });
+      addPendingFiles([file]);
+      showToast('📸 Screenshot captured & attached! Click Publish Post.');
+    }, 'image/png', 0.92);
+  } catch (err) {
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    if (err && err.name === 'NotAllowedError') {
+      showToast('Screenshot cancelled. Tip: You can also press Win+Shift+S and Ctrl+V paste!');
+    } else {
+      showToast('Could not capture screen — press Win+Shift+S and Ctrl+V paste!');
+    }
+  }
+}
+
+// Also allow Ctrl+V paste anywhere inside the FEED composer card
+document.addEventListener('DOMContentLoaded', () => {
+  const composerCard = document.getElementById('commonComposer');
+  const mainComposer = document.getElementById('postContent');
+  if (composerCard) {
+    composerCard.addEventListener('paste', (e) => {
+      if (e.target === mainComposer) return; // already handled above
+      const imgs = extractPastedImages(e);
+      if (imgs.length > 0) {
+        e.preventDefault();
+        addPendingFiles(imgs);
+        showToast(`📸 ${imgs.length} screenshot(s) pasted & attached!`);
+      }
+    });
+  }
+});
