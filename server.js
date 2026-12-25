@@ -632,7 +632,37 @@ function ensure50DemoUsers(data) {
 
 const FEED_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const OWN_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+const POWER_RETENTION_MS = 365 * 24 * 60 * 60 * 1000; // 365 days for POWER posts
 const CHAT_RETENTION_MS = 5 * 365 * 24 * 60 * 60 * 1000; // 5 years (1,825 days)
+
+function pruneExpiredPowerPosts(data) {
+  if (!data || !Array.isArray(data.powerPosts)) return false;
+  const now = Date.now();
+  const { mediaDir } = getMasterStoragePaths();
+  let removedAny = false;
+  const kept = [];
+  for (const p of data.powerPosts) {
+    const createdMs = new Date(p && p.createdAt ? p.createdAt : 0).getTime();
+    if (createdMs > 0 && now - createdMs >= POWER_RETENTION_MS) {
+      removedAny = true;
+      for (const m of p.media || []) {
+        if (m && m.filename) {
+          const fp = path.join(mediaDir, path.basename(m.filename));
+          try {
+            if (fs.existsSync(fp)) fs.unlinkSync(fp);
+          } catch (_) {}
+        }
+      }
+      continue;
+    }
+    kept.push(p);
+  }
+  if (removedAny) {
+    data.powerPosts = kept;
+    data.updatedAt = new Date().toISOString();
+  }
+  return removedAny;
+}
 
 function pruneExpiredMessages(data) {
   if (!data || !Array.isArray(data.messages)) return false;
@@ -706,8 +736,9 @@ function readData() {
   try {
     const parsed = normalizeData(JSON.parse(fs.readFileSync(dataFile, 'utf8')));
     const postsPruned = pruneExpiredPosts(parsed);
+    const powerPruned = pruneExpiredPowerPosts(parsed);
     const msgsPruned = pruneExpiredMessages(parsed);
-    if (postsPruned || msgsPruned) {
+    if (postsPruned || powerPruned || msgsPruned) {
       fs.writeFileSync(dataFile, JSON.stringify(parsed, null, 2), 'utf8');
     }
     return parsed;
@@ -3681,16 +3712,45 @@ app.post('/api/admin/power-posts', upload.array('files', 10), (req, res) => {
   });
 
   const safeLink = link && !/^https?:\/\//i.test(link) ? `https://${link}` : link;
+  const nowIso = new Date().toISOString();
   const post = {
     id: `pwr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     authorName: 'Admin (POWER)',
     text,
     link: safeLink,
     media,
-    createdAt: new Date().toISOString(),
+    createdAt: nowIso,
   };
   data.powerPosts.unshift(post);
-  data.updatedAt = new Date().toISOString();
+
+  // Also publish directly to FEED so users see it in both POWER and FEED immediately!
+  const adminUser =
+    data.users.find((u) => String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) ||
+    data.users[0];
+  const feedContent = [text, safeLink].filter(Boolean).join('\n\n') || '⚡ Official POWER Update';
+  data.posts.unshift({
+    id: `post-pwr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    authorId: adminUser ? adminUser.id : 'admin-master',
+    authorName: 'Admin (POWER)',
+    authorUsername: '@admin',
+    authorColor: '#006A4E',
+    authorAvatar: (adminUser && adminUser.avatar) || '',
+    content: feedContent,
+    media,
+    likes: 0,
+    dislikes: 0,
+    likedBy: [],
+    dislikedBy: [],
+    shares: 0,
+    sharedBy: [],
+    comments: [],
+    approvalStatus: 'approved',
+    isPowerPost: true,
+    createdAt: nowIso,
+    approvedAt: nowIso,
+  });
+
+  data.updatedAt = nowIso;
   writeData(data);
 
   const activeUser = getActiveUser(req, data);
