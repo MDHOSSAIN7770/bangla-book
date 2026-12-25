@@ -1430,6 +1430,7 @@
               <button type="button" class="pill" id="adminTabPosts" onclick="switchAdminTab('posts')">All Posts (<span id="adminPostsCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabPayment" onclick="switchAdminTab('payment')">💰 PAYMENT URLS (<span id="adminPendingPostsCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabAi" onclick="switchAdminTab('ai')">🤖 ANWAR AI Review (<span id="adminAiCount">0</span>)</button>
+              <button type="button" class="pill" id="adminTabBot" onclick="switchAdminTab('bot')">📰 MASSBD Bot (<span id="adminBotPendingCount">0</span>)</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <a class="btn btn-outline-green small" href="/api/export" download="USER DATA.json">Export USER DATA</a>
@@ -1561,6 +1562,45 @@
             </div>
           </div>
           <div id="adminAiList" class="friend-directory-list hidden"></div>
+
+          <!-- Internal MASSBD.ORG Admin Content Bot -->
+          <div id="adminBotSection" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="storage-option-box border-green-red" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="card-header-row" style="flex-wrap:wrap;gap:8px;">
+                <div>
+                  <h4 style="color:var(--bb-green);margin:0;">📰 MASSBD.ORG Internal Admin Bot</h4>
+                  <p class="small muted" style="margin:2px 0 0 0;">Automatically fetches content from <strong>https://massbd.org</strong>, writes a post draft, and sends it here for <strong>Admin Approval</strong> before publishing to FEED.</p>
+                </div>
+                <button type="button" class="btn btn-green" id="adminBotRunBtn" onclick="runMassbdBotNow()">⚡ Run Bot Now</button>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding-top:6px;border-top:1px solid var(--line-subtle);">
+                <label class="small" style="display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;">
+                  <input type="checkbox" id="adminBotEnabled" onchange="saveMassbdBotConfig()" />
+                  Auto-run background scheduler
+                </label>
+                <label class="small" style="display:flex;align-items:center;gap:6px;">
+                  Interval:
+                  <select id="adminBotInterval" class="text-input" style="width:auto;padding:4px 8px;" onchange="saveMassbdBotConfig()">
+                    <option value="1">Every 1 hour</option>
+                    <option value="6">Every 6 hours</option>
+                    <option value="12">Every 12 hours</option>
+                    <option value="24">Every 24 hours</option>
+                  </select>
+                </label>
+                <span class="small muted" id="adminBotStatusText">Not run yet</span>
+              </div>
+            </div>
+
+            <div>
+              <h4 style="color:var(--bb-red);margin-bottom:6px;">Pending Bot Drafts (Waiting for Admin Approval)</h4>
+              <div id="adminBotPendingList" class="friend-directory-list"></div>
+            </div>
+
+            <div>
+              <h4 style="color:var(--bb-green);margin-bottom:6px;">Bot Draft History (Approved / Rejected)</h4>
+              <div id="adminBotHistoryList" class="friend-directory-list"></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

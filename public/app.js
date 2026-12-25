@@ -19,7 +19,7 @@ let shareTargetPostId = null;
 let editTargetPostId = null;
 let editRemovedMediaIds = [];
 let adminToken = sessionStorage.getItem('bb_admin_token') || '';
-let adminOverview = { users: [], posts: [], reviewQueue: [], paymentLedger: [], redemptionHistory: [] };
+let adminOverview = { users: [], posts: [], reviewQueue: [], paymentLedger: [], redemptionHistory: [], botQueue: [], botConfig: { enabled: true, intervalHours: 6 } };
 let adminActiveTab = 'users';
 let activeMessengerPeerId = null;
 let messengerPollTimer = null;
@@ -1881,6 +1881,8 @@ async function loadAdminUsers() {
     reviewQueue: json.reviewQueue || [],
     paymentLedger: json.paymentLedger || [],
     redemptionHistory: json.redemptionHistory || [],
+    botQueue: json.botQueue || [],
+    botConfig: json.botConfig || { enabled: true, intervalHours: 6 },
   };
   renderAdminDashboard();
   return true;
@@ -1892,10 +1894,14 @@ function switchAdminTab(tab) {
   document.getElementById('adminTabPosts').classList.toggle('active', tab === 'posts');
   document.getElementById('adminTabPayment').classList.toggle('active', tab === 'payment');
   document.getElementById('adminTabAi').classList.toggle('active', tab === 'ai');
+  const botTabBtn = document.getElementById('adminTabBot');
+  if (botTabBtn) botTabBtn.classList.toggle('active', tab === 'bot');
   document.getElementById('adminUsersList').classList.toggle('hidden', tab !== 'users');
   document.getElementById('adminPostsList').classList.toggle('hidden', tab !== 'posts');
   document.getElementById('adminPaymentSection').classList.toggle('hidden', tab !== 'payment');
   document.getElementById('adminAiList').classList.toggle('hidden', tab !== 'ai');
+  const botSection = document.getElementById('adminBotSection');
+  if (botSection) botSection.classList.toggle('hidden', tab !== 'bot');
   renderAdminDashboard();
 }
 
@@ -1997,6 +2003,193 @@ async function adminDecideRedemption(redId, decision) {
   }
 }
 
+function renderAdminBotSection() {
+  const cfg = adminOverview.botConfig || { enabled: true, intervalHours: 6, lastRunAt: '', lastStatus: '', lastError: '' };
+  const botQueue = adminOverview.botQueue || [];
+  const enabledEl = document.getElementById('adminBotEnabled');
+  const intervalEl = document.getElementById('adminBotInterval');
+  const statusEl = document.getElementById('adminBotStatusText');
+  if (enabledEl) enabledEl.checked = cfg.enabled !== false;
+  if (intervalEl) intervalEl.value = String(cfg.intervalHours || 6);
+  if (statusEl) {
+    if (cfg.lastError) {
+      statusEl.innerHTML = `<span style="color:var(--bb-red);font-weight:600;">Error: ${escapeHtml(cfg.lastError)}</span>`;
+    } else if (cfg.lastRunAt) {
+      statusEl.textContent = `${cfg.lastStatus || 'Completed'} • Last run: ${new Date(cfg.lastRunAt).toLocaleString()}`;
+    } else {
+      statusEl.textContent = 'Ready — click "Run Bot Now" to fetch from massbd.org';
+    }
+  }
+
+  const pendingEl = document.getElementById('adminBotPendingList');
+  const historyEl = document.getElementById('adminBotHistoryList');
+  const pending = botQueue.filter((b) => b.status === 'pending');
+  const history = botQueue.filter((b) => b.status !== 'pending');
+
+  if (pendingEl) {
+    pendingEl.innerHTML = pending.length
+      ? pending
+          .map(
+            (b) => `
+          <div class="storage-option-box border-green-red" style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:6px;">
+              <div>
+                <strong style="color:var(--bb-green);">${escapeHtml(b.sourceTitle || 'MASSBD Update')}</strong>
+                <div class="small muted">
+                  Source: <a href="${escapeHtml(b.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.sourceUrl)}</a>
+                  • Drafted by <strong>${escapeHtml(b.authorName || 'MASSBD Bot (Admin)')}</strong> (${escapeHtml(b.trigger || 'manual')})
+                </div>
+              </div>
+              <span class="status-badge-restricted">PENDING APPROVAL</span>
+            </div>
+            <textarea id="botDraftText_${escapeHtml(b.id)}" rows="6" class="text-input" style="width:100%;font-family:inherit;resize:vertical;">${escapeHtml(b.generatedText || '')}</textarea>
+            <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="admin-mini-btn danger" onclick="rejectBotDraft('${escapeHtml(b.id)}')">✖ Reject</button>
+              <button type="button" class="btn btn-green small" onclick="approveBotDraft('${escapeHtml(b.id)}')">✅ Approve & Publish to FEED</button>
+            </div>
+          </div>`
+          )
+          .join('')
+      : '<div class="empty-state">No pending bot drafts right now. Click "⚡ Run Bot Now" to fetch fresh content from massbd.org.</div>';
+  }
+
+  if (historyEl) {
+    historyEl.innerHTML = history.length
+      ? history
+          .slice(0, 20)
+          .map(
+            (b) => `
+          <div class="friend-dir-row" style="flex-wrap:wrap;">
+            <div class="friend-dir-meta" style="flex:1;min-width:220px;">
+              <span class="friend-dir-name">
+                ${escapeHtml(b.sourceTitle || 'MASSBD Update')}
+                <span class="${b.status === 'approved' ? 'status-badge-active' : 'status-badge-blocked'}">${escapeHtml(String(b.status || '').toUpperCase())}</span>
+              </span>
+              <span class="small muted">
+                <a href="${escapeHtml(b.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.sourceUrl)}</a>
+                • ${new Date(b.approvedAt || b.rejectedAt || b.createdAt).toLocaleString()}
+              </span>
+            </div>
+          </div>`
+          )
+          .join('')
+      : '<div class="empty-state">No approved or rejected bot posts yet.</div>';
+  }
+}
+
+async function runMassbdBotNow() {
+  if (!adminToken) return;
+  const btn = document.getElementById('adminBotRunBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Fetching from massbd.org...';
+  }
+  try {
+    const res = await fetch('/api/admin/bot/run', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-token': adminToken,
+      },
+      body: JSON.stringify({ limit: 5 }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      showToast(json.error || 'Bot failed to fetch from massbd.org');
+    } else {
+      showToast(`MASSBD Bot fetched ${json.totalFetched} item(s), added ${json.added} new draft(s) for approval!`);
+    }
+    adminOverview = {
+      users: json.users || adminOverview.users,
+      posts: json.posts || adminOverview.posts,
+      reviewQueue: json.reviewQueue || adminOverview.reviewQueue,
+      paymentLedger: json.paymentLedger || adminOverview.paymentLedger,
+      redemptionHistory: json.redemptionHistory || adminOverview.redemptionHistory,
+      botQueue: json.botQueue || adminOverview.botQueue,
+      botConfig: json.botConfig || adminOverview.botConfig,
+    };
+    if (json.data) appData = json.data;
+    renderAdminDashboard();
+  } catch (err) {
+    showToast('Error running MASSBD Bot: ' + err.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '⚡ Run Bot Now';
+    }
+  }
+}
+
+async function saveMassbdBotConfig() {
+  if (!adminToken) return;
+  const enabled = Boolean(document.getElementById('adminBotEnabled')?.checked);
+  const intervalHours = Number(document.getElementById('adminBotInterval')?.value || 6);
+  const res = await fetch('/api/admin/bot/config', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-admin-token': adminToken,
+    },
+    body: JSON.stringify({ enabled, intervalHours }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    showToast(json.error || 'Failed to save bot settings');
+    return;
+  }
+  adminOverview.botConfig = json.botConfig || adminOverview.botConfig;
+  renderAdminBotSection();
+  showToast('MASSBD Bot schedule saved!');
+}
+
+async function approveBotDraft(draftId) {
+  if (!adminToken) return;
+  const textarea = document.getElementById(`botDraftText_${draftId}`);
+  const content = textarea ? textarea.value.trim() : '';
+  const res = await fetch(`/api/admin/bot/${encodeURIComponent(draftId)}/approve`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-admin-token': adminToken,
+    },
+    body: JSON.stringify({ content }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    showToast(json.error || 'Failed to approve bot draft');
+    return;
+  }
+  adminOverview = {
+    users: json.users || adminOverview.users,
+    posts: json.posts || adminOverview.posts,
+    reviewQueue: json.reviewQueue || adminOverview.reviewQueue,
+    paymentLedger: json.paymentLedger || adminOverview.paymentLedger,
+    redemptionHistory: json.redemptionHistory || adminOverview.redemptionHistory,
+    botQueue: json.botQueue || adminOverview.botQueue,
+    botConfig: json.botConfig || adminOverview.botConfig,
+  };
+  if (json.data) appData = json.data;
+  renderAll();
+  renderAdminDashboard();
+  showToast('Bot post approved & published to FEED!');
+}
+
+async function rejectBotDraft(draftId) {
+  if (!adminToken) return;
+  const res = await fetch(`/api/admin/bot/${encodeURIComponent(draftId)}/reject`, {
+    method: 'POST',
+    headers: { 'x-admin-token': adminToken },
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    showToast(json.error || 'Failed to reject bot draft');
+    return;
+  }
+  adminOverview.botQueue = json.botQueue || adminOverview.botQueue;
+  renderAdminDashboard();
+  showToast('Bot draft rejected.');
+}
+
 function renderAdminDashboard() {
   const q = (document.getElementById('adminSearchInput')?.value || '').trim().toLowerCase();
   const users = adminOverview.users || [];
@@ -2037,6 +2230,12 @@ function renderAdminDashboard() {
   const pendingAi = reviewQueue.filter((r) => r.reviewStatus === 'pending').length;
   const aiCountEl = document.getElementById('adminAiCount');
   if (aiCountEl) aiCountEl.textContent = pendingAi;
+
+  const botQueue = adminOverview.botQueue || [];
+  const botPendingCount = botQueue.filter((b) => b.status === 'pending').length;
+  const botCountEl = document.getElementById('adminBotPendingCount');
+  if (botCountEl) botCountEl.textContent = botPendingCount;
+  renderAdminBotSection();
 
   // Populate PAYMENT URLS user selector & pending posts
   const paySelect = document.getElementById('payUserSelect');
@@ -3018,6 +3217,9 @@ document.addEventListener('DOMContentLoaded', () => {
         posts: json.posts || [],
         reviewQueue: json.reviewQueue || [],
         paymentLedger: json.paymentLedger || [],
+        redemptionHistory: json.redemptionHistory || [],
+        botQueue: json.botQueue || [],
+        botConfig: json.botConfig || { enabled: true, intervalHours: 6 },
       };
       renderAdminDashboard();
       adminLoginForm.classList.add('hidden');
