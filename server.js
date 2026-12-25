@@ -1347,7 +1347,17 @@ app.post('/api/messages/:peerId', (req, res) => {
     rawAudioUrl && rawAudioUrl.startsWith('data:audio/') && rawAudioUrl.length <= 2.8 * 1024 * 1024
       ? rawAudioUrl
       : '';
-  const finalText = text || (audioUrl ? '🎙 Voice message' : '');
+  const rawMediaUrl = String((req.body && req.body.mediaUrl) || '').trim();
+  const mediaKind = String((req.body && req.body.mediaKind) || '').trim();
+  const mediaUrl =
+    rawMediaUrl &&
+    (rawMediaUrl.startsWith('data:image/') ||
+      rawMediaUrl.startsWith('data:video/') ||
+      rawMediaUrl.startsWith('/media/')) &&
+    rawMediaUrl.length <= 4 * 1024 * 1024
+      ? rawMediaUrl
+      : '';
+  const finalText = text || (audioUrl ? '🎙 Voice message' : mediaKind === 'video' ? '🎬 Video' : mediaUrl ? '📷 Photo' : '');
   if (!finalText) return res.status(400).json({ error: 'Message cannot be empty.' });
 
   // Protect Messenger with ANWAR AI moderation
@@ -1362,6 +1372,7 @@ app.post('/api/messages/:peerId', (req, res) => {
     toName: peer.name,
     text: finalText,
     ...(audioUrl ? { audioUrl } : {}),
+    ...(mediaUrl ? { mediaUrl, mediaKind: mediaKind === 'video' ? 'video' : 'image' } : {}),
     createdAt: new Date().toISOString(),
     read: false,
   };
