@@ -3692,6 +3692,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       activeUserId = json.user.id;
       authToken = json.authToken || '';
+      if (json.adminToken) {
+        adminToken = json.adminToken;
+        sessionStorage.setItem('bb_admin_token', adminToken);
+      }
       isLoggedIn = true;
       localStorage.setItem('bb_active_user_id', activeUserId);
       if (authToken) localStorage.setItem('bb_auth_token', authToken);
@@ -3699,8 +3703,11 @@ document.addEventListener('DOMContentLoaded', () => {
       appData = json.data;
       loginForm.reset();
       renderAll();
+      renderPowerOfficialPosts();
       updateAuthUI();
-      if (json.lateLoginWarning) {
+      if (json.adminToken) {
+        showToast(`Logged in as Admin (${json.user.email})! Admin Panel & POWER Form unlocked ✓`);
+      } else if (json.lateLoginWarning) {
         showToast(json.lateLoginWarning);
       } else {
         showToast(`Logged in as ${json.user.name} (${json.user.email || json.user.whatsapp})!`);
