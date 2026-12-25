@@ -725,7 +725,7 @@ function renderCommonFeed() {
   const connectedIds = new Set(appData.network.filter((n) => n.connected).map((n) => n.id));
   connectedIds.add(appData.profile.id);
 
-  let posts = appData.posts.slice();
+  let posts = appData.posts.filter((p) => p.inFeed !== false);
   if (feedFilter === 'media') {
     posts = posts.filter((p) => p.media && p.media.length > 0);
   } else if (feedFilter === 'network') {
