@@ -2217,14 +2217,106 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
   box.innerHTML = messages
     .map((m) => {
       const mine = m.fromUserId === appData.profile.id;
+      const audioHtml =
+        m.audioUrl && String(m.audioUrl).startsWith('data:audio/')
+          ? `<audio controls src="${escapeHtml(m.audioUrl)}" style="max-width:240px;height:34px;margin-top:4px;display:block;"></audio>`
+          : '';
       return `
         <div class="msg-bubble-row ${mine ? 'mine' : 'theirs'}">
-          <div class="msg-bubble">${escapeHtml(m.text)}</div>
+          <div class="msg-bubble">${escapeHtml(m.text)}${audioHtml}</div>
           <div class="msg-time">${formatTime(m.createdAt)}</div>
         </div>`;
     })
     .join('');
   if (scrollToBottom) box.scrollTop = box.scrollHeight;
+}
+
+let msgVoiceRec = null;
+let msgMediaRecorder = null;
+let msgAudioChunks = [];
+
+function toggleMessengerVoiceToText() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const btn = document.getElementById('messengerVoiceTextBtn');
+  if (!SR) return showToast('Voice-to-Text works best in Chrome or Edge.');
+  if (msgVoiceRec) {
+    try { msgVoiceRec.stop(); } catch (_) {}
+    msgVoiceRec = null;
+    if (btn) btn.textContent = '🎤';
+    return;
+  }
+  const rec = new SR();
+  rec.lang = window.banglaTypingEnabled ? 'bn-BD' : 'en-US';
+  rec.interimResults = false;
+  rec.continuous = false;
+  msgVoiceRec = rec;
+  if (btn) btn.textContent = '⏹';
+  showToast(`Listening (${window.banglaTypingEnabled ? 'বাংলা' : 'English'})... speak now!`);
+
+  rec.onresult = (ev) => {
+    const inp = document.getElementById('messengerTextInput');
+    if (!inp) return;
+    const spoken = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
+    if (spoken.trim()) {
+      inp.value = `${inp.value}${inp.value.trim() ? ' ' : ''}${spoken.trim()}`;
+      inp.focus();
+    }
+  };
+  rec.onend = () => {
+    msgVoiceRec = null;
+    if (btn) btn.textContent = '🎤';
+  };
+  rec.onerror = () => {
+    msgVoiceRec = null;
+    if (btn) btn.textContent = '🎤';
+  };
+  rec.start();
+}
+
+async function toggleMessengerVoiceNote() {
+  const btn = document.getElementById('messengerVoiceNoteBtn');
+  if (!activeChatPeerId) return showToast('Select a contact first to send a voice message.');
+
+  if (msgMediaRecorder && msgMediaRecorder.state === 'recording') {
+    msgMediaRecorder.stop();
+    if (btn) btn.textContent = '🎙';
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    msgAudioChunks = [];
+    const mr = new MediaRecorder(stream);
+    msgMediaRecorder = mr;
+    mr.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) msgAudioChunks.push(ev.data);
+    };
+    mr.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const blob = new Blob(msgAudioChunks, { type: 'audio/webm' });
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        const audioUrl = String(reader.result || '');
+        const res = await apiFetch(`/api/messages/${encodeURIComponent(activeChatPeerId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: '🎙 Voice message', audioUrl }),
+        });
+        const json = await res.json();
+        if (res.ok && json.messages) {
+          renderMessengerMessages(json.messages, true);
+          showToast('Voice message sent! 🎙');
+        } else {
+          showToast(json.error || 'Could not send voice message.');
+        }
+      };
+      reader.readAsDataURL(blob);
+    };
+    mr.start();
+    if (btn) btn.textContent = '⏹';
+    showToast('Recording voice message... tap ⏹ to send!');
+  } catch (_) {
+    showToast('Microphone permission denied or unavailable.');
+  }
 }
 
 function messageUserWhatsApp(rawPhone, userName) {
