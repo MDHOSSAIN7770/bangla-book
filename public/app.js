@@ -914,10 +914,12 @@ function renderPowerOfficialPosts() {
   const unlockBtn = document.getElementById('powerAdminUnlockBtn');
   const statusBadge = document.getElementById('powerAdminStatusBadge');
   const isAdmin = Boolean(adminToken);
-  if (unlockBtn) unlockBtn.textContent = isAdmin ? '🛡 Admin Unlocked ✓' : '🛡 Unlock Admin to Publish';
+  if (unlockBtn) unlockBtn.textContent = isAdmin ? '🛡 Admin Unlocked ✓' : '🛡 Admin Panel';
   if (statusBadge) {
-    statusBadge.textContent = isAdmin ? '✅ Admin Unlocked — Ready to Publish!' : '🔒 Admin Login Required to Publish';
-    statusBadge.style.color = isAdmin ? 'var(--bb-green)' : 'var(--bb-red)';
+    statusBadge.textContent = isAdmin
+      ? '✅ Admin Unlocked — Ready to Publish!'
+      : '✅ Open for All Users — Share Jobs & Links!';
+    statusBadge.style.color = 'var(--bb-green)';
   }
 
   const listEl = document.getElementById('powerOfficialPostsList');
@@ -991,7 +993,7 @@ function renderPowerOfficialPosts() {
             ${p.link ? `<button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${copyLinkOnly}')">🔗 Copy Link</button>` : ''}
             <button type="button" class="btn" style="background:#1D4ED8;color:#fff;font-size:0.82rem;padding:6px 12px;" onclick="copyPowerPost('${encAll}')">📋 Copy All</button>
             <button type="button" class="btn social-wa small" onclick="sharePowerPost('${encAll}')">🔗 Share to Any</button>
-            ${isAdmin ? `<button type="button" class="admin-mini-btn danger" style="margin-left:auto;" onclick="deletePowerAdminPost('${escapeHtml(p.id)}')">Delete</button>` : ''}
+            ${(isAdmin || (p.authorId && p.authorId === appData.profile.id)) ? `<button type="button" class="admin-mini-btn danger" style="margin-left:auto;" onclick="deletePowerAdminPost('${escapeHtml(p.id)}')">Delete</button>` : ''}
           </div>
         </div>`;
     })
@@ -1118,10 +1120,6 @@ function clearPowerVoiceNote() {
 
 async function submitPowerAdminPost(e) {
   if (e) e.preventDefault();
-  if (!adminToken) {
-    openAdminModal();
-    return showToast('Please unlock Admin Panel first to post on POWER page.');
-  }
   const text = (document.getElementById('powerPostText')?.value || '').trim();
   const link = (document.getElementById('powerPostLink')?.value || '').trim();
   const files = document.getElementById('powerPostFiles')?.files || [];
@@ -1139,9 +1137,13 @@ async function submitPowerAdminPost(e) {
   const btn = document.getElementById('powerPostSubmitBtn');
   if (btn) { btn.disabled = true; btn.textContent = '⏳ Publishing...'; }
   try {
+    const hdrs = {};
+    if (adminToken) hdrs['x-admin-token'] = adminToken;
+    if (activeUserId) hdrs['x-user-id'] = activeUserId;
+    if (authToken) hdrs['x-auth-token'] = authToken;
     const res = await fetch('/api/admin/power-posts', {
       method: 'POST',
-      headers: { 'x-admin-token': adminToken },
+      headers: hdrs,
       body: fd,
     });
     const json = await res.json();
