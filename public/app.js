@@ -1466,10 +1466,51 @@ function toggleOthersDropdown() {
   if (arrow) arrow.textContent = isHidden ? '▾' : '▴';
 }
 
+const EDUCATION_OPTIONS_BN = [
+  '১) টিউটর প্রয়োজন (Tutor)',
+  '২) বই কিনতে চান (Buy Books)',
+  '৩) বই বিক্রি করতে চান (Sell Books)',
+  '৪) অডিও বুক খুঁজছেন (Audio Books)',
+  '৫) টিউটরিং জব খুঁজছেন (Tutoring Jobs)',
+  '৬) অনলাইন কোর্স খুঁজছেন (Online Course)',
+  '৭) অনলাইন ট্রেনিং খুঁজছেন (Online Training)',
+  '৮) ট্রেইনার হিসেবে কাজ করতে চান? (Work as Trainer)',
+];
+
+function renderEducationOptionsGrid() {
+  const grid = document.getElementById('educationOptionsGrid');
+  if (!grid || grid.dataset.rendered === 'true') return;
+  grid.innerHTML = EDUCATION_OPTIONS_BN.map((opt) => {
+    const waMsg = encodeURIComponent(`Hello, BANGLA BOOK Education: ${opt}`);
+    const mailSub = encodeURIComponent(`BANGLA BOOK Education - ${opt}`);
+    return `
+      <div class="job-cat-card" style="flex-direction:column;align-items:flex-start;gap:8px;">
+        <span class="job-cat-title" style="font-size:0.95rem;">${escapeHtml(opt)}</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <a class="job-apply-btn" href="https://wa.me/8801758871568?text=${waMsg}" target="_blank" rel="noopener">
+            WhatsApp: +8801758871568
+          </a>
+          <a class="admin-mini-btn" href="mailto:massbd6666@gmail.com?subject=${mailSub}" style="text-decoration:none;">
+            Email: massbd6666@gmail.com
+          </a>
+          <a class="admin-mini-btn" href="https://www.massbd.org" target="_blank" rel="noopener" style="text-decoration:none;">
+            www.massbd.org
+          </a>
+        </div>
+      </div>`;
+  }).join('');
+  grid.dataset.rendered = 'true';
+}
+
 function openOthersCategory(category) {
   if (category === 'Marketing') {
     renderMarketingList();
     navigate('marketing');
+    return;
+  }
+  if (category === 'Education') {
+    renderEducationOptionsGrid();
+    navigate('education');
     return;
   }
   if (category === 'Business') {
