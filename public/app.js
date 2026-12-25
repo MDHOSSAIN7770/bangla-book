@@ -2457,6 +2457,7 @@ async function loadAdminUsers() {
   if (!res.ok) return false;
   const json = await res.json();
   adminOverview = {
+    dailyReport: json.dailyReport || adminOverview.dailyReport || null,
     users: json.users || [],
     posts: json.posts || [],
     reviewQueue: json.reviewQueue || [],
@@ -2562,7 +2563,8 @@ async function adminApprovePostWithPayment(postId, authorId, typeKey) {
   if (res.ok) {
     appData = json.data;
     adminOverview = {
-      users: json.users || [],
+      dailyReport: json.dailyReport || adminOverview.dailyReport || null,
+    users: json.users || [],
       posts: json.posts || [],
       reviewQueue: json.reviewQueue || [],
       paymentLedger: json.paymentLedger || [],
@@ -2587,7 +2589,8 @@ async function adminDecideRedemption(redId, decision) {
   if (res.ok) {
     appData = json.data;
     adminOverview = {
-      users: json.users || [],
+      dailyReport: json.dailyReport || adminOverview.dailyReport || null,
+    users: json.users || [],
       posts: json.posts || [],
       reviewQueue: json.reviewQueue || [],
       paymentLedger: json.paymentLedger || [],
@@ -3184,6 +3187,25 @@ function renderAdminDashboard() {
       : '<div class="empty-state">No Points → TK conversions submitted yet.</div>';
   }
 
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const rpt = adminOverview.dailyReport || {
+    date: todayStr,
+    totalUsersToday: users.filter((u) => String(u.lastLoginAt || '').slice(0, 10) === todayStr || String(u.addedAt || u.createdAt || '').slice(0, 10) === todayStr).length,
+    totalUsersAsOnToday: users.length,
+    newUsersToday: users.filter((u) => String(u.addedAt || u.createdAt || '').slice(0, 10) === todayStr).length,
+    newlyPostedToday: posts.filter((p) => String(p.createdAt || '').slice(0, 10) === todayStr).length,
+  };
+  const r1 = document.getElementById('rptTotalUsersToday');
+  const r2 = document.getElementById('rptTotalUsersAsOnToday');
+  const r3 = document.getElementById('rptNewUsersToday');
+  const r4 = document.getElementById('rptNewlyPostedToday');
+  const rDate = document.getElementById('rptDateLabel');
+  if (r1) r1.textContent = Number(rpt.totalUsersToday || 0).toLocaleString();
+  if (r2) r2.textContent = Number(rpt.totalUsersAsOnToday || 0).toLocaleString();
+  if (r3) r3.textContent = Number(rpt.newUsersToday || 0).toLocaleString();
+  if (r4) r4.textContent = Number(rpt.newlyPostedToday || 0).toLocaleString();
+  if (rDate) rDate.textContent = `🔒 Admin-Only Daily Report • As on ${rpt.date || todayStr}`;
+
   document.getElementById('adminUsersCount').textContent = users.length;
   document.getElementById('adminPostsCount').textContent = posts.length;
   const pendingPostsCountEl = document.getElementById('adminPendingPostsCount');
@@ -3503,7 +3525,8 @@ async function adminResolveReview(reviewId) {
   if (res.ok) {
     const json = await res.json();
     adminOverview = {
-      users: json.users || [],
+      dailyReport: json.dailyReport || adminOverview.dailyReport || null,
+    users: json.users || [],
       posts: json.posts || [],
       reviewQueue: json.reviewQueue || [],
     };
@@ -3522,7 +3545,8 @@ async function adminSetUserLevel(userId, roleLevel) {
   if (res.ok) {
     appData = json.data;
     adminOverview = {
-      users: json.users || [],
+      dailyReport: json.dailyReport || adminOverview.dailyReport || null,
+    users: json.users || [],
       posts: json.posts || [],
       reviewQueue: json.reviewQueue || [],
       paymentLedger: json.paymentLedger || [],
@@ -4185,7 +4209,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (res.ok) {
         appData = json.data;
         adminOverview = {
-          users: json.users || [],
+          dailyReport: json.dailyReport || adminOverview.dailyReport || null,
+    users: json.users || [],
           posts: json.posts || [],
           reviewQueue: json.reviewQueue || [],
           paymentLedger: json.paymentLedger || [],
@@ -4221,7 +4246,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (res.ok) {
         appData = json.data;
         adminOverview = {
-          users: json.users || [],
+          dailyReport: json.dailyReport || adminOverview.dailyReport || null,
+    users: json.users || [],
           posts: json.posts || [],
           reviewQueue: json.reviewQueue || [],
         };
@@ -4259,7 +4285,8 @@ document.addEventListener('DOMContentLoaded', () => {
       adminToken = json.token;
       localStorage.setItem('bb_admin_token', adminToken);
       adminOverview = {
-        users: json.users || [],
+        dailyReport: json.dailyReport || adminOverview.dailyReport || null,
+    users: json.users || [],
         posts: json.posts || [],
         reviewQueue: json.reviewQueue || [],
         paymentLedger: json.paymentLedger || [],

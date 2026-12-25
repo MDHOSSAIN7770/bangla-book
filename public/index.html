@@ -1565,6 +1565,26 @@
 
         <!-- Admin Unlocked Full Dashboard -->
         <div id="adminUsersSection" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <!-- Admin-Only Daily Summary Report -->
+          <div id="adminDailyReportBar" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
+            <div style="background:linear-gradient(135deg,#006A4E,#004d33);color:#fff;border-radius:10px;padding:12px 14px;border-bottom:3px solid #DA291C;">
+              <div style="font-size:0.78rem;opacity:0.9;font-weight:600;">👥 Total Users Today (Active)</div>
+              <div style="font-size:1.6rem;font-weight:800;margin-top:2px;" id="rptTotalUsersToday">0</div>
+            </div>
+            <div style="background:linear-gradient(135deg,#1D4ED8,#1E3A8A);color:#fff;border-radius:10px;padding:12px 14px;border-bottom:3px solid #FDE68A;">
+              <div style="font-size:0.78rem;opacity:0.9;font-weight:600;">📈 Total Users As On Today</div>
+              <div style="font-size:1.6rem;font-weight:800;margin-top:2px;" id="rptTotalUsersAsOnToday">0</div>
+            </div>
+            <div style="background:linear-gradient(135deg,#B45309,#D97706);color:#fff;border-radius:10px;padding:12px 14px;border-bottom:3px solid #006A4E;">
+              <div style="font-size:0.78rem;opacity:0.9;font-weight:600;">🆕 New Users Today</div>
+              <div style="font-size:1.6rem;font-weight:800;margin-top:2px;" id="rptNewUsersToday">0</div>
+            </div>
+            <div style="background:linear-gradient(135deg,#DA291C,#991B1B);color:#fff;border-radius:10px;padding:12px 14px;border-bottom:3px solid #006A4E;">
+              <div style="font-size:0.78rem;opacity:0.9;font-weight:600;">📝 Newly Posted Today</div>
+              <div style="font-size:1.6rem;font-weight:800;margin-top:2px;" id="rptNewlyPostedToday">0</div>
+            </div>
+          </div>
+          <div class="small muted" style="text-align:right;margin-top:-6px;" id="rptDateLabel">🔒 Admin-Only Daily Report</div>
           <div class="card-header-row" style="flex-wrap:wrap;gap:8px;">
             <div class="filter-pills">
               <button type="button" class="pill active" id="adminTabUsers" onclick="switchAdminTab('users')">All Users (<span id="adminUsersCount">0</span>)</button>
