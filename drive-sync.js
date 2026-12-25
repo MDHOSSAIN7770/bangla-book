@@ -207,9 +207,33 @@ async function uploadMediaFileToDrive(localFilePath, fileName, mimeType) {
   return null;
 }
 
+async function restoreUserDataJson() {
+  if (!isConfigured()) return null;
+  try {
+    const token = await getAccessToken();
+    const fileId = await findDataFileId(token);
+    if (!fileId) return null;
+    cachedDataFileId = fileId;
+    const res = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (json && Array.isArray(json.users) && Array.isArray(json.posts)) {
+      console.log(`[DriveSync] Restored ${json.users.length} users & ${json.posts.length} posts from Google Drive.`);
+      return json;
+    }
+  } catch (err) {
+    console.error('[DriveSync] Restore error:', err.message);
+  }
+  return null;
+}
+
 module.exports = {
   isConfigured,
   syncUserDataJson,
+  restoreUserDataJson,
   uploadMediaFileToDrive,
   TARGET_FOLDER_ID,
 };

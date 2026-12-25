@@ -3303,6 +3303,21 @@ function maybeRunAnwarScheduler() {
 setTimeout(maybeRunAnwarScheduler, 20 * 1000);
 setInterval(maybeRunAnwarScheduler, 60 * 1000);
 
+// Auto-restore latest USER DATA.json from Google Drive on boot (prevents Render Free Tier data loss!)
+if (driveSync.isConfigured()) {
+  driveSync
+    .restoreUserDataJson()
+    .then((restored) => {
+      if (restored) {
+        const normalized = ensure50DemoUsers(normalizeData(restored));
+        const { dataFile } = getMasterStoragePaths();
+        fs.writeFileSync(dataFile, JSON.stringify(normalized, null, 2), 'utf8');
+        console.log('[Startup] Restored live data from Google Drive successfully.');
+      }
+    })
+    .catch((err) => console.error('[Startup] Drive restore failed:', err.message));
+}
+
 // =====================================================================
 // BOT AUTO-REPLY, SLANG/BAD-WORD CLEANER & ADMIN-APPROVED PROMO SYSTEM
 // =====================================================================
