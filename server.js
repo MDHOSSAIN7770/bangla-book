@@ -469,6 +469,7 @@ function normalizeData(raw) {
     raw.paymentLedger = Array.isArray(raw.paymentLedger) ? raw.paymentLedger : [];
     raw.redemptionHistory = Array.isArray(raw.redemptionHistory) ? raw.redemptionHistory : [];
     raw.messages = Array.isArray(raw.messages) ? raw.messages : [];
+    raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
     raw.marketingSubmissions = Array.isArray(raw.marketingSubmissions) ? raw.marketingSubmissions : [];
     raw.anwarSchedule = Array.isArray(raw.anwarSchedule) ? raw.anwarSchedule : [];
     raw.anwarSchedulerConfig =
@@ -896,10 +897,16 @@ function buildClientPayload(data, activeUser) {
   }
 
   const myRedemptions = (data.redemptionHistory || []).filter((r) => r.userId === activeUser.id);
+  const myNotifications = (data.notifications || [])
+    .filter((n) => n.toUserId === activeUser.id)
+    .slice(0, 30);
+  const unreadNotificationCount = myNotifications.filter((n) => !n.read).length;
 
   return {
     activeUser: safeActive,
     profile: safeActive,
+    notifications: myNotifications,
+    unreadNotificationCount,
     users: data.users.map((u) => ({
       id: u.id,
       name: u.name,
@@ -1247,6 +1254,27 @@ app.post('/api/messages/:peerId', (req, res) => {
     read: false,
   };
   data.messages.push(msg);
+
+  // Add Facebook-style chat invite/message notification (deduped within 10 min if unread)
+  data.notifications = Array.isArray(data.notifications) ? data.notifications : [];
+  const tenMinAgo = Date.now() - 10 * 60 * 1000;
+  const recentUnread = data.notifications.find(
+    (n) =>
+      n.toUserId === peer.id &&
+      n.fromUserId === activeUser.id &&
+      n.type === 'chat_invite' &&
+      !n.read &&
+      new Date(n.createdAt || 0).getTime() >= tenMinAgo
+  );
+  if (!recentUnread) {
+    addNotification(data, {
+      toUserId: peer.id,
+      fromUser: activeUser,
+      type: 'chat_invite',
+      message: `${activeUser.name} sent you a chat message in Messenger`,
+    });
+  }
+
   writeData(data, activeUser.id);
 
   const thread = data.messages.filter(
@@ -1919,6 +1947,17 @@ app.post('/api/network/toggle/:id', (req, res) => {
     activeUser.connections.push(target.id);
     activeUser.friendAddsByDate[todayStr] = addedToday + 1;
     connected = true;
+
+    // Notify the other user when friendship is accepted/connected
+    const isMutual = Array.isArray(target.connections) && target.connections.includes(activeUser.id);
+    addNotification(data, {
+      toUserId: target.id,
+      fromUser: activeUser,
+      type: 'friend_accept',
+      message: isMutual
+        ? `${activeUser.name} accepted your friendship! Say hello in Messenger.`
+        : `${activeUser.name} connected with you as a friend!`,
+    });
   }
 
   writeData(data, activeUser.id);
@@ -3018,6 +3057,60 @@ app.delete('/api/admin/anwar-schedule/:id', (req, res) => {
     ...buildAdminOverview(data),
     data: buildClientPayload(data, activeUser),
   });
+});
+
+// =====================================================================
+// NOTIFICATIONS: Friendship Accept & Chat Invite (Facebook-style Bell)
+// =====================================================================
+function addNotification(data, { toUserId, fromUser, type = 'general', message = '' }) {
+  if (!toUserId || !fromUser || toUserId === fromUser.id) return null;
+  data.notifications = Array.isArray(data.notifications) ? data.notifications : [];
+  const notif = {
+    id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    toUserId,
+    fromUserId: fromUser.id,
+    fromName: fromUser.name || 'User',
+    fromColor: fromUser.color || '#006A4E',
+    fromAvatar: fromUser.avatar || '',
+    type, // 'friend_accept' | 'chat_invite'
+    message,
+    read: false,
+    createdAt: new Date().toISOString(),
+  };
+  data.notifications.unshift(notif);
+  if (data.notifications.length > 300) data.notifications = data.notifications.slice(0, 300);
+  return notif;
+}
+
+app.post('/api/notifications/invite-chat/:peerId', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  const peer = data.users.find((u) => u.id === req.params.peerId);
+  if (!peer) return res.status(404).json({ error: 'User not found.' });
+  if (peer.id === activeUser.id) return res.status(400).json({ error: 'Cannot invite yourself.' });
+
+  const notif = addNotification(data, {
+    toUserId: peer.id,
+    fromUser: activeUser,
+    type: 'chat_invite',
+    message: `${activeUser.name} invited you to chat in Messenger!`,
+  });
+  writeData(data, activeUser.id);
+  res.status(201).json({ success: true, notification: notif, data: buildClientPayload(data, activeUser) });
+});
+
+app.post('/api/notifications/read', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  data.notifications = Array.isArray(data.notifications) ? data.notifications : [];
+  const targetId = req.body && req.body.id ? String(req.body.id) : '';
+  for (const n of data.notifications) {
+    if (n.toUserId === activeUser.id && (!targetId || n.id === targetId)) {
+      n.read = true;
+    }
+  }
+  writeData(data, activeUser.id);
+  res.json({ success: true, data: buildClientPayload(data, activeUser) });
 });
 
 app.delete('/api/admin/users/:id', (req, res) => {
