@@ -953,6 +953,7 @@ body {
   max-height: calc(100vh - 96px);
   overflow-y: auto;
   overflow-x: hidden;
+  padding-top: 2px;
   padding-right: 6px;
   padding-bottom: 18px;
   display: flex;

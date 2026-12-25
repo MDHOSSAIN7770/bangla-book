@@ -607,9 +607,11 @@ function renderSidebarAndProfile() {
   const topBdtEl = document.getElementById('topPowerBdt');
   const topUsdEl = document.getElementById('topPowerUsd');
   const sidePointsEl = document.getElementById('sidePointsValue');
+  const topPointsEl = document.getElementById('topPointsValue');
   if (topBdtEl) topBdtEl.textContent = `৳${Number(wallet.bdt || 0).toLocaleString()} BDT`;
   if (topUsdEl) topUsdEl.textContent = `$${Number(wallet.usd || 0).toFixed(2)} USD`;
   if (sidePointsEl) sidePointsEl.textContent = Number(wallet.points || 0).toLocaleString();
+  if (topPointsEl) topPointsEl.textContent = `${Number(wallet.points || 0).toLocaleString()} Pts`;
 
   // Left sidebar
   const sideAvatar = document.getElementById('sideAvatar');
