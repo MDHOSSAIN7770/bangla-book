@@ -1342,10 +1342,16 @@ app.post('/api/messages/:peerId', (req, res) => {
   if (!peer) return res.status(404).json({ error: 'Recipient user not found.' });
 
   const text = String((req.body && req.body.text) || '').trim();
-  if (!text) return res.status(400).json({ error: 'Message cannot be empty.' });
+  const rawAudioUrl = String((req.body && req.body.audioUrl) || '').trim();
+  const audioUrl =
+    rawAudioUrl && rawAudioUrl.startsWith('data:audio/') && rawAudioUrl.length <= 2.8 * 1024 * 1024
+      ? rawAudioUrl
+      : '';
+  const finalText = text || (audioUrl ? '🎙 Voice message' : '');
+  if (!finalText) return res.status(400).json({ error: 'Message cannot be empty.' });
 
   // Protect Messenger with ANWAR AI moderation
-  if (!enforceAiModeration(data, activeUser, text, 'messenger', null, res)) return;
+  if (text && !enforceAiModeration(data, activeUser, text, 'messenger', null, res)) return;
 
   data.messages = Array.isArray(data.messages) ? data.messages : [];
   const msg = {
@@ -1354,7 +1360,8 @@ app.post('/api/messages/:peerId', (req, res) => {
     fromName: activeUser.name,
     toUserId: peer.id,
     toName: peer.name,
-    text,
+    text: finalText,
+    ...(audioUrl ? { audioUrl } : {}),
     createdAt: new Date().toISOString(),
     read: false,
   };
