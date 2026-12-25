@@ -1466,6 +1466,17 @@ function toggleOthersDropdown() {
   if (arrow) arrow.textContent = isHidden ? '▾' : '▴';
 }
 
+const EDUCATION_CONTENT_BUTTONS = [
+  'HSC',
+  'O LEVEL',
+  'A LEVEL',
+  'ENGLISH VERSION',
+  'NU CHEMISTRY',
+  'IELTS AND PTE',
+  'PHONETICS',
+  'OTHERS',
+];
+
 const EDUCATION_OPTIONS_BN = [
   '১) টিউটর প্রয়োজন (Tutor)',
   '২) বই কিনতে চান (Buy Books)',
@@ -1478,6 +1489,18 @@ const EDUCATION_OPTIONS_BN = [
 ];
 
 function renderEducationOptionsGrid() {
+  const coursesGrid = document.getElementById('educationCoursesGrid');
+  if (coursesGrid && coursesGrid.dataset.rendered !== 'true') {
+    coursesGrid.innerHTML = EDUCATION_CONTENT_BUTTONS.map(
+      (course) => `
+      <a class="job-cat-card" href="https://www.massbd.org" target="_blank" rel="noopener" style="text-decoration:none;cursor:pointer;">
+        <span class="job-cat-title" style="color:var(--bb-green);font-size:0.96rem;">🎓 ${escapeHtml(course)}</span>
+        <span class="job-apply-btn">www.massbd.org →</span>
+      </a>`
+    ).join('');
+    coursesGrid.dataset.rendered = 'true';
+  }
+
   const grid = document.getElementById('educationOptionsGrid');
   if (!grid || grid.dataset.rendered === 'true') return;
   grid.innerHTML = EDUCATION_OPTIONS_BN.map((opt) => {
