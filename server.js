@@ -5,6 +5,7 @@ const path = require('path');
 const os = require('os');
 
 const crypto = require('crypto');
+const https = require('https');
 const driveSync = require('./drive-sync');
 
 const app = express();
@@ -467,6 +468,25 @@ function normalizeData(raw) {
     raw.redemptionHistory = Array.isArray(raw.redemptionHistory) ? raw.redemptionHistory : [];
     raw.messages = Array.isArray(raw.messages) ? raw.messages : [];
     raw.marketingSubmissions = Array.isArray(raw.marketingSubmissions) ? raw.marketingSubmissions : [];
+    raw.botQueue = Array.isArray(raw.botQueue) ? raw.botQueue : [];
+    raw.botConfig =
+      raw.botConfig && typeof raw.botConfig === 'object'
+        ? {
+            enabled: raw.botConfig.enabled !== false,
+            intervalHours: Math.max(1, Number(raw.botConfig.intervalHours) || 6),
+            lastRunAt: raw.botConfig.lastRunAt || '',
+            lastStatus: raw.botConfig.lastStatus || '',
+            lastError: raw.botConfig.lastError || '',
+            sourceUrl: raw.botConfig.sourceUrl || 'https://massbd.org',
+          }
+        : {
+            enabled: true,
+            intervalHours: 6,
+            lastRunAt: '',
+            lastStatus: '',
+            lastError: '',
+            sourceUrl: 'https://massbd.org',
+          };
     raw.posts = raw.posts.map((p) => ({
       ...p,
       approvalStatus: p.approvalStatus || 'approved',
@@ -2058,6 +2078,15 @@ function buildAdminOverview(data) {
     reviewQueue: Array.isArray(data.adminReviewQueue) ? data.adminReviewQueue : [],
     paymentLedger: Array.isArray(data.paymentLedger) ? data.paymentLedger : [],
     redemptionHistory: Array.isArray(data.redemptionHistory) ? data.redemptionHistory : [],
+    botQueue: Array.isArray(data.botQueue) ? data.botQueue : [],
+    botConfig: data.botConfig || {
+      enabled: true,
+      intervalHours: 6,
+      lastRunAt: '',
+      lastStatus: '',
+      lastError: '',
+      sourceUrl: 'https://massbd.org',
+    },
     paymentRates: PAYMENT_RATES_BDT,
     updatedAt: data.updatedAt,
   };
@@ -2378,6 +2407,335 @@ app.post('/api/admin/review/:id/resolve', (req, res) => {
     data: buildClientPayload(data, activeUser),
   });
 });
+
+// =====================================================================
+// INTERNAL ADMIN BOT: Auto-fetch content from MASSBD.ORG & queue drafts
+// =====================================================================
+function stripHtmlAndEntities(input) {
+  return String(input || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#(\d+);/g, (_, code) => {
+      const n = Number(code);
+      return Number.isFinite(n) ? String.fromCharCode(n) : '';
+    })
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#039;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&hellip;/gi, '...')
+    .replace(/&ndash;/gi, '-')
+    .replace(/&mdash;/gi, '—')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function httpGetText(urlStr, timeoutMs = 12000) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(
+      urlStr,
+      {
+        headers: {
+          'User-Agent': 'BanglaBookAdminBot/1.0 (+https://bangla-book.onrender.com)',
+          Accept: 'application/json, text/xml, application/rss+xml, text/html',
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          const nextUrl = res.headers.location.startsWith('http')
+            ? res.headers.location
+            : new URL(res.headers.location, urlStr).toString();
+          return httpGetText(nextUrl, timeoutMs).then(resolve, reject);
+        }
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          res.resume();
+          return reject(new Error(`HTTP ${res.statusCode} from ${urlStr}`));
+        }
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          body += chunk;
+          if (body.length > 2 * 1024 * 1024) {
+            req.destroy();
+            reject(new Error('Response too large'));
+          }
+        });
+        res.on('end', () => resolve(body));
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error(`Timeout fetching ${urlStr}`));
+    });
+    req.on('error', reject);
+  });
+}
+
+function formatBotPostText(item) {
+  const title = stripHtmlAndEntities(item.title || 'MASSBD Update');
+  let excerpt = stripHtmlAndEntities(item.excerpt || item.content || '');
+  if (excerpt.length > 360) excerpt = excerpt.slice(0, 357).trim() + '...';
+  const link = item.link || 'https://massbd.org';
+
+  const lines = [`📢 ${title}`];
+  if (excerpt) lines.push('', excerpt);
+  lines.push(
+    '',
+    '📚 ঘরে বসে অনলাইনে শিখুন ও দক্ষতা বাড়ান — Learn Online with MASSBD!',
+    `🔗 বিস্তারিত পড়ুন: ${link}`,
+    '📞 Hotline / WhatsApp: +8801758871568 | 🌐 www.massbd.org',
+    '#MASSBD #BanglaBook #LearnOnline #Education'
+  );
+  return lines.join('\n');
+}
+
+async function fetchMassbdItems(limit = 5) {
+  const maxItems = Math.min(Math.max(1, Number(limit) || 5), 10);
+  // 1) Primary: WordPress REST API (clean JSON)
+  try {
+    const raw = await httpGetText(`https://massbd.org/wp-json/wp/v2/posts?per_page=${Math.max(maxItems, 8)}&_fields=id,title,excerpt,content,link,date`);
+    const posts = JSON.parse(raw);
+    if (Array.isArray(posts) && posts.length > 0) {
+      return posts.slice(0, maxItems).map((p) => ({
+        sourceId: `wp-${p.id}`,
+        title: (p.title && p.title.rendered) || 'MASSBD Update',
+        excerpt: (p.excerpt && p.excerpt.rendered) || (p.content && p.content.rendered) || '',
+        link: p.link || 'https://massbd.org',
+        publishedAt: p.date || new Date().toISOString(),
+      }));
+    }
+  } catch (err) {
+    console.warn('[MASSBD Bot] WP REST fallback to RSS:', err.message);
+  }
+
+  // 2) Fallback: RSS Feed
+  const xml = await httpGetText('https://massbd.org/feed/');
+  const items = [];
+  const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
+  let match;
+  while ((match = itemRegex.exec(xml)) !== null && items.length < maxItems) {
+    const block = match[1];
+    const getTag = (tag) => {
+      const m = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'));
+      return m ? m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() : '';
+    };
+    const title = stripHtmlAndEntities(getTag('title'));
+    const link = stripHtmlAndEntities(getTag('link'));
+    const excerpt = stripHtmlAndEntities(getTag('description'));
+    if (!title || !link) continue;
+    items.push({
+      sourceId: `rss-${Buffer.from(link).toString('base64').slice(0, 16)}`,
+      title,
+      excerpt,
+      link,
+      publishedAt: getTag('pubDate') || new Date().toISOString(),
+    });
+  }
+  return items;
+}
+
+async function runMassbdBot({ trigger = 'manual', limit = 5 } = {}) {
+  const data = readData();
+  data.botQueue = Array.isArray(data.botQueue) ? data.botQueue : [];
+  data.botConfig = data.botConfig || {
+    enabled: true,
+    intervalHours: 6,
+    lastRunAt: '',
+    lastStatus: '',
+    lastError: '',
+    sourceUrl: 'https://massbd.org',
+  };
+
+  const nowIso = new Date().toISOString();
+  try {
+    const fetched = await fetchMassbdItems(limit);
+    const existingUrls = new Set([
+      ...data.botQueue.map((q) => String(q.sourceUrl || '').toLowerCase()),
+      ...data.posts.map((p) => String(p.sourceUrl || '').toLowerCase()),
+    ]);
+    const existingIds = new Set(data.botQueue.map((q) => String(q.sourceId || '')));
+
+    let added = 0;
+    let skipped = 0;
+    for (const item of fetched) {
+      const normUrl = String(item.link || '').toLowerCase();
+      if ((normUrl && existingUrls.has(normUrl)) || existingIds.has(item.sourceId)) {
+        skipped += 1;
+        continue;
+      }
+      const draft = {
+        id: `bot-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        sourceId: item.sourceId,
+        sourceUrl: item.link,
+        sourceTitle: stripHtmlAndEntities(item.title),
+        generatedText: formatBotPostText(item),
+        status: 'pending', // Sent to Admin Panel for approval before publishing!
+        authorName: 'MASSBD Bot (Admin)',
+        trigger,
+        createdAt: nowIso,
+      };
+      data.botQueue.unshift(draft);
+      if (normUrl) existingUrls.add(normUrl);
+      existingIds.add(item.sourceId);
+      added += 1;
+    }
+
+    data.botConfig.lastRunAt = nowIso;
+    data.botConfig.lastStatus = `Fetched ${fetched.length} item(s) • Added ${added} new draft(s) for approval (${skipped} already queued/published).`;
+    data.botConfig.lastError = '';
+    data.updatedAt = nowIso;
+    writeData(data);
+
+    return { ok: true, added, skipped, totalFetched: fetched.length, botQueue: data.botQueue, botConfig: data.botConfig };
+  } catch (err) {
+    data.botConfig.lastRunAt = nowIso;
+    data.botConfig.lastStatus = 'Failed to fetch from massbd.org';
+    data.botConfig.lastError = err.message || 'Unknown error';
+    writeData(data);
+    return { ok: false, error: err.message || 'Failed to fetch from massbd.org', botQueue: data.botQueue, botConfig: data.botConfig };
+  }
+}
+
+app.post('/api/admin/bot/run', async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const limit = Number((req.body && req.body.limit) || 5);
+  const result = await runMassbdBot({ trigger: 'manual', limit });
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  res.status(result.ok ? 200 : 502).json({
+    ...result,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.post('/api/admin/bot/config', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const enabled = Boolean(req.body && req.body.enabled);
+  const intervalHours = Math.min(Math.max(1, Number((req.body && req.body.intervalHours) || 6)), 168);
+  data.botConfig = {
+    ...(data.botConfig || {}),
+    enabled,
+    intervalHours,
+    sourceUrl: 'https://massbd.org',
+  };
+  data.updatedAt = new Date().toISOString();
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.post('/api/admin/bot/:id/approve', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.botQueue = Array.isArray(data.botQueue) ? data.botQueue : [];
+  const item = data.botQueue.find((q) => q.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Bot draft not found.' });
+  if (item.status === 'approved') {
+    return res.status(409).json({ error: 'This bot draft is already approved and published.' });
+  }
+
+  const finalContent = String((req.body && req.body.content) || item.generatedText || '').trim();
+  if (!finalContent) return res.status(400).json({ error: 'Post content cannot be empty.' });
+
+  const adminUser =
+    data.users.find((u) => String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) ||
+    data.users[0];
+  const nowIso = new Date().toISOString();
+  const postId = `post-bot-${Date.now()}`;
+  const newPost = {
+    id: postId,
+    authorId: adminUser ? adminUser.id : 'admin-bot',
+    authorName: 'MASSBD Bot (Admin)',
+    authorUsername: '@massbd_admin',
+    authorColor: '#006A4E',
+    authorAvatar: (adminUser && adminUser.avatar) || '',
+    content: finalContent,
+    media: [],
+    likes: 0,
+    dislikes: 0,
+    likedBy: [],
+    dislikedBy: [],
+    shares: 0,
+    sharedBy: [],
+    comments: [],
+    approvalStatus: 'approved',
+    isBotPost: true,
+    sourceUrl: item.sourceUrl || 'https://massbd.org',
+    createdAt: nowIso,
+    approvedAt: nowIso,
+  };
+  data.posts.unshift(newPost);
+  item.generatedText = finalContent;
+  item.status = 'approved';
+  item.publishedPostId = postId;
+  item.approvedAt = nowIso;
+  data.updatedAt = nowIso;
+  writeData(data);
+
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    post: newPost,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.post('/api/admin/bot/:id/reject', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.botQueue = Array.isArray(data.botQueue) ? data.botQueue : [];
+  const item = data.botQueue.find((q) => q.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Bot draft not found.' });
+  item.status = 'rejected';
+  item.rejectedAt = new Date().toISOString();
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.delete('/api/admin/bot/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.botQueue = (data.botQueue || []).filter((q) => q.id !== req.params.id);
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Background auto-scheduler for MASSBD Bot (queues drafts only — NEVER auto-publishes!)
+function maybeRunScheduledBot() {
+  try {
+    const data = readData();
+    const cfg = data.botConfig || {};
+    if (cfg.enabled === false) return;
+    const intervalMs = Math.max(1, Number(cfg.intervalHours) || 6) * 60 * 60 * 1000;
+    const lastMs = cfg.lastRunAt ? new Date(cfg.lastRunAt).getTime() : 0;
+    if (!lastMs || Date.now() - lastMs >= intervalMs) {
+      runMassbdBot({ trigger: 'scheduled', limit: 3 }).catch(() => {});
+    }
+  } catch (_) {}
+}
+setTimeout(maybeRunScheduledBot, 30 * 1000);
+setInterval(maybeRunScheduledBot, 60 * 60 * 1000);
 
 app.delete('/api/admin/users/:id', (req, res) => {
   if (!requireAdmin(req, res)) return;
