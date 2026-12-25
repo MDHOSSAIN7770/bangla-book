@@ -2567,7 +2567,10 @@ function recalcPaymentTotal() {
     Number(document.getElementById('payMembers')?.value || 0) * 5 +
     Number(document.getElementById('payReels')?.value || 0) * 10 +
     Number(document.getElementById('payContent')?.value || 0) * 10 +
-    Number(document.getElementById('payPictures')?.value || 0) * 1 +
+    Number(document.getElementById('payBanglaContent')?.value || 0) * 3 +
+    Number(document.getElementById('payPictures')?.value || 0) * 5 +
+    Number(document.getElementById('payAffiliate')?.value || 0) * 1000 +
+    Number(document.getElementById('payGroupMaking')?.value || 0) * 250 +
     Number(document.getElementById('payCourse')?.value || 0) * 1000 +
     Number(document.getElementById('payTraining')?.value || 0) * 1000 +
     Number(document.getElementById('payTeaching')?.value || 0) * 350 +
@@ -2581,6 +2584,9 @@ async function adminApprovePostWithPayment(postId, authorId, typeKey) {
   const payload = { userId: authorId, postId, note: `Post approved (${typeKey})` };
   if (typeKey === 'reel') payload.reels = 1;
   else if (typeKey === 'picture') payload.pictures = 1;
+  else if (typeKey === 'bangla') payload.banglaContent = 1;
+  else if (typeKey === 'affiliate') payload.affiliateCommission = 1;
+  else if (typeKey === 'group') payload.groupMaking = 1;
   else if (typeKey === 'teaching') payload.teachingContent = 1;
   else if (typeKey === 'engmed') payload.engMedContent = 1;
   else payload.contentPosts = 1;
@@ -4227,7 +4233,10 @@ document.addEventListener('DOMContentLoaded', () => {
           members: Number(document.getElementById('payMembers').value || 0),
           reels: Number(document.getElementById('payReels').value || 0),
           contentPosts: Number(document.getElementById('payContent').value || 0),
+          banglaContent: Number(document.getElementById('payBanglaContent')?.value || 0),
           pictures: Number(document.getElementById('payPictures').value || 0),
+          affiliateCommission: Number(document.getElementById('payAffiliate')?.value || 0),
+          groupMaking: Number(document.getElementById('payGroupMaking')?.value || 0),
           courseComplete: Number(document.getElementById('payCourse').value || 0),
           trainingComplete: Number(document.getElementById('payTraining').value || 0),
           teachingContent: Number(document.getElementById('payTeaching').value || 0),
