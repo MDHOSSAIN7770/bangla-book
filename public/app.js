@@ -282,12 +282,27 @@ function openAllUsersPage() {
   navigate('allusers');
 }
 
+function getDailyNewUsersSlice(list, limit = 10) {
+  if (!Array.isArray(list) || list.length <= limit) return list || [];
+  // Deterministic daily rotation by date (YYYY-MM-DD) so each user sees 10 new users per day
+  const today = new Date().toISOString().slice(0, 10);
+  let seed = 0;
+  for (let i = 0; i < today.length; i += 1) seed = (seed * 31 + today.charCodeAt(i)) >>> 0;
+  const start = seed % list.length;
+  const picked = [];
+  for (let i = 0; i < Math.min(limit, list.length); i += 1) {
+    picked.push(list[(start + i) % list.length]);
+  }
+  return picked;
+}
+
 function renderAllUsersPage() {
   const stats = getComputedOnlineTotal();
   const totalEl = document.getElementById('allUsersOnlineTotal');
   const daysEl = document.getElementById('allUsersDaysElapsed');
   const regEl = document.getElementById('allUsersRegisteredCount');
   const newEl = document.getElementById('allUsersNewlyJoinedLabel');
+  const noteEl = document.getElementById('allUsersDailyLimitNote');
   if (totalEl) totalEl.textContent = stats.totalOnline.toLocaleString();
   if (daysEl) daysEl.textContent = `Day ${stats.daysElapsed + 1} • Base: ${stats.grownBase.toLocaleString()}`;
   if (regEl) regEl.textContent = stats.registeredTotal.toLocaleString();
@@ -295,8 +310,23 @@ function renderAllUsersPage() {
 
   const grid = document.getElementById('allUsersDirectoryGrid');
   if (!grid || !appData) return;
+  const isAdminSession = Boolean(adminToken);
   const q = (document.getElementById('allUsersSearchInput')?.value || '').trim().toLowerCase();
-  let people = (appData.network || []).slice();
+  const rawPeople = (appData.network || []).slice();
+  const notConnected = rawPeople.filter((m) => !m.connected);
+  const alreadyConnected = rawPeople.filter((m) => m.connected);
+
+  // Regular users see max 10 NEW (not-yet-connected) users per day; Admin sees all users
+  let people = isAdminSession
+    ? rawPeople
+    : [...getDailyNewUsersSlice(notConnected, 10), ...alreadyConnected];
+
+  if (noteEl) {
+    noteEl.textContent = isAdminSession
+      ? `Admin view: showing all ${rawPeople.length} users.`
+      : `Daily discovery limit: showing ${Math.min(10, notConnected.length)} new user(s) today (${alreadyConnected.length} existing friend(s)). Full list is inside Admin Panel.`;
+  }
+
   if (q) {
     people = people.filter(
       (m) =>
@@ -1307,8 +1337,17 @@ function renderAddFriendsDirectory() {
   const listEl = document.getElementById('allUsersFriendList');
   if (!listEl || !appData) return;
   const q = (document.getElementById('addFriendSearchInput')?.value || '').trim().toLowerCase();
+  const isAdminSession = Boolean(adminToken);
 
-  let people = (appData.network || []).slice();
+  const rawPeople = (appData.network || []).slice();
+  const notConnected = rawPeople.filter((m) => !m.connected);
+  const alreadyConnected = rawPeople.filter((m) => m.connected);
+
+  // Regular users see max 10 NEW users per day; Admin sees all users
+  let people = isAdminSession
+    ? rawPeople
+    : [...getDailyNewUsersSlice(notConnected, 10), ...alreadyConnected];
+
   if (q) {
     people = people.filter(
       (m) =>

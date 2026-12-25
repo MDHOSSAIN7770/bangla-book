@@ -163,9 +163,6 @@
           <button class="btn btn-green full-width" onclick="openSkillsPage()">
             🎓 SKILLS
           </button>
-          <button class="btn btn-outline-green full-width" onclick="openAllUsersPage()">
-            👥 All Users
-          </button>
           <button class="btn btn-outline-green full-width" onclick="openDriveModal()">
             Google Drive Storage
           </button>
@@ -174,6 +171,9 @@
           </button>
           <button class="btn btn-outline-red full-width" onclick="openAdminModal()">
             🛡 Admin Panel
+          </button>
+          <button class="btn btn-outline-green full-width" onclick="openAllUsersPage()">
+            👥 All Users
           </button>
           <button class="btn btn-red full-width" id="authActionBtn" onclick="handleAuthButton()" title="Logout">
             Logout
@@ -217,9 +217,9 @@
         <a class="pill" href="https://massbd.org/job-training/" target="_blank" rel="noopener" style="text-decoration:none;">🛒 Market</a>
         <button class="pill" onclick="openIncomePolicyPage()">⚡ POWER</button>
         <button class="pill" onclick="openSkillsPage()">🎓 SKILLS</button>
-        <button class="pill" onclick="openAllUsersPage()">👥 All Users</button>
         <button class="pill" onclick="openDriveModal()">Drive</button>
         <button class="pill" onclick="openAdminModal()">🛡 Admin</button>
+        <button class="pill" onclick="openAllUsersPage()">👥 All Users</button>
         <button class="pill" onclick="handleAuthButton()">Logout</button>
       </div>
 
@@ -766,7 +766,10 @@
 
         <div class="card border-green-red">
           <div class="card-header-row" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-            <h3 class="section-heading" style="margin-bottom:0;">All BANGLA BOOK Members</h3>
+            <div>
+              <h3 class="section-heading" style="margin-bottom:0;">All BANGLA BOOK Members</h3>
+              <div class="small muted" id="allUsersDailyLimitNote">Showing up to 10 new users per day (full list available in Admin Panel)</div>
+            </div>
             <input type="text" id="allUsersSearchInput" class="text-input" style="max-width:280px;" placeholder="Search users by name or level..." oninput="renderAllUsersPage()" />
           </div>
           <div id="allUsersDirectoryGrid" class="network-grid"></div>
