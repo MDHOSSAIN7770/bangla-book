@@ -3266,20 +3266,24 @@ function renderAdminDashboard() {
               <span class="muted small">${(p.likes || []).length} Likes • ${(p.dislikes || []).length} Dislikes • ${(p.comments || []).length} Comments • ${(p.media || []).length} Files</span>
             </div>
             <div class="admin-action-bar" style="flex-wrap:wrap;gap:6px;align-items:center;">
-              <select id="adminPostPaySelect_${escapeHtml(p.id)}" class="text-input" style="width:auto;padding:4px 8px;font-size:0.78rem;" onchange="onAdminPostPaySelectChange('${escapeHtml(p.id)}')" title="Select TK payment amount">
-                <option value="10">10 TK</option>
-                <option value="1">1 TK</option>
-                <option value="3">3 TK</option>
-                <option value="5">5 TK</option>
-                <option value="7">7 TK</option>
-                <option value="12">12 TK</option>
-                <option value="15">15 TK</option>
-                <option value="18">18 TK</option>
-                <option value="20">20 TK</option>
-                <option value="manual">Manual...</option>
-              </select>
-              <input type="number" id="adminPostPayManual_${escapeHtml(p.id)}" class="text-input hidden" step="0.01" min="0" placeholder="TK" style="width:74px;padding:4px 6px;font-size:0.78rem;" />
-              <button class="btn btn-green small" style="padding:5px 10px;font-size:0.78rem;" onclick="adminPaySelectedPost('${escapeHtml(p.id)}')" title="Approve post & pay selected TK amount">💰 Pay & Approve</button>
+              ${
+                Number(p.paidBdt || 0) > 0
+                  ? `<button type="button" class="btn btn-outline-green small" style="padding:5px 12px;font-size:0.78rem;font-weight:800;cursor:default;opacity:0.9;" disabled>✅ Paid (৳${Number(p.paidBdt).toFixed(2)})</button>`
+                  : `<select id="adminPostPaySelect_${escapeHtml(p.id)}" class="text-input" style="width:auto;padding:4px 8px;font-size:0.78rem;" onchange="onAdminPostPaySelectChange('${escapeHtml(p.id)}')" title="Select TK payment amount">
+                      <option value="10">10 TK</option>
+                      <option value="1">1 TK</option>
+                      <option value="3">3 TK</option>
+                      <option value="5">5 TK</option>
+                      <option value="7">7 TK</option>
+                      <option value="12">12 TK</option>
+                      <option value="15">15 TK</option>
+                      <option value="18">18 TK</option>
+                      <option value="20">20 TK</option>
+                      <option value="manual">Manual...</option>
+                    </select>
+                    <input type="number" id="adminPostPayManual_${escapeHtml(p.id)}" class="text-input hidden" step="0.01" min="0" placeholder="TK" style="width:74px;padding:4px 6px;font-size:0.78rem;" />
+                    <button class="btn btn-green small" style="padding:5px 10px;font-size:0.78rem;" onclick="adminPaySelectedPost('${escapeHtml(p.id)}')" title="Approve post & pay selected TK amount">💰 Pay & Approve</button>`
+              }
               <button class="btn" style="background:#1D4ED8;color:#fff;padding:5px 10px;font-size:0.78rem;" onclick="openAdminWalletBox('${escapeHtml(p.authorId)}')" title="Open full BDT / Points / USD box">Manual Box</button>
               <button class="admin-mini-btn" onclick="adminEditPost('${escapeHtml(p.id)}')">Edit Post</button>
               <button class="admin-mini-btn danger" onclick="adminDeletePost('${escapeHtml(p.id)}')">Delete Post</button>
