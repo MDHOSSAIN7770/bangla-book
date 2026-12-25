@@ -1785,6 +1785,7 @@ app.put(
 );
 
 // Toggle Network connection for active user
+// Toggle Network connection for active user (STRICT RULE: max 10 friends added per day)
 app.post('/api/network/toggle/:id', (req, res) => {
   const data = readData();
   const activeUser = getActiveUser(req, data);
@@ -1792,16 +1793,30 @@ app.post('/api/network/toggle/:id', (req, res) => {
   if (!target) return res.status(404).json({ error: 'Member not found' });
 
   activeUser.connections = activeUser.connections || [];
+  activeUser.friendAddsByDate = activeUser.friendAddsByDate || {};
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const addedToday = Number(activeUser.friendAddsByDate[todayStr] || 0);
+
   let connected = false;
   if (activeUser.connections.includes(target.id)) {
     activeUser.connections = activeUser.connections.filter((id) => id !== target.id);
   } else {
+    if (addedToday >= 10) {
+      return res.status(429).json({
+        error: 'Strict Rule: You can add only 10 friends per day. Please try again tomorrow.',
+      });
+    }
     activeUser.connections.push(target.id);
+    activeUser.friendAddsByDate[todayStr] = addedToday + 1;
     connected = true;
   }
 
   writeData(data, activeUser.id);
-  res.json({ member: { ...target, connected }, data: buildClientPayload(data, activeUser) });
+  res.json({
+    member: { ...target, connected },
+    friendsAddedToday: activeUser.friendAddsByDate[todayStr] || 0,
+    data: buildClientPayload(data, activeUser),
+  });
 });
 
 // Add new member to Network (Strict Rule: max 10/day per user, unique Email & unique 11-digit Mobile only once)
