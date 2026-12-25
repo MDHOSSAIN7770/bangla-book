@@ -1492,6 +1492,7 @@
               <button type="button" class="pill" id="adminTabAi" onclick="switchAdminTab('ai')">🤖 ANWAR AI Review (<span id="adminAiCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabBot" onclick="switchAdminTab('bot')">📰 MASSBD Bot (<span id="adminBotPendingCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabSchedule" onclick="switchAdminTab('schedule')">⏰ ANWAR AI Schedule (<span id="adminSchedulePendingCount">0</span>)</button>
+              <button type="button" class="pill" id="adminTabPromo" onclick="switchAdminTab('promo')">📣 Promo & Clean Bot (<span id="adminPromoPendingCount">0</span>)</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <a class="btn btn-outline-green small" href="/api/export" download="USER DATA.json">Export USER DATA</a>
@@ -1727,6 +1728,52 @@
             <div>
               <h4 style="color:var(--bb-red);margin-bottom:6px;">Scheduled Queue & Posted History</h4>
               <div id="adminScheduleList" class="friend-directory-list"></div>
+            </div>
+          </div>
+
+          <!-- Bot Auto-Reply, Slang Cleaner & Admin-Approved Promotional Messages -->
+          <div id="adminPromoSection" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="storage-option-box border-green-red" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="card-header-row" style="flex-wrap:wrap;gap:8px;">
+                <div>
+                  <h4 style="color:var(--bb-green);margin:0;">🤖 Smart Bot: Auto-Reply & Bad-Word / Slang Cleaner</h4>
+                  <p class="small muted" style="margin:2px 0 0 0;">Bot replies automatically in Messenger (`income`, `course`, `business`, `contact`, `@bot`) and scans/removes English, Banglish & Bangla bad words across all posts, comments & messages.</p>
+                </div>
+                <button type="button" class="btn btn-red" id="adminScanSlangBtn" onclick="runBotSlangScan()">🧹 Scan & Remove Bad Words Now</button>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding-top:6px;border-top:1px solid var(--line-subtle);">
+                <label class="small" style="display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;">
+                  <input type="checkbox" id="botAutoReplyToggle" checked onchange="saveBotAutoReplyConfig()" />
+                  Enable Smart Bot Auto-Reply in Messenger
+                </label>
+                <span class="small muted" id="adminScanSlangResult">Ready to scan posts, comments & messages.</span>
+              </div>
+            </div>
+
+            <form id="adminPromoCreateForm" onsubmit="createPromoDraft(event)" class="storage-option-box border-red-green" style="display:flex;flex-direction:column;gap:8px;">
+              <div class="card-header-row" style="flex-wrap:wrap;gap:8px;">
+                <h4 style="color:var(--bb-red);margin:0;">📣 Promotional Message (Admin Approval Required)</h4>
+                <button type="button" class="btn btn-outline-green small" onclick="generateBotPromoDraft()">✨ Auto-Draft Promo (Bot)</button>
+              </div>
+              <label class="field-label">Campaign Title
+                <input type="text" id="promoTitleInput" class="text-input" placeholder="e.g. Special Eid Course Offer" value="Special BANGLA BOOK Offer" required />
+              </label>
+              <label class="field-label">Promotional Message Text (sent as Notification + FEED post AFTER Admin approves)
+                <textarea id="promoTextInput" rows="3" class="text-input" placeholder="Write promotional message in Bangla or English..." required></textarea>
+              </label>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="submit" class="btn btn-green">Save Draft for Admin Approval</button>
+              </div>
+            </form>
+
+            <div>
+              <h4 style="color:var(--bb-red);margin-bottom:6px;">Pending Promotional Messages (Waiting for Approval)</h4>
+              <div id="adminPromoPendingList" class="friend-directory-list"></div>
+            </div>
+
+            <div>
+              <h4 style="color:var(--bb-green);margin-bottom:6px;">Sent / Rejected Promo History</h4>
+              <div id="adminPromoHistoryList" class="friend-directory-list"></div>
             </div>
           </div>
         </div>

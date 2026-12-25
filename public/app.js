@@ -19,7 +19,7 @@ let shareTargetPostId = null;
 let editTargetPostId = null;
 let editRemovedMediaIds = [];
 let adminToken = sessionStorage.getItem('bb_admin_token') || '';
-let adminOverview = { users: [], posts: [], reviewQueue: [], paymentLedger: [], redemptionHistory: [], botQueue: [], botConfig: { enabled: true, intervalHours: 6 }, anwarSchedule: [], anwarSchedulerConfig: { enabled: true, intervalMinutes: 60, startHour: 0, endHour: 23, loopQueue: true, totalPosted: 0 } };
+let adminOverview = { users: [], posts: [], reviewQueue: [], paymentLedger: [], redemptionHistory: [], botQueue: [], botConfig: { enabled: true, intervalHours: 6 }, anwarSchedule: [], anwarSchedulerConfig: { enabled: true, intervalMinutes: 60, startHour: 0, endHour: 23, loopQueue: true, totalPosted: 0 }, promoCampaigns: [], botAutoReplyEnabled: true };
 let adminActiveTab = 'users';
 let activeMessengerPeerId = null;
 let messengerPollTimer = null;
@@ -2030,6 +2030,8 @@ async function loadAdminUsers() {
     botConfig: json.botConfig || { enabled: true, intervalHours: 6 },
     anwarSchedule: json.anwarSchedule || [],
     anwarSchedulerConfig: json.anwarSchedulerConfig || { enabled: true, intervalMinutes: 60, startHour: 0, endHour: 23, loopQueue: true, totalPosted: 0 },
+    promoCampaigns: json.promoCampaigns || [],
+    botAutoReplyEnabled: json.botAutoReplyEnabled !== false,
   };
   renderAdminDashboard();
   return true;
@@ -2045,6 +2047,8 @@ function switchAdminTab(tab) {
   if (botTabBtn) botTabBtn.classList.toggle('active', tab === 'bot');
   const schTabBtn = document.getElementById('adminTabSchedule');
   if (schTabBtn) schTabBtn.classList.toggle('active', tab === 'schedule');
+  const promoTabBtn = document.getElementById('adminTabPromo');
+  if (promoTabBtn) promoTabBtn.classList.toggle('active', tab === 'promo');
   document.getElementById('adminUsersList').classList.toggle('hidden', tab !== 'users');
   document.getElementById('adminPostsList').classList.toggle('hidden', tab !== 'posts');
   document.getElementById('adminPaymentSection').classList.toggle('hidden', tab !== 'payment');
@@ -2053,6 +2057,8 @@ function switchAdminTab(tab) {
   if (botSection) botSection.classList.toggle('hidden', tab !== 'bot');
   const schSection = document.getElementById('adminScheduleSection');
   if (schSection) schSection.classList.toggle('hidden', tab !== 'schedule');
+  const promoSection = document.getElementById('adminPromoSection');
+  if (promoSection) promoSection.classList.toggle('hidden', tab !== 'promo');
   renderAdminDashboard();
 }
 
@@ -2152,6 +2158,169 @@ async function adminDecideRedemption(redId, decision) {
   } else {
     showToast(json.error || 'Could not update conversion.');
   }
+}
+
+function renderAdminPromoSection() {
+  const autoToggle = document.getElementById('botAutoReplyToggle');
+  if (autoToggle) autoToggle.checked = adminOverview.botAutoReplyEnabled !== false;
+
+  const promos = adminOverview.promoCampaigns || [];
+  const pending = promos.filter((p) => p.status === 'pending');
+  const history = promos.filter((p) => p.status !== 'pending');
+
+  const pendingEl = document.getElementById('adminPromoPendingList');
+  if (pendingEl) {
+    pendingEl.innerHTML = pending.length
+      ? pending
+          .map(
+            (p) => `
+          <div class="storage-option-box border-red-green" style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+              <strong style="color:var(--bb-green);">${escapeHtml(p.title || 'Promotional Offer')}</strong>
+              <span class="status-badge-restricted">PENDING APPROVAL (${escapeHtml(p.createdBy || 'Bot')})</span>
+            </div>
+            <textarea id="promoDraftText_${escapeHtml(p.id)}" rows="3" class="text-input" style="width:100%;">${escapeHtml(p.text || '')}</textarea>
+            <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="admin-mini-btn danger" onclick="rejectPromoCampaign('${escapeHtml(p.id)}')">✖ Reject</button>
+              <button type="button" class="btn btn-green small" onclick="approvePromoCampaign('${escapeHtml(p.id)}')">✅ Approve & Send to All Users</button>
+            </div>
+          </div>`
+          )
+          .join('')
+      : '<div class="empty-state">No pending promotional messages. Click "✨ Auto-Draft Promo (Bot)" or write one above.</div>';
+  }
+
+  const historyEl = document.getElementById('adminPromoHistoryList');
+  if (historyEl) {
+    historyEl.innerHTML = history.length
+      ? history
+          .slice(0, 20)
+          .map(
+            (p) => `
+          <div class="friend-dir-row" style="flex-wrap:wrap;">
+            <div class="friend-dir-meta" style="flex:1;min-width:220px;">
+              <span class="friend-dir-name">
+                ${escapeHtml(p.title || 'Promo')}
+                <span class="${p.status === 'approved' ? 'status-badge-active' : 'status-badge-blocked'}">${escapeHtml(String(p.status || '').toUpperCase())}</span>
+              </span>
+              <span class="small muted">${escapeHtml((p.text || '').slice(0, 120))} • Sent to ${p.sentCount || 0} user(s)</span>
+            </div>
+          </div>`
+          )
+          .join('')
+      : '<div class="empty-state">No sent or rejected promo campaigns yet.</div>';
+  }
+}
+
+async function saveBotAutoReplyConfig() {
+  if (!adminToken) return;
+  const enabled = Boolean(document.getElementById('botAutoReplyToggle')?.checked);
+  const res = await fetch('/api/admin/bot/auto-reply-config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ enabled }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Failed to update auto-reply setting');
+  adminOverview.botAutoReplyEnabled = json.botAutoReplyEnabled !== false;
+  showToast(`Bot Auto-Reply ${adminOverview.botAutoReplyEnabled ? 'ENABLED' : 'PAUSED'}!`);
+}
+
+async function runBotSlangScan() {
+  if (!adminToken) return;
+  const btn = document.getElementById('adminScanSlangBtn');
+  const resEl = document.getElementById('adminScanSlangResult');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Scanning all posts, comments & messages...';
+  }
+  try {
+    const res = await fetch('/api/admin/bot/scan-slang', {
+      method: 'POST',
+      headers: { 'x-admin-token': adminToken },
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      showToast(json.error || 'Scan failed');
+    } else {
+      const msg = `Removed ${json.totalRemoved} item(s): ${json.removedPosts} post(s), ${json.removedComments} comment(s), ${json.removedMessages} message(s).`;
+      if (resEl) resEl.textContent = msg;
+      showToast(`🧹 ${msg}`);
+      adminOverview.posts = json.posts || adminOverview.posts;
+      adminOverview.reviewQueue = json.reviewQueue || adminOverview.reviewQueue;
+      if (json.data) appData = json.data;
+      renderAll();
+      renderAdminDashboard();
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '🧹 Scan & Remove Bad Words Now';
+    }
+  }
+}
+
+async function generateBotPromoDraft() {
+  if (!adminToken) return;
+  const res = await fetch('/api/admin/promo/draft-bot', {
+    method: 'POST',
+    headers: { 'x-admin-token': adminToken },
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Failed to generate promo draft');
+  adminOverview.promoCampaigns = json.promoCampaigns || adminOverview.promoCampaigns;
+  renderAdminDashboard();
+  showToast('Bot drafted a promotional message for your approval!');
+}
+
+async function createPromoDraft(e) {
+  if (e) e.preventDefault();
+  if (!adminToken) return;
+  const title = (document.getElementById('promoTitleInput')?.value || '').trim();
+  const text = (document.getElementById('promoTextInput')?.value || '').trim();
+  if (!text) return showToast('Enter promotional text first.');
+  const res = await fetch('/api/admin/promo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ title, text }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Failed to save promo draft');
+  document.getElementById('promoTextInput').value = '';
+  adminOverview.promoCampaigns = json.promoCampaigns || adminOverview.promoCampaigns;
+  renderAdminDashboard();
+  showToast('Promotional draft saved — waiting for Admin approval.');
+}
+
+async function approvePromoCampaign(id) {
+  if (!adminToken) return;
+  const text = (document.getElementById(`promoDraftText_${id}`)?.value || '').trim();
+  const res = await fetch(`/api/admin/promo/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ text }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Failed to approve promo');
+  adminOverview.promoCampaigns = json.promoCampaigns || adminOverview.promoCampaigns;
+  adminOverview.posts = json.posts || adminOverview.posts;
+  if (json.data) appData = json.data;
+  renderAll();
+  renderAdminDashboard();
+  showToast(`📣 Approved & sent promotional message to ${json.sentCount} user(s)!`);
+}
+
+async function rejectPromoCampaign(id) {
+  if (!adminToken) return;
+  const res = await fetch(`/api/admin/promo/${encodeURIComponent(id)}/reject`, {
+    method: 'POST',
+    headers: { 'x-admin-token': adminToken },
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Failed to reject promo');
+  adminOverview.promoCampaigns = json.promoCampaigns || adminOverview.promoCampaigns;
+  renderAdminDashboard();
+  showToast('Promotional campaign rejected.');
 }
 
 function renderAnwarScheduleSection() {
@@ -2514,6 +2683,12 @@ function renderAdminDashboard() {
   const schCountEl = document.getElementById('adminSchedulePendingCount');
   if (schCountEl) schCountEl.textContent = schPendingCount;
   renderAnwarScheduleSection();
+
+  const promos = adminOverview.promoCampaigns || [];
+  const promoPendingCount = promos.filter((p) => p.status === 'pending').length;
+  const promoCountEl = document.getElementById('adminPromoPendingCount');
+  if (promoCountEl) promoCountEl.textContent = promoPendingCount;
+  renderAdminPromoSection();
 
   // Populate PAYMENT URLS user selector & pending posts
   const paySelect = document.getElementById('payUserSelect');
@@ -3500,6 +3675,8 @@ document.addEventListener('DOMContentLoaded', () => {
         botConfig: json.botConfig || { enabled: true, intervalHours: 6 },
         anwarSchedule: json.anwarSchedule || [],
         anwarSchedulerConfig: json.anwarSchedulerConfig || { enabled: true, intervalMinutes: 60, startHour: 0, endHour: 23, loopQueue: true, totalPosted: 0 },
+        promoCampaigns: json.promoCampaigns || [],
+        botAutoReplyEnabled: json.botAutoReplyEnabled !== false,
       };
       renderAdminDashboard();
       adminLoginForm.classList.add('hidden');
