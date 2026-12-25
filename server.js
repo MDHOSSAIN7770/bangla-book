@@ -472,6 +472,7 @@ function normalizeData(raw) {
     raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
     raw.marketingSubmissions = Array.isArray(raw.marketingSubmissions) ? raw.marketingSubmissions : [];
     raw.anwarSchedule = Array.isArray(raw.anwarSchedule) ? raw.anwarSchedule : [];
+    raw.powerPosts = Array.isArray(raw.powerPosts) ? raw.powerPosts : [];
     raw.promoCampaigns = Array.isArray(raw.promoCampaigns) ? raw.promoCampaigns : [];
     raw.botAutoReplyEnabled = raw.botAutoReplyEnabled !== false;
     raw.anwarSchedulerConfig =
@@ -899,6 +900,9 @@ function buildClientPayload(data, activeUser) {
   }
 
   const myRedemptions = (data.redemptionHistory || []).filter((r) => r.userId === activeUser.id);
+  const powerPosts = (data.powerPosts || [])
+    .slice()
+    .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
   const myNotifications = (data.notifications || [])
     .filter((n) => n.toUserId === activeUser.id)
     .slice(0, 30);
@@ -907,6 +911,7 @@ function buildClientPayload(data, activeUser) {
   return {
     activeUser: safeActive,
     profile: safeActive,
+    powerPosts,
     notifications: myNotifications,
     unreadNotificationCount,
     users: data.users.map((u) => ({
@@ -3606,6 +3611,68 @@ app.post('/api/notifications/read', (req, res) => {
   }
   writeData(data, activeUser.id);
   res.json({ success: true, data: buildClientPayload(data, activeUser) });
+});
+
+// Admin Direct POWER Page Posts (Text + Link/URL + Photo/Video/Audio/File)
+app.post('/api/admin/power-posts', upload.array('files', 10), (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.powerPosts = Array.isArray(data.powerPosts) ? data.powerPosts : [];
+  const text = String((req.body && req.body.text) || '').trim();
+  const link = String((req.body && req.body.link) || '').trim();
+  const files = req.files || [];
+  if (!text && !link && files.length === 0) {
+    return res.status(400).json({ error: 'Please add text, a link/URL, or attach a pic/video/audio/file.' });
+  }
+
+  const media = files.map((f) => {
+    const mime = f.mimetype || '';
+    let kind = 'file';
+    if (mime.startsWith('image/')) kind = 'image';
+    else if (mime.startsWith('video/')) kind = 'video';
+    else if (mime.startsWith('audio/')) kind = 'audio';
+    return {
+      filename: f.filename,
+      originalName: f.originalname,
+      mimeType: mime,
+      size: f.size,
+      url: `/media/${f.filename}`,
+      kind,
+    };
+  });
+
+  const safeLink = link && !/^https?:\/\//i.test(link) ? `https://${link}` : link;
+  const post = {
+    id: `pwr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    authorName: 'Admin (POWER)',
+    text,
+    link: safeLink,
+    media,
+    createdAt: new Date().toISOString(),
+  };
+  data.powerPosts.unshift(post);
+  data.updatedAt = new Date().toISOString();
+  writeData(data);
+
+  const activeUser = getActiveUser(req, data);
+  res.status(201).json({
+    success: true,
+    post,
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.delete('/api/admin/power-posts/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.powerPosts = (data.powerPosts || []).filter((p) => p.id !== req.params.id);
+  data.updatedAt = new Date().toISOString();
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    data: buildClientPayload(data, activeUser),
+  });
 });
 
 app.delete('/api/admin/users/:id', (req, res) => {
