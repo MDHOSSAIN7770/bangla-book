@@ -993,7 +993,7 @@ function renderPowerOfficialPosts() {
             ${p.link ? `<button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${copyLinkOnly}')">🔗 Copy Link</button>` : ''}
             <button type="button" class="btn" style="background:#1D4ED8;color:#fff;font-size:0.82rem;padding:6px 12px;" onclick="copyPowerPost('${encAll}')">📋 Copy All</button>
             <button type="button" class="btn social-wa small" onclick="sharePowerPost('${encAll}')">🔗 Share to Any</button>
-            ${(isAdmin || (p.authorId && p.authorId === appData.profile.id)) ? `<button type="button" class="admin-mini-btn danger" style="margin-left:auto;" onclick="deletePowerAdminPost('${escapeHtml(p.id)}')">Delete</button>` : ''}
+            ${(isAdmin || (p.authorId && p.authorId === appData.profile.id)) ? `<button type="button" class="admin-mini-btn" style="margin-left:auto;" onclick="editPowerPost('${escapeHtml(p.id)}')">✏ Edit</button><button type="button" class="admin-mini-btn danger" onclick="deletePowerAdminPost('${escapeHtml(p.id)}')">Delete</button>` : ''}
           </div>
         </div>`;
     })
@@ -1159,6 +1159,32 @@ async function submitPowerAdminPost(e) {
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '⚡ Publish to POWER & FEED'; }
   }
+}
+
+async function editPowerPost(postId) {
+  const items = (appData && appData.powerPosts) || [];
+  const post = items.find((p) => p.id === postId);
+  if (!post) return;
+  const newText = prompt('Edit POWER post text:', post.text || '');
+  if (newText === null) return;
+  const newLink = prompt('Edit Link / URL (optional):', post.link || '');
+  if (newLink === null) return;
+
+  const hdrs = { 'Content-Type': 'application/json' };
+  if (adminToken) hdrs['x-admin-token'] = adminToken;
+  if (activeUserId) hdrs['x-user-id'] = activeUserId;
+  if (authToken) hdrs['x-auth-token'] = authToken;
+  const res = await fetch(`/api/admin/power-posts/${encodeURIComponent(postId)}`, {
+    method: 'PUT',
+    headers: hdrs,
+    body: JSON.stringify({ text: newText, link: newLink }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Could not edit post.');
+  if (json.data) appData = json.data;
+  renderPowerOfficialPosts();
+  renderCommonFeed();
+  showToast('Post updated on both POWER & FEED! ✏');
 }
 
 async function deletePowerAdminPost(postId) {
