@@ -1,0 +1,3183 @@
+// BANGLA BOOK — Multi-User Frontend with Dual Google Drive Storage
+
+let appData = null;
+let appConfig = null;
+let activeUserId = localStorage.getItem('bb_active_user_id') || 'user-me';
+let authToken = localStorage.getItem('bb_auth_token') || '';
+// Persistent session: defaults to logged in on first visit and stays logged in across all refreshes until explicit Logout
+let isLoggedIn = localStorage.getItem('bb_session_logged_in') !== 'false';
+if (localStorage.getItem('bb_session_logged_in') === null) {
+  localStorage.setItem('bb_session_logged_in', 'true');
+}
+let currentPage = 'common';
+let feedFilter = 'all';
+let personalTab = 'posts';
+let searchQuery = '';
+let pendingFiles = [];
+let openCommentsSet = new Set();
+let shareTargetPostId = null;
+let editTargetPostId = null;
+let editRemovedMediaIds = [];
+let adminToken = sessionStorage.getItem('bb_admin_token') || '';
+let adminOverview = { users: [], posts: [], reviewQueue: [], paymentLedger: [], redemptionHistory: [] };
+let adminActiveTab = 'users';
+let activeMessengerPeerId = null;
+let messengerPollTimer = null;
+
+function handleAiBlockResponse(json) {
+  if (json && json.blockedByAI) {
+    isLoggedIn = false;
+    authToken = '';
+    localStorage.setItem('bb_session_logged_in', 'false');
+    localStorage.removeItem('bb_auth_token');
+    updateAuthUI();
+    const errEl = document.getElementById('loginErrorMsg');
+    if (errEl) errEl.textContent = json.error;
+    showToast(json.error);
+    return true;
+  }
+  return false;
+}
+let userPrefs = JSON.parse(localStorage.getItem('bb_prefs') || 'null') || {
+  showDriveBadges: true,
+  autoSyncDrive: true,
+  defaultFilter: 'all',
+};
+feedFilter = userPrefs.defaultFilter || 'all';
+
+function apiFetch(url, options = {}) {
+  const baseHeaders = { 'x-user-id': activeUserId };
+  if (authToken) baseHeaders['x-auth-token'] = authToken;
+  const headers = Object.assign(baseHeaders, options.headers || {});
+  return fetch(url, Object.assign({}, options, { headers }));
+}
+
+function togglePasswordVisibility(inputId, btn) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const isPwd = input.type === 'password';
+  input.type = isPwd ? 'text' : 'password';
+  if (btn) btn.textContent = isPwd ? '🙈' : '👁';
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3400);
+}
+
+function logActivity(msg) {
+  const list = document.getElementById('storageActivityList');
+  if (!list) return;
+  const li = document.createElement('li');
+  li.textContent = `${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} — ${msg}`;
+  list.prepend(li);
+  while (list.children.length > 6) list.removeChild(list.lastChild);
+}
+
+function initials(name) {
+  return (name || 'BB')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('');
+}
+
+function formatTime(iso) {
+  const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+  if (diff < 60) return 'Just now';
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+function formatBytes(bytes) {
+  if (!bytes) return '0 B';
+  const k = 1024;
+  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return `${(bytes / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`;
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderAvatarHtml(avatarUrl, name, color = '#006A4E', extraClass = '') {
+  if (avatarUrl) {
+    return `<div class="avatar ${extraClass}"><img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" /></div>`;
+  }
+  return `<div class="avatar ${extraClass}" style="background:${escapeHtml(color)}">${escapeHtml(initials(name))}</div>`;
+}
+
+function getPersonalDriveStatus() {
+  if (!appData || !appData.profile) return { connected: false, label: 'Not Connected', detail: 'Optional — connect your own Drive' };
+  const pd = appData.profile.personalDrive || {};
+  const cloudSlot = window.banglaBookDrive.getPersonalSlot(appData.profile.id, appData.profile.username);
+  const cloudOn = cloudSlot.isConnected();
+  const folderOn = Boolean(pd.connectedFolder);
+
+  if (cloudOn && folderOn) {
+    return { connected: true, label: 'Cloud + PC', detail: pd.connectedFolder };
+  }
+  if (cloudOn) {
+    return { connected: true, label: 'Drive Cloud', detail: `Google Drive: ${cloudSlot.rootFolderName}` };
+  }
+  if (folderOn) {
+    return { connected: true, label: 'PC Drive Folder', detail: pd.connectedFolder };
+  }
+  return { connected: false, label: 'Not Connected', detail: 'Optional — connect your own Drive' };
+}
+
+async function autoSyncCloudDrives() {
+  if (!userPrefs.autoSyncDrive) return;
+  if (!window.banglaBookDrive || !appData) return;
+
+  // 1. Auto-sync ALL USERS data to Master Google Drive if Master Cloud is connected
+  if (window.banglaBookDrive.master.isConnected()) {
+    try {
+      const rawAll = await (await apiFetch('/api/raw-all-users')).json();
+      await window.banglaBookDrive.master.syncJson(rawAll);
+      logActivity('Auto-synced ALL users to Master Google Drive');
+    } catch (err) {
+      console.error('Master Drive auto-sync failed:', err);
+    }
+  }
+
+  // 2. Auto-sync CURRENT USER'S OWN data to their Personal Google Drive if connected
+  const personalSlot = window.banglaBookDrive.getPersonalSlot(
+    appData.profile.id,
+    appData.profile.username
+  );
+  if (personalSlot.isConnected()) {
+    try {
+      const rawPersonal = await (await apiFetch('/api/raw-personal')).json();
+      await personalSlot.syncJson(rawPersonal);
+      logActivity(`Auto-synced ${appData.profile.name}'s data to their own Google Drive`);
+    } catch (err) {
+      console.error('Personal Drive auto-sync failed:', err);
+    }
+  }
+}
+
+async function loadInitial() {
+  const [dataRes, cfgRes] = await Promise.all([apiFetch('/api/data'), fetch('/api/config')]);
+  appData = await dataRes.json();
+  appConfig = await cfgRes.json();
+  if (appData.profile && appData.profile.id) {
+    activeUserId = appData.profile.id;
+    localStorage.setItem('bb_active_user_id', activeUserId);
+  }
+  renderAll();
+  updateAuthUI();
+}
+
+function updateAuthUI() {
+  const overlay = document.getElementById('loginOverlay');
+  const authBtn = document.getElementById('authActionBtn');
+  if (authBtn) {
+    authBtn.textContent = isLoggedIn ? 'Logout' : 'Login';
+    authBtn.title = isLoggedIn ? 'Logout from BANGLA BOOK' : 'Login to BANGLA BOOK';
+  }
+  if (overlay) {
+    overlay.classList.toggle('hidden', isLoggedIn);
+  }
+  if (!isLoggedIn && appData && appData.users) {
+    const pills = document.getElementById('quickLoginUsers');
+    if (pills) {
+      pills.innerHTML = appData.users
+        .map(
+          (u) =>
+            `<button type="button" class="pill" onclick="quickLoginUser('${escapeHtml(u.id)}')">${escapeHtml(u.name)}</button>`
+        )
+        .join('');
+    }
+  }
+}
+
+async function handleAuthButton() {
+  if (isLoggedIn) {
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch (_) {}
+    isLoggedIn = false;
+    authToken = '';
+    localStorage.setItem('bb_session_logged_in', 'false');
+    localStorage.removeItem('bb_auth_token');
+    updateAuthUI();
+    showToast('Logged out of BANGLA BOOK.');
+  } else {
+    updateAuthUI();
+  }
+}
+
+async function quickLoginUser(userId) {
+  activeUserId = userId;
+  isLoggedIn = true;
+  localStorage.setItem('bb_active_user_id', activeUserId);
+  localStorage.setItem('bb_session_logged_in', 'true');
+  await loadInitial();
+  showToast(`Welcome back, ${appData.profile.name}!`);
+}
+
+function navigate(page) {
+  currentPage = page;
+  document.querySelectorAll('.page-section').forEach((sec) => sec.classList.remove('active'));
+  document.getElementById(`page-${page}`).classList.add('active');
+  document.querySelectorAll('.nav-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.page === page);
+  });
+  renderAll();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function setFeedFilter(filter) {
+  feedFilter = filter;
+  document.querySelectorAll('.filter-pills .pill').forEach((p) => {
+    p.classList.toggle('active', p.dataset.filter === filter);
+  });
+  renderCommonFeed();
+}
+
+function setPersonalTab(tab) {
+  personalTab = tab;
+  document.querySelectorAll('.profile-subtabs .subtab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.ptab === tab);
+  });
+  renderPersonalFeed();
+}
+
+function renderAll() {
+  if (!appData) return;
+  renderSidebarAndProfile();
+  renderCommonFeed();
+  renderPersonalFeed();
+  renderNetworkPage();
+  renderOnlineUsers(appData.onlineUsers || []);
+  renderMarketingList();
+  updateUnreadBadge(appData.unreadMessageCount || 0);
+  renderStorageInfo();
+}
+
+function renderMarketingList() {
+  const listEl = document.getElementById('marketingSubmissionsList');
+  const countEl = document.getElementById('marketingCount');
+  const items = (appData && appData.marketingSubmissions) || [];
+  if (countEl) countEl.textContent = items.length;
+  if (!listEl) return;
+  if (!items.length) {
+    listEl.innerHTML = '<div class="empty-state">No marketing links submitted yet. Copy a post from FEED, share it on social media, and paste the link above!</div>';
+    return;
+  }
+  listEl.innerHTML = items
+    .map(
+      (item) => `
+      <div class="post-card">
+        <div class="post-header">
+          <div>
+            <div class="post-author-name">${escapeHtml(item.authorName)} <span class="tag-green">${escapeHtml(item.platform)}</span></div>
+            <div class="post-time">${formatTime(item.createdAt)}</div>
+          </div>
+          <span class="status-badge-restricted">Submitted for Review</span>
+        </div>
+        ${item.link ? `<div style="margin-bottom:8px;word-break:break-all;"><strong>Link:</strong> <a href="${escapeHtml(item.link)}" target="_blank" rel="noopener" style="color:var(--bb-green);font-weight:700;">${escapeHtml(item.link)}</a></div>` : ''}
+        ${item.note ? `<div class="post-body-text" style="margin-bottom:0;">${escapeHtml(item.note)}</div>` : ''}
+      </div>`
+    )
+    .join('');
+}
+
+function updateUnreadBadge(count) {
+  const badge = document.getElementById('navUnreadBadge');
+  if (!badge) return;
+  if (count > 0) {
+    badge.textContent = count;
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+}
+
+function renderOnlineUsers(onlineUsers) {
+  const countBadge = document.getElementById('onlineCountBadge');
+  const listEl = document.getElementById('onlineUsersList');
+  const list = Array.isArray(onlineUsers) ? onlineUsers : [];
+  if (countBadge) {
+    countBadge.textContent = `${list.length} Live`;
+  }
+  if (!listEl) return;
+  if (!list.length) {
+    listEl.innerHTML = '<p class="muted small">No users online right now.</p>';
+    return;
+  }
+  listEl.innerHTML = list
+    .map(
+      (u) => `
+      <div class="online-user-row">
+        <div class="quick-network-item" style="min-width:0;">
+          <div class="online-avatar-wrap">
+            ${renderAvatarHtml(u.avatar, u.name, u.color)}
+            <span class="online-avatar-dot" title="Online Now"></span>
+          </div>
+          <div style="min-width:0;">
+            <div class="post-author-name small">${escapeHtml(u.name)}${u.isMe ? ' <span class="badge-green" style="font-size:0.65rem;">You</span>' : ''}</div>
+            <div class="muted" style="font-size:0.74rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(u.role)}</div>
+          </div>
+        </div>
+        ${!u.isMe ? `<button class="admin-mini-btn" onclick="openChatModal()">Chat</button>` : ''}
+      </div>`
+    )
+    .join('');
+}
+
+async function pingPresence() {
+  if (!isLoggedIn) return;
+  try {
+    const res = await apiFetch('/api/presence/ping', { method: 'POST' });
+    if (res.ok) {
+      const json = await res.json();
+      if (appData) appData.onlineUsers = json.onlineUsers || [];
+      renderOnlineUsers(json.onlineUsers || []);
+      updateUnreadBadge(json.unreadMessageCount || 0);
+    }
+  } catch (_) {}
+}
+
+function renderStorageInfo() {
+  if (!appConfig || !appData) return;
+
+  const masterCloudOn = window.banglaBookDrive.master.isConnected();
+  const personalStatus = getPersonalDriveStatus();
+
+  document.getElementById('sidebarMasterPath').textContent = appConfig.masterStorageDir;
+  document.getElementById('masterDriveBadge').textContent = masterCloudOn ? 'Cloud + PC' : 'PC Active';
+
+  document.getElementById('sidebarPersonalPath').textContent = personalStatus.detail;
+  const pBadge = document.getElementById('personalDriveBadge');
+  pBadge.textContent = personalStatus.label;
+  pBadge.className = personalStatus.connected ? 'badge-green' : 'badge-red';
+
+  const topBadge = document.getElementById('storageBadge');
+  const dot = document.getElementById('driveStatusDot');
+  const label = document.getElementById('driveStatusLabel');
+
+  if (personalStatus.connected) {
+    topBadge.textContent = 'Dual Drive Active';
+    if (dot) dot.classList.add('cloud');
+    if (label) label.textContent = 'Google Drive (Master + My Drive)';
+  } else if (masterCloudOn) {
+    topBadge.textContent = 'Master Cloud';
+    if (dot) dot.classList.add('cloud');
+    if (label) label.textContent = 'Google Drive (Master Connected)';
+  } else {
+    topBadge.textContent = 'Master Active';
+    if (dot) dot.classList.remove('cloud');
+    if (label) label.textContent = 'Google Drive Storage';
+  }
+
+  const profileDriveTag = document.getElementById('profileDriveTag');
+  if (profileDriveTag) {
+    profileDriveTag.textContent = personalStatus.connected
+      ? `Master Drive + My Drive (${personalStatus.label})`
+      : 'Master Drive Synced';
+  }
+
+  const exportPersonalLink = document.getElementById('exportPersonalLink');
+  if (exportPersonalLink) {
+    exportPersonalLink.href = `/api/export-personal?userId=${encodeURIComponent(activeUserId)}`;
+  }
+}
+
+function renderSidebarAndProfile() {
+  const { profile, posts, network } = appData;
+  const myPosts = posts.filter((p) => p.authorId === profile.id);
+  const connected = network.filter((n) => n.connected);
+  const totalLikes = myPosts.reduce((sum, p) => sum + (p.likes ? p.likes.length : 0), 0);
+
+  // Top bar account pill & POWER BDT / USD wallet (Admin-approved only)
+  document.getElementById('topUserInitials').textContent = initials(profile.name);
+  document.getElementById('topUserName').textContent = profile.name;
+  const wallet = profile.powerWallet || { bdt: 0, usd: 0, points: 0 };
+  const topBdtEl = document.getElementById('topPowerBdt');
+  const topUsdEl = document.getElementById('topPowerUsd');
+  const sidePointsEl = document.getElementById('sidePointsValue');
+  if (topBdtEl) topBdtEl.textContent = `৳${Number(wallet.bdt || 0).toLocaleString()} BDT`;
+  if (topUsdEl) topUsdEl.textContent = `$${Number(wallet.usd || 0).toFixed(2)} USD`;
+  if (sidePointsEl) sidePointsEl.textContent = Number(wallet.points || 0).toLocaleString();
+
+  // Left sidebar
+  const sideAvatar = document.getElementById('sideAvatar');
+  sideAvatar.innerHTML = profile.avatar
+    ? `<img src="${escapeHtml(profile.avatar)}" alt="${escapeHtml(profile.name)}" />`
+    : escapeHtml(initials(profile.name));
+
+  const compAvatar = document.getElementById('composerAvatar');
+  compAvatar.innerHTML = profile.avatar
+    ? `<img src="${escapeHtml(profile.avatar)}" alt="${escapeHtml(profile.name)}" />`
+    : escapeHtml(initials(profile.name));
+
+  document.getElementById('sideName').textContent = profile.name;
+  document.getElementById('sideHeadline').textContent = profile.headline || '';
+  document.getElementById('statPosts').textContent = myPosts.length;
+  document.getElementById('statNetwork').textContent = connected.length;
+  document.getElementById('statLikes').textContent = totalLikes;
+
+  const sideLevel = document.getElementById('sideLevelBadge');
+  const sideDaily = document.getElementById('sideDailyLimitBadge');
+  const profileLevel = document.getElementById('profileLevelTag');
+  const lvlLabel = profile.levelLabel || 'USER';
+  const limitNum = profile.dailyPostLimit || 10;
+  const todayNum = profile.postsToday || 0;
+  if (sideLevel) sideLevel.textContent = lvlLabel;
+  if (sideDaily) sideDaily.textContent = `${todayNum} / ${limitNum} Today`;
+  if (profileLevel) profileLevel.textContent = `${lvlLabel} (${limitNum} posts/day • Unlimited Friends)`;
+
+  // Personal page hero
+  const profileAvatar = document.getElementById('profileAvatar');
+  profileAvatar.innerHTML = profile.avatar
+    ? `<img src="${escapeHtml(profile.avatar)}" alt="${escapeHtml(profile.name)}" />`
+    : escapeHtml(initials(profile.name));
+
+  const coverEl = document.getElementById('profileCover');
+  coverEl.style.backgroundImage = profile.cover ? `url("${profile.cover}")` : '';
+  const miniCoverEl = document.querySelector('.mini-cover');
+  if (miniCoverEl) {
+    miniCoverEl.style.backgroundImage = profile.cover ? `url("${profile.cover}")` : '';
+    miniCoverEl.style.backgroundSize = 'cover';
+    miniCoverEl.style.backgroundPosition = 'center';
+  }
+
+  document.getElementById('profileName').textContent = profile.name;
+  document.getElementById('profileUsername').textContent = profile.username;
+  document.getElementById('profileHeadline').textContent = profile.headline || '';
+  document.getElementById('profileBio').textContent = profile.bio || '';
+  document.getElementById('profileLocation').textContent = profile.location || 'Bangladesh';
+  document.getElementById('profileJoined').textContent = `Joined ${profile.joined || '2026'}`;
+
+  // Update Facebook, Instagram, LinkedIn button labels based on connected state
+  const links = profile.socialLinks || {};
+  const fbBtn = document.getElementById('btnConnectFacebook');
+  const igBtn = document.getElementById('btnConnectInstagram');
+  const liBtn = document.getElementById('btnConnectLinkedIn');
+  if (fbBtn) fbBtn.textContent = links.facebook ? 'Facebook Connected ✓' : 'Connect Facebook';
+  if (igBtn) igBtn.textContent = links.instagram ? 'Instagram Connected ✓' : 'Connect Instagram';
+  if (liBtn) liBtn.textContent = links.linkedin ? 'LinkedIn Connected ✓' : 'Connect LinkedIn';
+
+  // Right sidebar Quick Network
+  const quickList = document.getElementById('quickNetworkList');
+  quickList.innerHTML = connected.length
+    ? connected
+        .slice(0, 5)
+        .map(
+          (m) => `
+      <div class="quick-network-item">
+        ${renderAvatarHtml('', m.name, m.color)}
+        <div>
+          <div class="post-author-name small">${escapeHtml(m.name)}</div>
+          <div class="muted" style="font-size:0.76rem">${escapeHtml(m.role)}</div>
+        </div>
+      </div>`
+        )
+        .join('')
+    : '<p class="muted small">No connections yet.</p>';
+}
+
+function buildPostCardHtml(post) {
+  const isMine = post.authorId === appData.profile.id;
+  const isFriend = (appData.profile.connections || []).includes(post.authorId);
+  const likeCount = post.likes ? post.likes.length : 0;
+  const dislikeCount = post.dislikes ? post.dislikes.length : 0;
+  const commentCount = post.comments ? post.comments.length : 0;
+  const shareCount = post.shares || 0;
+  const showComments = openCommentsSet.has(post.id);
+
+  const driveBadgeText = post.savedToPersonalDrive
+    ? 'Master + User Drive'
+    : 'Master Drive';
+  const addFriendInline =
+    !isMine && !isFriend
+      ? `<button class="add-friend-inline-btn" onclick="toggleNetwork('${escapeHtml(post.authorId)}')">+ Add Friend</button>`
+      : '';
+
+  let mediaHtml = '';
+  if (post.media && post.media.length > 0) {
+    mediaHtml =
+      '<div class="post-media-grid">' +
+      post.media
+        .map((m) => {
+          const links = [];
+          if (m.masterDriveWebViewLink) {
+            links.push(
+              `<a class="btn btn-outline-green small" href="${escapeHtml(m.masterDriveWebViewLink)}" target="_blank" rel="noopener">Master Drive</a>`
+            );
+          }
+          if (m.personalDriveWebViewLink) {
+            links.push(
+              `<a class="btn btn-outline-red small" href="${escapeHtml(m.personalDriveWebViewLink)}" target="_blank" rel="noopener">User Drive</a>`
+            );
+          }
+          const driveLinksHtml = links.length ? `<div style="margin-top:6px;display:flex;gap:6px;">${links.join('')}</div>` : '';
+
+          if (m.category === 'image') {
+            return `
+              <div>
+                <img class="post-media-image" src="${escapeHtml(m.url)}" alt="${escapeHtml(m.originalName)}" loading="lazy" />
+                ${driveLinksHtml}
+              </div>`;
+          }
+          if (m.category === 'video') {
+            return `
+              <div>
+                <video class="post-media-video" controls preload="metadata" playsinline src="${escapeHtml(m.url)}"></video>
+                ${driveLinksHtml}
+              </div>`;
+          }
+          if (m.category === 'audio') {
+            return `
+              <div class="post-file-card">
+                <div class="post-file-meta" style="flex:1">
+                  <span class="post-file-name">${escapeHtml(m.originalName)}</span>
+                  <audio class="post-media-audio" controls src="${escapeHtml(m.url)}" style="margin-top:6px;"></audio>
+                </div>
+                <div class="post-file-actions">${links.join('')}</div>
+              </div>`;
+          }
+          return `
+            <div class="post-file-card">
+              <div class="post-file-meta">
+                <span class="post-file-name">${escapeHtml(m.originalName)}</span>
+                <span class="muted small">${escapeHtml(m.mimeType || 'File')} • ${formatBytes(m.size)}</span>
+              </div>
+              <div class="post-file-actions">
+                <a class="btn btn-outline-red small" href="${escapeHtml(m.url)}" download="${escapeHtml(m.originalName)}">Download</a>
+                ${links.join('')}
+              </div>
+            </div>`;
+        })
+        .join('') +
+      '</div>';
+  }
+
+  const commentsHtml = showComments
+    ? `
+    <div class="comments-section" id="comments-${escapeHtml(post.id)}">
+      ${
+        post.comments.length
+          ? post.comments
+              .map(
+                (c) => `
+          <div class="comment-item">
+            <div class="comment-header">
+              <strong>${escapeHtml(c.authorName)}</strong>
+              <span class="muted">${formatTime(c.createdAt)}</span>
+            </div>
+            <div>${escapeHtml(c.text)}</div>
+          </div>`
+              )
+              .join('')
+          : '<p class="muted small">No comments yet. Be the first to comment!</p>'
+      }
+      <form class="comment-form" onsubmit="submitComment(event, '${escapeHtml(post.id)}')">
+        <button type="button" class="comment-bangla-btn ${window.banglaTypingEnabled ? 'active' : ''}" onclick="toggleBanglaTyping()" title="Toggle Bangla / English typing">${window.banglaTypingEnabled ? 'বাংলা' : 'EN'}</button>
+        <input type="text" placeholder="${window.banglaTypingEnabled ? 'বাংলায় কমেন্ট লিখুন (Space চাপলে বাংলা হবে)...' : 'Write a comment (or click EN to type Bangla)...'}" onkeydown="window.banglaTyping.handleBanglaPhoneticKeydown(event)" required />
+        <button type="submit" class="btn btn-green">Send</button>
+      </form>
+    </div>`
+    : '';
+
+  return `
+    <article class="post-card" data-post-id="${escapeHtml(post.id)}">
+      <div class="post-header">
+        <div class="post-author-info">
+          ${renderAvatarHtml(post.authorAvatar, post.authorName, post.authorColor || '#006A4E')}
+          <div>
+            <div class="post-author-name">${escapeHtml(post.authorName)}${addFriendInline}</div>
+            <div class="post-time">${escapeHtml(post.authorUsername || '')} • ${formatTime(post.createdAt)}${post.editedAt ? ' • Edited' : ''}</div>
+          </div>
+        </div>
+        <div class="post-header-right">
+          ${post.approvalStatus === 'pending' ? '<span class="status-badge-restricted">Pending Admin Review</span>' : ''}
+          ${userPrefs.showDriveBadges ? `<span class="drive-tag">${driveBadgeText}</span>` : ''}
+          <button class="post-view-btn" title="View full post details" onclick="openViewPostModal('${escapeHtml(post.id)}')">View</button>
+          ${isMine ? `<button class="post-owner-btn" title="Edit my post" onclick="openEditPostModal('${escapeHtml(post.id)}')">Edit</button>` : ''}
+          ${isMine ? `<button class="post-delete-btn" title="Delete post" onclick="deletePost('${escapeHtml(post.id)}')">&times;</button>` : ''}
+        </div>
+      </div>
+
+      ${post.content ? `<div class="post-body-text">${escapeHtml(post.content)}</div>` : ''}
+      ${mediaHtml}
+
+      <div class="post-stats-bar">
+        <span>${likeCount} ${likeCount === 1 ? 'Like' : 'Likes'} • ${dislikeCount} ${dislikeCount === 1 ? 'Dislike' : 'Dislikes'}</span>
+        <span>${commentCount} ${commentCount === 1 ? 'Comment' : 'Comments'} • ${shareCount} ${shareCount === 1 ? 'Share' : 'Shares'}</span>
+      </div>
+
+      <div class="post-actions-bar">
+        <button class="action-btn ${post.likedByMe ? 'liked' : ''} ${(post.likedByMe || post.dislikedByMe) ? 'locked-reaction' : ''}" ${(post.likedByMe || post.dislikedByMe) ? 'disabled title="Strict Rule: Already reacted once for lifetime"' : ''} onclick="toggleLike('${escapeHtml(post.id)}')">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="${post.likedByMe ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2">
+            <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path>
+          </svg>
+          <span>${post.likedByMe ? 'Liked ✓' : 'Like'}</span>
+        </button>
+
+        <button class="action-btn ${post.dislikedByMe ? 'disliked' : ''} ${(post.likedByMe || post.dislikedByMe) ? 'locked-reaction' : ''}" ${(post.likedByMe || post.dislikedByMe) ? 'disabled title="Strict Rule: Already reacted once for lifetime"' : ''} onclick="toggleDislike('${escapeHtml(post.id)}')">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="${post.dislikedByMe ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2">
+            <path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"></path>
+          </svg>
+          <span>${post.dislikedByMe ? 'Disliked ✓' : 'Dislike'}</span>
+        </button>
+
+        <button class="action-btn" onclick="toggleComments('${escapeHtml(post.id)}')">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span>Comment</span>
+        </button>
+
+        <button class="action-btn" onclick="openShareModal('${escapeHtml(post.id)}')">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="18" cy="5" r="3"></circle>
+            <circle cx="6" cy="12" r="3"></circle>
+            <circle cx="18" cy="19" r="3"></circle>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+          </svg>
+          <span>Share</span>
+        </button>
+      </div>
+
+      ${commentsHtml}
+    </article>`;
+}
+
+function renderCommonFeed() {
+  const container = document.getElementById('commonFeed');
+  const connectedIds = new Set(appData.network.filter((n) => n.connected).map((n) => n.id));
+  connectedIds.add(appData.profile.id);
+
+  let posts = appData.posts.slice();
+  if (feedFilter === 'media') {
+    posts = posts.filter((p) => p.media && p.media.length > 0);
+  } else if (feedFilter === 'network') {
+    posts = posts.filter((p) => connectedIds.has(p.authorId));
+  }
+
+  if (searchQuery) {
+    const q = searchQuery.toLowerCase();
+    posts = posts.filter(
+      (p) =>
+        (p.content || '').toLowerCase().includes(q) ||
+        (p.authorName || '').toLowerCase().includes(q)
+    );
+  }
+
+  if (!posts.length) {
+    container.innerHTML =
+      '<div class="empty-state">No posts match this view yet. Create a new post above!</div>';
+    return;
+  }
+  container.innerHTML = posts.map(buildPostCardHtml).join('');
+}
+
+function renderPersonalFeed() {
+  const container = document.getElementById('personalFeed');
+  let myPosts = appData.posts.filter((p) => p.authorId === appData.profile.id);
+  if (personalTab === 'media') {
+    myPosts = myPosts.filter((p) => p.media && p.media.length > 0);
+  }
+  if (!myPosts.length) {
+    container.innerHTML =
+      '<div class="empty-state">No personal posts here yet. Share something on FEED!</div>';
+    return;
+  }
+  container.innerHTML = myPosts.map(buildPostCardHtml).join('');
+}
+
+function renderNetworkPage() {
+  const connectedGrid = document.getElementById('connectedNetworkGrid');
+  const suggestedGrid = document.getElementById('suggestedNetworkGrid');
+
+  let people = appData.network.slice();
+  if (searchQuery) {
+    const q = searchQuery.toLowerCase();
+    people = people.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        (m.role || '').toLowerCase().includes(q) ||
+        (m.location || '').toLowerCase().includes(q)
+    );
+  }
+
+  const connected = people.filter((m) => m.connected);
+  const suggested = people.filter((m) => !m.connected);
+
+  document.getElementById('connectedCount').textContent = connected.length;
+  document.getElementById('suggestedCount').textContent = suggested.length;
+
+  const cardTpl = (m) => `
+    <div class="network-card">
+      ${renderAvatarHtml('', m.name, m.color, 'avatar-lg')}
+      <strong>${escapeHtml(m.name)}</strong>
+      <div class="small muted">${escapeHtml(m.role)}</div>
+      <div class="small muted">${escapeHtml(m.location)} • ${m.mutual || 1} mutual</div>
+      ${m.hasPersonalDrive ? '<span class="badge-green">Own Drive Connected</span>' : ''}
+      <button class="btn ${m.connected ? 'btn-outline-red' : 'btn-green'} full-width" onclick="toggleNetwork('${escapeHtml(m.id)}')">
+        ${m.connected ? 'Remove Friend' : '+ Add Friend'}
+      </button>
+    </div>`;
+
+  connectedGrid.innerHTML = connected.length
+    ? connected.map(cardTpl).join('')
+    : '<p class="muted small">No connected people found.</p>';
+
+  suggestedGrid.innerHTML = suggested.length
+    ? suggested.map(cardTpl).join('')
+    : '<p class="muted small">Everyone is already in your network!</p>';
+}
+
+// File Attachments
+function addPendingFiles(fileList) {
+  for (const file of fileList) pendingFiles.push(file);
+  renderAttachmentPreview();
+}
+
+function removePendingFile(idx) {
+  pendingFiles.splice(idx, 1);
+  renderAttachmentPreview();
+}
+
+function renderAttachmentPreview() {
+  const box = document.getElementById('attachmentPreview');
+  if (!pendingFiles.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = pendingFiles
+    .map((file, idx) => {
+      const isImg = file.type.startsWith('image/');
+      const thumb = isImg ? `<img src="${URL.createObjectURL(file)}" alt="" />` : '';
+      return `
+        <div class="attachment-chip">
+          ${thumb}
+          <span title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
+          <button type="button" class="chip-remove" onclick="removePendingFile(${idx})">&times;</button>
+        </div>`;
+    })
+    .join('');
+}
+
+// Create Post (saves to Master Drive + User's Own Drive if connected!)
+async function publishPost() {
+  const contentInput = document.getElementById('postContent');
+  let content = contentInput.value.trim();
+  if (content && window.banglaTypingEnabled && window.banglaTyping) {
+    content = window.banglaTyping.convertFullTextToBangla(content);
+  }
+  if (!content && pendingFiles.length === 0) {
+    showToast('Please write something or attach a photo, video, audio, or file.');
+    return;
+  }
+
+  const btn = document.getElementById('publishPostBtn');
+  btn.disabled = true;
+  btn.textContent = 'Saving to Drive...';
+
+  try {
+    const masterDriveMediaMeta = [];
+    const personalDriveMediaMeta = [];
+    const masterCloudOn = window.banglaBookDrive.master.isConnected();
+    const personalSlot = window.banglaBookDrive.getPersonalSlot(
+      appData.profile.id,
+      appData.profile.username
+    );
+    const personalCloudOn = personalSlot.isConnected();
+
+    if (pendingFiles.length > 0) {
+      for (const file of pendingFiles) {
+        if (masterCloudOn) {
+          masterDriveMediaMeta.push((await window.banglaBookDrive.master.uploadMediaFile(file)) || {});
+        } else {
+          masterDriveMediaMeta.push({});
+        }
+        if (personalCloudOn) {
+          personalDriveMediaMeta.push((await personalSlot.uploadMediaFile(file)) || {});
+        } else {
+          personalDriveMediaMeta.push({});
+        }
+      }
+    }
+
+    const form = new FormData();
+    form.append('content', content);
+    form.append('savedToPersonalDrive', personalCloudOn ? 'true' : 'false');
+    form.append('masterDriveMediaMeta', JSON.stringify(masterDriveMediaMeta));
+    form.append('personalDriveMediaMeta', JSON.stringify(personalDriveMediaMeta));
+    for (const file of pendingFiles) form.append('files', file);
+
+    const res = await apiFetch('/api/posts', { method: 'POST', body: form });
+    const json = await res.json();
+    if (!res.ok) {
+      if (handleAiBlockResponse(json)) return;
+      throw new Error(json.error || 'Could not publish post');
+    }
+
+    appData = json.data;
+    contentInput.value = '';
+    pendingFiles = [];
+    renderAttachmentPreview();
+    renderAll();
+
+    await autoSyncCloudDrives();
+    const personalStatus = getPersonalDriveStatus();
+    logActivity(
+      personalStatus.connected
+        ? `Saved post to Master Drive + ${appData.profile.name}'s Drive`
+        : 'Saved post to Master All-Users Drive'
+    );
+    showToast(
+      personalStatus.connected
+        ? 'Post submitted for Admin Review! Saved to Master Drive & Your Own Google Drive.'
+        : 'Post submitted for Admin Review! Once approved by Admin, payment & post will be published.'
+    );
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Publish Post';
+  }
+}
+
+// Like, Dislike (Strict Rule: Once per lifetime per post), Comment, Share
+async function toggleLike(postId) {
+  const res = await apiFetch(`/api/posts/${encodeURIComponent(postId)}/like`, { method: 'POST' });
+  const json = await res.json();
+  if (res.ok) {
+    appData = json.data;
+    renderAll();
+    await autoSyncCloudDrives();
+    showToast('Liked! (Locked for lifetime on this post)');
+  } else {
+    showToast(json.error || 'You have already reacted to this post.');
+  }
+}
+
+async function toggleDislike(postId) {
+  const res = await apiFetch(`/api/posts/${encodeURIComponent(postId)}/dislike`, { method: 'POST' });
+  const json = await res.json();
+  if (res.ok) {
+    appData = json.data;
+    renderAll();
+    await autoSyncCloudDrives();
+    showToast('Disliked! (Locked for lifetime on this post)');
+  } else {
+    showToast(json.error || 'You have already reacted to this post.');
+  }
+}
+
+function toggleComments(postId) {
+  if (openCommentsSet.has(postId)) openCommentsSet.delete(postId);
+  else openCommentsSet.add(postId);
+  renderAll();
+  updateAuthUI();
+}
+
+function updateAuthUI() {
+  const overlay = document.getElementById('loginOverlay');
+  const authBtn = document.getElementById('authActionBtn');
+  if (authBtn) {
+    authBtn.textContent = isLoggedIn ? 'Logout' : 'Login';
+    authBtn.title = isLoggedIn ? 'Logout from BANGLA BOOK' : 'Login to BANGLA BOOK';
+  }
+  if (overlay) {
+    overlay.classList.toggle('hidden', isLoggedIn);
+  }
+  if (!isLoggedIn && appData && appData.users) {
+    const pills = document.getElementById('quickLoginUsers');
+    if (pills) {
+      pills.innerHTML = appData.users
+        .map(
+          (u) =>
+            `<button type="button" class="pill" onclick="quickLoginUser('${escapeHtml(u.id)}')">${escapeHtml(u.name)}</button>`
+        )
+        .join('');
+    }
+  }
+}
+
+async function handleAuthButton() {
+  if (isLoggedIn) {
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch (_) {}
+    isLoggedIn = false;
+    authToken = '';
+    localStorage.setItem('bb_session_logged_in', 'false');
+    localStorage.removeItem('bb_auth_token');
+    updateAuthUI();
+    showToast('Logged out of BANGLA BOOK.');
+  } else {
+    updateAuthUI();
+  }
+}
+
+async function quickLoginUser(userId) {
+  activeUserId = userId;
+  isLoggedIn = true;
+  localStorage.setItem('bb_active_user_id', activeUserId);
+  localStorage.setItem('bb_session_logged_in', 'true');
+  await loadInitial();
+  showToast(`Welcome back, ${appData.profile.name}!`);
+}
+
+async function submitComment(e, postId) {
+  e.preventDefault();
+  const input = e.target.querySelector('input');
+  let text = input.value.trim();
+  if (!text) return;
+  if (window.banglaTypingEnabled && window.banglaTyping) {
+    text = window.banglaTyping.convertFullTextToBangla(text);
+  }
+
+  const res = await apiFetch(`/api/posts/${encodeURIComponent(postId)}/comments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  });
+  const json = await res.json();
+  if (res.ok) {
+    appData = json.data;
+    openCommentsSet.add(postId);
+    renderAll();
+    await autoSyncCloudDrives();
+    logActivity('Comment synced');
+  } else if (!handleAiBlockResponse(json)) {
+    showToast(json.error || 'Could not post comment.');
+  }
+}
+
+function openShareModal(postId) {
+  shareTargetPostId = postId;
+  document.getElementById('shareNoteInput').value = '';
+  document.getElementById('shareModal').classList.remove('hidden');
+}
+
+function closeShareModal() {
+  document.getElementById('shareModal').classList.add('hidden');
+  shareTargetPostId = null;
+}
+
+function getShareTargetPayload() {
+  const post = (appData && appData.posts || []).find((p) => p.id === shareTargetPostId);
+  const url = `${window.location.origin}/#post-${shareTargetPostId || ''}`;
+  const text = post
+    ? `BANGLA BOOK post by ${post.authorName}: "${post.content || 'Check out this post!'}"\n${url}`
+    : `Check out BANGLA BOOK: ${url}`;
+  return { post, url, text };
+}
+
+async function recordExternalShare() {
+  if (!shareTargetPostId) return;
+  const res = await apiFetch(`/api/posts/${encodeURIComponent(shareTargetPostId)}/share`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ repostToFeed: false }),
+  });
+  if (res.ok) {
+    const json = await res.json();
+    appData = json.data;
+    renderAll();
+    await autoSyncCloudDrives();
+  }
+}
+
+async function sharePostToWhatsApp() {
+  const { text } = getShareTargetPayload();
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  await recordExternalShare();
+  closeShareModal();
+  showToast('Opened WhatsApp share!');
+}
+
+async function sharePostToEmail() {
+  const { post, text } = getShareTargetPayload();
+  const subject = post ? `BANGLA BOOK Post by ${post.authorName}` : 'Shared from BANGLA BOOK';
+  window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+  await recordExternalShare();
+  closeShareModal();
+  showToast('Opened Email share!');
+}
+
+async function sharePostToFacebook() {
+  const { url } = getShareTargetPayload();
+  window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, '_blank', 'noopener');
+  await recordExternalShare();
+  closeShareModal();
+  showToast('Opened Facebook share!');
+}
+
+async function sharePostToLinkedIn() {
+  const { url } = getShareTargetPayload();
+  window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`, '_blank', 'noopener');
+  await recordExternalShare();
+  closeShareModal();
+  showToast('Opened LinkedIn share!');
+}
+
+function shareProfileToWhatsApp() {
+  const name = appData && appData.profile ? appData.profile.name : 'My Profile';
+  const text = `Connect with ${name} on BANGLA BOOK: ${window.location.origin}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  showToast('Opened WhatsApp share!');
+}
+
+function shareProfileToEmail() {
+  const name = appData && appData.profile ? appData.profile.name : 'My Profile';
+  const subject = `Connect with ${name} on BANGLA BOOK`;
+  const body = `Hi,\n\nCheck out my profile and posts on BANGLA BOOK:\n${window.location.origin}`;
+  window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  showToast('Opened Email share!');
+}
+
+function openSocialModal() {
+  const links = (appData && appData.profile && appData.profile.socialLinks) || {};
+  document.getElementById('socialFacebookInput').value = links.facebook || '';
+  document.getElementById('socialInstagramInput').value = links.instagram || '';
+  document.getElementById('socialLinkedInInput').value = links.linkedin || '';
+  document.getElementById('socialConnectModal').classList.remove('hidden');
+}
+
+function closeSocialModal() {
+  document.getElementById('socialConnectModal').classList.add('hidden');
+}
+
+function handleSocialButton(platform) {
+  const links = (appData && appData.profile && appData.profile.socialLinks) || {};
+  if (links[platform]) {
+    window.open(links[platform], '_blank', 'noopener');
+  } else {
+    openSocialModal();
+  }
+}
+
+async function copyShareLink() {
+  if (!shareTargetPostId) return;
+  const link = `${window.location.origin}/#post-${shareTargetPostId}`;
+  try {
+    await navigator.clipboard.writeText(link);
+  } catch (_) {}
+  const res = await apiFetch(`/api/posts/${encodeURIComponent(shareTargetPostId)}/share`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ repostToFeed: false }),
+  });
+  if (res.ok) {
+    const json = await res.json();
+    appData = json.data;
+    renderAll();
+    await autoSyncCloudDrives();
+  }
+  closeShareModal();
+  showToast('Post link copied & share recorded!');
+}
+
+async function confirmShareRepost() {
+  if (!shareTargetPostId) return;
+  const note = document.getElementById('shareNoteInput').value.trim();
+  const res = await apiFetch(`/api/posts/${encodeURIComponent(shareTargetPostId)}/share`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ repostToFeed: true, note }),
+  });
+  if (res.ok) {
+    const json = await res.json();
+    appData = json.data;
+    renderAll();
+    await autoSyncCloudDrives();
+    logActivity('Shared post to FEED');
+    showToast('Shared to FEED!');
+  }
+  closeShareModal();
+}
+
+async function deletePost(postId) {
+  const res = await apiFetch(`/api/posts/${encodeURIComponent(postId)}`, { method: 'DELETE' });
+  const json = await res.json();
+  if (res.ok) {
+    appData = json.data;
+    renderAll();
+    await autoSyncCloudDrives();
+    showToast('Post deleted & Central Drive updated.');
+  } else {
+    showToast(json.error || 'Could not delete post.');
+  }
+}
+
+// Edit Own Post Modal (Strict Owner Control)
+function openEditPostModal(postId) {
+  const post = (appData && appData.posts || []).find((p) => p.id === postId);
+  if (!post) return;
+  if (post.authorId !== appData.profile.id) {
+    showToast('Strict Rule: You can only edit your own posts.');
+    return;
+  }
+  editTargetPostId = postId;
+  editRemovedMediaIds = [];
+  document.getElementById('editPostContent').value = post.content || '';
+  document.getElementById('editPostNewFiles').value = '';
+  renderEditPostExistingMedia(post);
+  document.getElementById('editPostModal').classList.remove('hidden');
+}
+
+function renderEditPostExistingMedia(post) {
+  const box = document.getElementById('editPostExistingMedia');
+  const remaining = (post.media || []).filter((m) => !editRemovedMediaIds.includes(m.id));
+  if (!remaining.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = remaining
+    .map(
+      (m) => `
+      <div class="attachment-chip">
+        <span>${escapeHtml(m.originalName)}</span>
+        <button type="button" class="chip-remove" title="Remove attachment" onclick="markMediaRemoved('${escapeHtml(m.id)}')">&times;</button>
+      </div>`
+    )
+    .join('');
+}
+
+function markMediaRemoved(mediaId) {
+  if (!editRemovedMediaIds.includes(mediaId)) editRemovedMediaIds.push(mediaId);
+  const post = (appData && appData.posts || []).find((p) => p.id === editTargetPostId);
+  if (post) renderEditPostExistingMedia(post);
+}
+
+function closeEditPostModal() {
+  document.getElementById('editPostModal').classList.add('hidden');
+  editTargetPostId = null;
+  editRemovedMediaIds = [];
+}
+
+// View Full Post Details Modal
+function openViewPostModal(postId) {
+  const post = (appData && appData.posts || []).find((p) => p.id === postId);
+  if (!post) return;
+  const isMine = post.authorId === appData.profile.id;
+  const driveUrl =
+    (appConfig && appConfig.masterDriveFolderUrl) ||
+    'https://drive.google.com/drive/folders/1_uqBvoGh7iSodBQX0x8x7woOicn4HqNi?usp=sharing';
+
+  const mediaHtml = (post.media || [])
+    .map((m) => {
+      if (m.category === 'image') {
+        return `<img class="post-media-image" src="${escapeHtml(m.url)}" alt="${escapeHtml(m.originalName)}" />`;
+      }
+      if (m.category === 'video') {
+        return `<video class="post-media-video" controls preload="metadata" playsinline src="${escapeHtml(m.url)}"></video>`;
+      }
+      if (m.category === 'audio') {
+        return `<audio class="post-media-audio" controls src="${escapeHtml(m.url)}"></audio>`;
+      }
+      return `<div class="post-file-card"><span>${escapeHtml(m.originalName)}</span><a class="btn btn-outline-red small" href="${escapeHtml(m.url)}" download="${escapeHtml(m.originalName)}">Download</a></div>`;
+    })
+    .join('');
+
+  document.getElementById('viewPostBody').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div>
+        <strong>${escapeHtml(post.authorName)}</strong> <span class="muted small">${escapeHtml(post.authorUsername || '')}</span>
+        <div class="muted small">Posted: ${new Date(post.createdAt).toLocaleString()}${post.editedAt ? ` • Edited: ${new Date(post.editedAt).toLocaleString()}` : ''}</div>
+      </div>
+      <span class="badge-green">${post.savedToPersonalDrive ? 'Central Drive + User Drive' : 'Central Drive (USER DATA)'}</span>
+    </div>
+    <div class="post-body-text" style="margin-top:8px;">${escapeHtml(post.content || '')}</div>
+    ${mediaHtml ? `<div class="post-media-grid">${mediaHtml}</div>` : ''}
+    <div class="modal-footer-actions" style="margin-top:10px;">
+      <a class="btn btn-outline-green" href="${escapeHtml(driveUrl)}" target="_blank" rel="noopener">View in Central Drive</a>
+      ${isMine ? `<button class="btn btn-red" onclick="closeViewPostModal(); openEditPostModal('${escapeHtml(post.id)}')">Edit My Post</button>` : ''}
+      <button class="btn btn-green" onclick="closeViewPostModal()">Close</button>
+    </div>
+  `;
+  document.getElementById('viewPostModal').classList.remove('hidden');
+}
+
+function closeViewPostModal() {
+  document.getElementById('viewPostModal').classList.add('hidden');
+}
+
+// Network Actions
+async function toggleNetwork(memberId) {
+  const res = await apiFetch(`/api/network/toggle/${encodeURIComponent(memberId)}`, {
+    method: 'POST',
+  });
+  if (res.ok) {
+    const json = await res.json();
+    appData = json.data;
+    renderAll();
+    const modal = document.getElementById('addContactModal');
+    if (modal && !modal.classList.contains('hidden')) {
+      renderAddFriendsDirectory();
+    }
+    await autoSyncCloudDrives();
+    showToast(json.member.connected ? `Added ${json.member.name} as a Friend!` : `Removed ${json.member.name} from Friends`);
+  }
+}
+
+function renderAddFriendsDirectory() {
+  const listEl = document.getElementById('allUsersFriendList');
+  if (!listEl || !appData) return;
+  const q = (document.getElementById('addFriendSearchInput')?.value || '').trim().toLowerCase();
+
+  let people = (appData.network || []).slice();
+  if (q) {
+    people = people.filter(
+      (m) =>
+        (m.name || '').toLowerCase().includes(q) ||
+        (m.username || '').toLowerCase().includes(q) ||
+        (m.role || '').toLowerCase().includes(q) ||
+        (m.location || '').toLowerCase().includes(q)
+    );
+  }
+
+  // Sort: people not yet friends first (just like Facebook/WhatsApp Add Friends), then existing friends
+  people.sort((a, b) => Number(a.connected) - Number(b.connected));
+
+  if (!people.length) {
+    listEl.innerHTML = '<div class="empty-state">No matching users found. You can add a new person below!</div>';
+    return;
+  }
+
+  listEl.innerHTML = people
+    .map(
+      (m) => `
+      <div class="friend-dir-row">
+        <div class="friend-dir-info">
+          ${renderAvatarHtml('', m.name, m.color)}
+          <div class="friend-dir-meta">
+            <span class="friend-dir-name">${escapeHtml(m.name)} <span class="muted small">${escapeHtml(m.username || '')}</span></span>
+            <span class="muted small">${escapeHtml(m.role)} • ${escapeHtml(m.location)}</span>
+          </div>
+        </div>
+        <button class="btn ${m.connected ? 'btn-outline-red' : 'btn-green'}" onclick="toggleNetwork('${escapeHtml(m.id)}')">
+          ${m.connected ? 'Friends ✓ (Remove)' : '+ Add Friend'}
+        </button>
+      </div>`
+    )
+    .join('');
+}
+
+function openAddContactModal() {
+  const form = document.getElementById('addContactForm');
+  if (form) form.reset();
+  const searchEl = document.getElementById('addFriendSearchInput');
+  if (searchEl) searchEl.value = '';
+  renderAddFriendsDirectory();
+  document.getElementById('addContactModal').classList.remove('hidden');
+}
+
+function closeAddContactModal() {
+  document.getElementById('addContactModal').classList.add('hidden');
+}
+
+// Settings Modal
+function openSettingsModal() {
+  document.getElementById('prefShowDriveBadges').checked = Boolean(userPrefs.showDriveBadges);
+  document.getElementById('prefAutoSyncDrive').checked = Boolean(userPrefs.autoSyncDrive);
+  document.getElementById('prefDefaultFilter').value = userPrefs.defaultFilter || 'all';
+  document.getElementById('settingsModal').classList.remove('hidden');
+}
+
+function closeSettingsModal() {
+  document.getElementById('settingsModal').classList.add('hidden');
+}
+
+function updateIncomePolicyStats() {
+  if (appData && appData.profile) {
+    const p = appData.profile;
+    const wallet = p.powerWallet || { bdt: 0, usd: 0 };
+    const myPosts = (appData.posts || []).filter((post) => post.authorId === p.id);
+    const totalLikes = myPosts.reduce((sum, post) => sum + (post.likes ? post.likes.length : 0), 0);
+    const friendsCount = (appData.network || []).filter((m) => m.connected).length;
+    const uEl = document.getElementById('policyUserName');
+    if (uEl) uEl.textContent = `${p.name} (${p.username})`;
+    const bdtEl = document.getElementById('policyBdtBalance');
+    if (bdtEl) bdtEl.textContent = `৳${Number(wallet.bdt || 0).toLocaleString()} BDT`;
+    const usdEl = document.getElementById('policyUsdBalance');
+    if (usdEl) usdEl.textContent = `$${Number(wallet.usd || 0).toFixed(2)} USD`;
+    const pEl = document.getElementById('policyPostsCount');
+    if (pEl) pEl.textContent = `${myPosts.length} Posts`;
+    const lEl = document.getElementById('policyLikesCount');
+    if (lEl) lEl.textContent = `${totalLikes} Likes`;
+    const fEl = document.getElementById('policyFriendsCount');
+    if (fEl) fEl.textContent = `${friendsCount} Friends`;
+  }
+}
+
+const POWER_JOB_CATEGORIES = [
+  'PRODUCT & SERVICE SELLING',
+  'MASSBD AFFILIATE JOBS',
+  'TRAINING PROGRAM',
+  'STUDENT CONSULTANCY',
+  'SOFTWARE DEVELOPMENT',
+  'LAND & FLAT SELLING',
+  'ONLINE BUSINESS',
+  'POUND INCOME (Training Mandatory)',
+  'CONTENT WRITING',
+  'E-BOOK & AUDIO BOOK MAKING',
+  'ONLINE TUTORING',
+  'FIXED INCOME ONLINE JOBS',
+];
+
+function renderPowerJobsGrid() {
+  const grid = document.getElementById('powerJobsGrid');
+  if (!grid || grid.dataset.rendered === 'true') return;
+  grid.innerHTML = POWER_JOB_CATEGORIES.map((job) => {
+    const msg = encodeURIComponent(
+      `Hello, I want to APPLY NOW for "${job}" from BANGLA BOOK POWER page.`
+    );
+    return `
+      <div class="job-cat-card">
+        <span class="job-cat-title">${escapeHtml(job)}</span>
+        <a class="job-apply-btn" href="https://wa.me/8801758871568?text=${msg}" target="_blank" rel="noopener">
+          Apply Now
+        </a>
+      </div>`;
+  }).join('');
+  grid.dataset.rendered = 'true';
+}
+
+const POWER_INCOME_OPTIONS = [
+  '1. ADD POSTING AND INCOME',
+  '2. REEL POSTING',
+  '3. EDU CONTENT POSTING',
+  '4. REFEREE ADDING AND INCOME',
+  '5. TRAINING POSTING AND INCOME',
+  '6. FOOD ITEM ADD POSTING AND INCOME',
+  '7. VIRTUAL ASSET SELLING AND INCOME',
+  '8. OWN SKILLS SELLING AND INCOME',
+  '9. LEARNING CONTENT SELLING AND INCOME',
+  '10. WATCH VIDEO AND EARN MONEY',
+  'AND OTHERS ..................',
+];
+
+function renderPowerIncomeOptionsGrid() {
+  const grid = document.getElementById('powerIncomeOptionsGrid');
+  if (!grid || grid.dataset.rendered === 'true') return;
+  const targetUrl = 'https://massbd.org/job-training/';
+  grid.innerHTML = POWER_INCOME_OPTIONS.map(
+    (opt) => `
+      <div class="job-cat-card">
+        <a href="${targetUrl}" target="_blank" rel="noopener" class="job-cat-title" style="text-decoration:none;color:var(--text-main);">
+          ${escapeHtml(opt)}
+        </a>
+        <a class="job-apply-btn" href="${targetUrl}" target="_blank" rel="noopener">
+          Open
+        </a>
+      </div>`
+  ).join('');
+  grid.dataset.rendered = 'true';
+}
+
+function openIncomePolicyPage() {
+  updateIncomePolicyStats();
+  renderPowerJobsGrid();
+  renderPowerIncomeOptionsGrid();
+  navigate('income');
+  showToast('START WORKING AND INCOME DAILY — FOR DETAILS: WHATSAPP +8801758871568');
+}
+
+function openSkillsPage() {
+  navigate('skills');
+  showToast('Redirecting to MASSBD Training Hub...');
+  window.open('https://massbd.org/massbd-training-hub/', '_blank', 'noopener');
+}
+
+function openPointsModal() {
+  if (!appData || !appData.profile) return;
+  const p = appData.profile;
+  const w = p.powerWallet || { bdt: 0, points: 0 };
+  const pts = Math.floor(Number(w.points || 0));
+  const bdt = Number(w.bdt || 0);
+
+  document.getElementById('modalPointsTotal').textContent = `⭐ ${pts.toLocaleString()} Points`;
+  document.getElementById('modalBdtTotal').textContent = `৳${bdt.toFixed(2)} BDT`;
+  const input = document.getElementById('redeemPointsInput');
+  if (input) input.value = pts >= 10 ? Math.floor(pts / 10) * 10 : '';
+
+  const withdrawText = encodeURIComponent(
+    `BANGLA BOOK Withdrawal Request: Name: ${p.name}, Email/Mobile: ${p.email || p.whatsapp || p.username}, Balance: ${bdt.toFixed(2)} BDT`
+  );
+  const smsBtn = document.getElementById('withdrawSmsBtn');
+  const waBtn = document.getElementById('withdrawWaBtn');
+  if (smsBtn) smsBtn.href = `sms:+8801758871568?body=${withdrawText}`;
+  if (waBtn) waBtn.href = `https://wa.me/8801758871568?text=${withdrawText}`;
+
+  const list = document.getElementById('myRedemptionsList');
+  const items = appData.myRedemptions || [];
+  if (list) {
+    list.innerHTML = items.length
+      ? items
+          .map(
+            (r) => `
+          <div class="friend-dir-row">
+            <div class="friend-dir-meta">
+              <span class="friend-dir-name">-${r.pointsConverted} Pts → <strong style="color:var(--bb-green);">+৳${Number(r.bdtAdded).toFixed(2)} BDT</strong></span>
+              <span class="muted small">${new Date(r.createdAt).toLocaleString()}</span>
+            </div>
+            <span class="${r.adminStatus === 'approved' ? 'status-badge-active' : r.adminStatus === 'rejected' ? 'status-badge-blocked' : 'status-badge-restricted'}">${escapeHtml(r.adminStatus.toUpperCase())}</span>
+          </div>`
+          )
+          .join('')
+      : '<div class="empty-state">No conversions yet. Earn points by Likes, Comments, and Shares, then click Redeem!</div>';
+  }
+  document.getElementById('pointsModal').classList.remove('hidden');
+}
+
+function closePointsModal() {
+  document.getElementById('pointsModal').classList.add('hidden');
+}
+
+function fillMaxRedeemPoints() {
+  const pts = Math.floor(Number((appData && appData.profile && appData.profile.powerWallet && appData.profile.powerWallet.points) || 0));
+  const max10 = Math.floor(pts / 10) * 10;
+  document.getElementById('redeemPointsInput').value = max10 > 0 ? max10 : 10;
+}
+
+function showUserPointsInfo() {
+  openPointsModal();
+}
+
+function toggleOthersDropdown() {
+  const menu = document.getElementById('othersDropdownMenu');
+  const arrow = document.getElementById('othersArrow');
+  if (!menu) return;
+  const isHidden = menu.classList.toggle('hidden');
+  if (arrow) arrow.textContent = isHidden ? '▾' : '▴';
+}
+
+function openOthersCategory(category) {
+  if (category === 'Marketing') {
+    renderMarketingList();
+    navigate('marketing');
+    return;
+  }
+  if (category === 'Business') {
+    navigate('business');
+    return;
+  }
+  const icons = {
+    Marketing: '📣',
+    Education: '📚',
+    Training: '🎯',
+    Business: '💼',
+  };
+  const icon = icons[category] || '📂';
+  const titleEl = document.getElementById('othersPageTitle');
+  const badgeEl = document.getElementById('othersPageBadge');
+  const waBtn = document.getElementById('othersWhatsAppBtn');
+  if (titleEl) titleEl.textContent = `${icon} ${category}`;
+  if (badgeEl) badgeEl.textContent = `BANGLA BOOK — ${category.toUpperCase()}`;
+  if (waBtn) {
+    const msg = encodeURIComponent(
+      `Hello, I want to contribute to BANGLA BOOK (${category} section)!`
+    );
+    waBtn.href = `https://wa.me/8801758871568?text=${msg}`;
+  }
+  navigate('others');
+}
+
+// Admin Panel Functions
+async function openAdminModal() {
+  document.getElementById('adminErrorMsg').textContent = '';
+  document.getElementById('adminModal').classList.remove('hidden');
+  if (adminToken) {
+    const ok = await loadAdminUsers();
+    if (ok) {
+      document.getElementById('adminLoginForm').classList.add('hidden');
+      document.getElementById('adminUsersSection').classList.remove('hidden');
+      return;
+    }
+    adminToken = '';
+    sessionStorage.removeItem('bb_admin_token');
+  }
+  document.getElementById('adminLoginForm').classList.remove('hidden');
+  document.getElementById('adminUsersSection').classList.add('hidden');
+}
+
+function closeAdminModal() {
+  document.getElementById('adminModal').classList.add('hidden');
+}
+
+// Chat Modal: Direct WhatsApp & Telegram messaging to other users
+function normalizePhoneForChat(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 11 && digits.startsWith('0')) return `88${digits}`;
+  return digits;
+}
+
+function openChatModal(preselectUserId = null) {
+  const s = document.getElementById('chatSearchInput');
+  if (s) s.value = '';
+  renderChatUsersList();
+  document.getElementById('chatModal').classList.remove('hidden');
+
+  const targetId = preselectUserId || activeMessengerPeerId || (appData && appData.network && appData.network[0] && appData.network[0].id);
+  if (targetId) selectMessengerPeer(targetId);
+
+  clearInterval(messengerPollTimer);
+  messengerPollTimer = setInterval(() => {
+    if (activeMessengerPeerId && !document.getElementById('chatModal').classList.contains('hidden')) {
+      loadMessengerThread(activeMessengerPeerId, false);
+    }
+  }, 4000);
+}
+
+function closeChatModal() {
+  document.getElementById('chatModal').classList.add('hidden');
+  clearInterval(messengerPollTimer);
+  messengerPollTimer = null;
+}
+
+async function selectMessengerPeer(peerId) {
+  activeMessengerPeerId = peerId;
+  renderChatUsersList();
+  const peer = (appData && appData.network || []).find((m) => m.id === peerId);
+  if (!peer) return;
+
+  const header = document.getElementById('messengerThreadHeader');
+  header.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div class="online-avatar-wrap">
+        ${renderAvatarHtml('', peer.name, peer.color)}
+        ${peer.isOnline ? '<span class="online-avatar-dot"></span>' : ''}
+      </div>
+      <div>
+        <strong>${escapeHtml(peer.name)}</strong>
+        <div class="small muted">${peer.isOnline ? '🟢 Online Now' : 'Offline'} • ${escapeHtml(peer.username || '')}</div>
+      </div>
+    </div>
+    <div class="admin-action-bar">
+      <button type="button" class="social-btn social-wa" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserWhatsApp('${escapeHtml(peer.whatsapp || '')}', '${escapeHtml(peer.name)}')">WA</button>
+      <button type="button" class="social-btn social-tg" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserTelegram('${escapeHtml(peer.telegram || '')}', '${escapeHtml(peer.whatsapp || '')}', '${escapeHtml(peer.name)}')">TG</button>
+      <button type="button" class="social-btn social-fb" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserFacebook('${escapeHtml(peer.facebookHandle || '')}', '${escapeHtml(peer.name)}')">FB</button>
+      <button type="button" class="social-btn social-x" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserX('${escapeHtml(peer.xHandle || '')}', '${escapeHtml(peer.name)}')">X</button>
+      <button type="button" class="social-btn social-ig" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserInstagram('${escapeHtml(peer.instagramHandle || '')}', '${escapeHtml(peer.name)}')">IG</button>
+    </div>`;
+
+  document.getElementById('messengerSendForm').classList.remove('hidden');
+  const bnBtn = document.getElementById('messengerBanglaBtn');
+  if (bnBtn) {
+    bnBtn.classList.toggle('active', Boolean(window.banglaTypingEnabled));
+    bnBtn.textContent = window.banglaTypingEnabled ? 'বাংলা' : 'EN';
+  }
+  await loadMessengerThread(peerId, true);
+}
+
+async function loadMessengerThread(peerId, scrollToBottom = true) {
+  const res = await apiFetch(`/api/messages/${encodeURIComponent(peerId)}`);
+  if (!res.ok) return;
+  const json = await res.json();
+  updateUnreadBadge(json.unreadMessageCount || 0);
+  if (appData && appData.unreadBySender && appData.unreadBySender[peerId]) {
+    delete appData.unreadBySender[peerId];
+    renderChatUsersList();
+  }
+  renderMessengerMessages(json.messages || [], scrollToBottom);
+}
+
+function renderMessengerMessages(messages, scrollToBottom = true) {
+  const box = document.getElementById('messengerMessagesBox');
+  if (!box) return;
+  if (!messages.length) {
+    box.innerHTML = '<div class="empty-state">No messages yet. Say Assalamu Alaikum or Hello below!</div>';
+    return;
+  }
+  box.innerHTML = messages
+    .map((m) => {
+      const mine = m.fromUserId === appData.profile.id;
+      return `
+        <div class="msg-bubble-row ${mine ? 'mine' : 'theirs'}">
+          <div class="msg-bubble">${escapeHtml(m.text)}</div>
+          <div class="msg-time">${formatTime(m.createdAt)}</div>
+        </div>`;
+    })
+    .join('');
+  if (scrollToBottom) box.scrollTop = box.scrollHeight;
+}
+
+function messageUserWhatsApp(rawPhone, userName) {
+  const phone = normalizePhoneForChat(rawPhone);
+  if (!phone) {
+    showToast(`${userName}'s Mobile / WhatsApp is Private 🔒 (not shared publicly).`);
+    return;
+  }
+  const customMsg = (document.getElementById('chatQuickMessage')?.value || '').trim();
+  const text = customMsg || `Hello ${userName}, messaging you from BANGLA BOOK!`;
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+}
+
+function messageUserTelegram(telegramHandle, rawPhone, userName) {
+  const cleanHandle = String(telegramHandle || '').trim().replace(/^@/, '');
+  const phone = normalizePhoneForChat(rawPhone);
+  if (cleanHandle) {
+    window.open(`https://t.me/${encodeURIComponent(cleanHandle)}`, '_blank', 'noopener');
+    return;
+  }
+  if (phone) {
+    window.open(`https://t.me/+${phone}`, '_blank', 'noopener');
+    return;
+  }
+  showToast(`${userName} has not added a Telegram username or mobile number yet.`);
+}
+
+function messageUserFacebook(fbVal, userName) {
+  const raw = String(fbVal || '').trim();
+  if (!raw) {
+    showToast(`${userName} has not added a Facebook username or URL yet.`);
+    return;
+  }
+  const clean = raw
+    .replace(/^https?:\/\/(www\.|m\.)?(facebook\.com|fb\.com|m\.me)\//i, '')
+    .replace(/^@/, '')
+    .replace(/\/.*$/, '');
+  if (clean && !clean.startsWith('profile.php')) {
+    window.open(`https://m.me/${encodeURIComponent(clean)}`, '_blank', 'noopener');
+  } else if (/^https?:\/\//i.test(raw)) {
+    window.open(raw, '_blank', 'noopener');
+  } else {
+    window.open(`https://facebook.com/${encodeURIComponent(clean)}`, '_blank', 'noopener');
+  }
+}
+
+function messageUserX(xHandle, userName) {
+  const clean = String(xHandle || '')
+    .trim()
+    .replace(/^https?:\/\/(www\.)?(x\.com|twitter\.com)\//i, '')
+    .replace(/^@/, '')
+    .replace(/\/.*$/, '');
+  if (!clean) {
+    showToast(`${userName} has not added an X username yet.`);
+    return;
+  }
+  window.open(`https://x.com/${encodeURIComponent(clean)}`, '_blank', 'noopener');
+}
+
+function messageUserInstagram(igVal, userName) {
+  const clean = String(igVal || '')
+    .trim()
+    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, '')
+    .replace(/^@/, '')
+    .replace(/\/.*$/, '');
+  if (!clean) {
+    showToast(`${userName} has not added an Instagram username yet.`);
+    return;
+  }
+  window.open(`https://ig.me/m/${encodeURIComponent(clean)}`, '_blank', 'noopener');
+}
+
+function renderChatUsersList() {
+  const listEl = document.getElementById('chatUsersList');
+  if (!listEl || !appData) return;
+  const q = (document.getElementById('chatSearchInput')?.value || '').trim().toLowerCase();
+  let people = (appData.network || []).slice();
+  if (q) {
+    people = people.filter(
+      (m) =>
+        (m.name || '').toLowerCase().includes(q) ||
+        (m.username || '').toLowerCase().includes(q)
+    );
+  }
+  people.sort((a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)));
+  if (!people.length) {
+    listEl.innerHTML = '<div class="empty-state">No other users found.</div>';
+    return;
+  }
+  const unreadMap = (appData && appData.unreadBySender) || {};
+  listEl.innerHTML = people
+    .map((m) => {
+      const unread = unreadMap[m.id] || 0;
+      const isSelected = m.id === activeMessengerPeerId;
+      return `
+        <div class="messenger-contact-item ${isSelected ? 'active' : ''}" onclick="selectMessengerPeer('${escapeHtml(m.id)}')">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <div class="online-avatar-wrap">
+              ${renderAvatarHtml('', m.name, m.color)}
+              ${m.isOnline ? '<span class="online-avatar-dot"></span>' : ''}
+            </div>
+            <div style="min-width:0;">
+              <div class="post-author-name small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(m.name)}</div>
+              <div class="muted" style="font-size:0.72rem;">${m.isOnline ? '🟢 Online' : escapeHtml(m.username || '')}</div>
+            </div>
+          </div>
+          ${unread > 0 ? `<span class="unread-dot-badge">${unread}</span>` : ''}
+        </div>`;
+    })
+    .join('');
+}
+
+function logoutAdmin() {
+  adminToken = '';
+  sessionStorage.removeItem('bb_admin_token');
+  document.getElementById('adminLoginForm').reset();
+  document.getElementById('adminLoginForm').classList.remove('hidden');
+  document.getElementById('adminUsersSection').classList.add('hidden');
+  showToast('Logged out of Admin Panel.');
+}
+
+async function loadAdminUsers() {
+  const res = await fetch('/api/admin/users', {
+    headers: { 'x-admin-token': adminToken },
+  });
+  if (!res.ok) return false;
+  const json = await res.json();
+  adminOverview = {
+    users: json.users || [],
+    posts: json.posts || [],
+    reviewQueue: json.reviewQueue || [],
+    paymentLedger: json.paymentLedger || [],
+    redemptionHistory: json.redemptionHistory || [],
+  };
+  renderAdminDashboard();
+  return true;
+}
+
+function switchAdminTab(tab) {
+  adminActiveTab = tab;
+  document.getElementById('adminTabUsers').classList.toggle('active', tab === 'users');
+  document.getElementById('adminTabPosts').classList.toggle('active', tab === 'posts');
+  document.getElementById('adminTabPayment').classList.toggle('active', tab === 'payment');
+  document.getElementById('adminTabAi').classList.toggle('active', tab === 'ai');
+  document.getElementById('adminUsersList').classList.toggle('hidden', tab !== 'users');
+  document.getElementById('adminPostsList').classList.toggle('hidden', tab !== 'posts');
+  document.getElementById('adminPaymentSection').classList.toggle('hidden', tab !== 'payment');
+  document.getElementById('adminAiList').classList.toggle('hidden', tab !== 'ai');
+  renderAdminDashboard();
+}
+
+function prefillPaymentCalculatorForUser() {
+  const uid = document.getElementById('payUserSelect')?.value;
+  const u = (adminOverview.users || []).find((x) => x.id === uid);
+  const m = (u && u.autoMetrics) || {};
+  document.getElementById('payLikes').value = m.validLikes || 0;
+  document.getElementById('payComments').value = m.totalComments || 0;
+  const shEl = document.getElementById('payShares');
+  if (shEl) shEl.value = m.totalShares || 0;
+  document.getElementById('payMembers').value = m.membersAdded || 0;
+  document.getElementById('payReels').value = m.reels || 0;
+  document.getElementById('payContent').value = m.contentPosts || 0;
+  document.getElementById('payPictures').value = m.pictures || 0;
+  document.getElementById('payCourse').value = 0;
+  document.getElementById('payTraining').value = 0;
+  document.getElementById('payTeaching').value = 0;
+  document.getElementById('payEngMed').value = 0;
+  document.getElementById('payUsdBonus').value = 0;
+  recalcPaymentTotal();
+}
+
+function recalcPaymentTotal() {
+  const likes = Number(document.getElementById('payLikes')?.value || 0);
+  const comments = Number(document.getElementById('payComments')?.value || 0);
+  const shares = Number(document.getElementById('payShares')?.value || 0);
+  const pts = (likes + comments + shares) * 10;
+  const bdt =
+    likes * 0.01 +
+    comments * 0.01 +
+    shares * 0.01 +
+    Number(document.getElementById('payMembers')?.value || 0) * 5 +
+    Number(document.getElementById('payReels')?.value || 0) * 10 +
+    Number(document.getElementById('payContent')?.value || 0) * 10 +
+    Number(document.getElementById('payPictures')?.value || 0) * 1 +
+    Number(document.getElementById('payCourse')?.value || 0) * 1000 +
+    Number(document.getElementById('payTraining')?.value || 0) * 1000 +
+    Number(document.getElementById('payTeaching')?.value || 0) * 350 +
+    Number(document.getElementById('payEngMed')?.value || 0) * 500;
+  const usd = Number(document.getElementById('payUsdBonus')?.value || 0);
+  const el = document.getElementById('payLiveTotal');
+  if (el) el.textContent = `Total to Approve: ⭐ ${pts.toLocaleString()} Pts | ৳${bdt.toFixed(2)} BDT${usd ? ` | $${usd.toFixed(2)} USD` : ''}`;
+}
+
+async function adminApprovePostWithPayment(postId, authorId, typeKey) {
+  const payload = { userId: authorId, postId, note: `Post approved (${typeKey})` };
+  if (typeKey === 'reel') payload.reels = 1;
+  else if (typeKey === 'picture') payload.pictures = 1;
+  else if (typeKey === 'teaching') payload.teachingContent = 1;
+  else if (typeKey === 'engmed') payload.engMedContent = 1;
+  else payload.contentPosts = 1;
+
+  const res = await apiFetch('/api/admin/payment-urls/approve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json();
+  if (res.ok) {
+    appData = json.data;
+    adminOverview = {
+      users: json.users || [],
+      posts: json.posts || [],
+      reviewQueue: json.reviewQueue || [],
+      paymentLedger: json.paymentLedger || [],
+    };
+    renderAdminDashboard();
+    renderAll();
+    updateIncomePolicyStats();
+    await autoSyncCloudDrives();
+    showToast(`Post published & +৳${json.totalBdt} BDT added to user's Top Bar!`);
+  } else {
+    showToast(json.error || 'Could not approve post.');
+  }
+}
+
+async function adminDecideRedemption(redId, decision) {
+  const res = await apiFetch(`/api/admin/redemptions/${encodeURIComponent(redId)}/decision`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ decision }),
+  });
+  const json = await res.json();
+  if (res.ok) {
+    appData = json.data;
+    adminOverview = {
+      users: json.users || [],
+      posts: json.posts || [],
+      reviewQueue: json.reviewQueue || [],
+      paymentLedger: json.paymentLedger || [],
+      redemptionHistory: json.redemptionHistory || [],
+    };
+    renderAdminDashboard();
+    renderAll();
+    showToast(`Conversion ${decision.toUpperCase()}!`);
+  } else {
+    showToast(json.error || 'Could not update conversion.');
+  }
+}
+
+function renderAdminDashboard() {
+  const q = (document.getElementById('adminSearchInput')?.value || '').trim().toLowerCase();
+  const users = adminOverview.users || [];
+  const posts = adminOverview.posts || [];
+  const reviewQueue = adminOverview.reviewQueue || [];
+  const paymentLedger = adminOverview.paymentLedger || [];
+  const redemptionHistory = adminOverview.redemptionHistory || [];
+  const pendingPosts = posts.filter((p) => p.approvalStatus === 'pending');
+
+  const redListEl = document.getElementById('adminRedemptionHistoryList');
+  if (redListEl) {
+    redListEl.innerHTML = redemptionHistory.length
+      ? redemptionHistory
+          .map(
+            (r) => `
+          <div class="friend-dir-row" style="flex-wrap:wrap;">
+            <div class="friend-dir-meta" style="flex:1;min-width:220px;">
+              <span class="friend-dir-name">
+                ${escapeHtml(r.userName)} (${escapeHtml(r.userEmail)})
+                <span class="${r.adminStatus === 'approved' ? 'status-badge-active' : r.adminStatus === 'rejected' ? 'status-badge-blocked' : 'status-badge-restricted'}">${escapeHtml(r.adminStatus.toUpperCase())}</span>
+              </span>
+              <span class="small">Converted <strong>-${r.pointsConverted} Pts</strong> → <strong style="color:var(--bb-green);">+৳${Number(r.bdtAdded).toFixed(2)} BDT</strong> • ${new Date(r.createdAt).toLocaleString()}</span>
+            </div>
+            <div class="admin-action-bar">
+              ${r.adminStatus !== 'approved' ? `<button class="admin-mini-btn" onclick="adminDecideRedemption('${escapeHtml(r.id)}','approved')">Approve</button>` : ''}
+              ${r.adminStatus !== 'rejected' ? `<button class="admin-mini-btn danger" onclick="adminDecideRedemption('${escapeHtml(r.id)}','rejected')">Reject & Refund</button>` : ''}
+            </div>
+          </div>`
+          )
+          .join('')
+      : '<div class="empty-state">No Points → TK conversions submitted yet.</div>';
+  }
+
+  document.getElementById('adminUsersCount').textContent = users.length;
+  document.getElementById('adminPostsCount').textContent = posts.length;
+  const pendingPostsCountEl = document.getElementById('adminPendingPostsCount');
+  if (pendingPostsCountEl) pendingPostsCountEl.textContent = pendingPosts.length;
+  const pendingAi = reviewQueue.filter((r) => r.reviewStatus === 'pending').length;
+  const aiCountEl = document.getElementById('adminAiCount');
+  if (aiCountEl) aiCountEl.textContent = pendingAi;
+
+  // Populate PAYMENT URLS user selector & pending posts
+  const paySelect = document.getElementById('payUserSelect');
+  if (paySelect) {
+    const prevVal = paySelect.value;
+    paySelect.innerHTML = users
+      .map(
+        (u) =>
+          `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} (${escapeHtml(u.email || u.username)}) — Auto Est: ৳${(u.autoMetrics && u.autoMetrics.estimatedBdt) || 0} BDT</option>`
+      )
+      .join('');
+    if (prevVal && users.some((u) => u.id === prevVal)) paySelect.value = prevVal;
+    if (adminActiveTab === 'payment' && paySelect.value) prefillPaymentCalculatorForUser();
+  }
+
+  const pendingListEl = document.getElementById('adminPendingPostsList');
+  if (pendingListEl) {
+    pendingListEl.innerHTML = pendingPosts.length
+      ? pendingPosts
+          .map(
+            (p) => `
+          <div class="friend-dir-row" style="flex-wrap:wrap;">
+            <div class="friend-dir-meta" style="flex:1;min-width:220px;">
+              <span class="friend-dir-name">${escapeHtml(p.authorName)} <span class="status-badge-restricted">PENDING</span></span>
+              <span class="small">${escapeHtml((p.content || '[Media Post]').slice(0, 140))}</span>
+            </div>
+            <div class="admin-action-bar">
+              <button class="admin-mini-btn" onclick="adminApprovePostWithPayment('${escapeHtml(p.id)}','${escapeHtml(p.authorId)}','content')">Publish +10 TK</button>
+              <button class="admin-mini-btn" onclick="adminApprovePostWithPayment('${escapeHtml(p.id)}','${escapeHtml(p.authorId)}','reel')">Reel +10 TK</button>
+              <button class="admin-mini-btn" onclick="adminApprovePostWithPayment('${escapeHtml(p.id)}','${escapeHtml(p.authorId)}','picture')">Pic +1 TK</button>
+              <button class="admin-mini-btn" onclick="adminApprovePostWithPayment('${escapeHtml(p.id)}','${escapeHtml(p.authorId)}','teaching')">Teach +350 TK</button>
+              <button class="admin-mini-btn warn" onclick="adminApprovePostWithPayment('${escapeHtml(p.id)}','${escapeHtml(p.authorId)}','engmed')">Eng/Med +500 TK</button>
+              <button class="admin-mini-btn danger" onclick="adminDeletePost('${escapeHtml(p.id)}')">Delete</button>
+            </div>
+          </div>`
+          )
+          .join('')
+      : '<div class="empty-state">No pending posts waiting for approval.</div>';
+  }
+
+  const ledgerEl = document.getElementById('adminPaymentLedgerList');
+  if (ledgerEl) {
+    ledgerEl.innerHTML = paymentLedger.length
+      ? paymentLedger
+          .slice(0, 10)
+          .map(
+            (item) => `
+          <div class="friend-dir-row">
+            <div class="friend-dir-meta">
+              <span class="friend-dir-name">${escapeHtml(item.userName)} — <strong style="color:var(--bb-green);">+৳${item.totalBdt} BDT</strong>${item.totalUsd ? ` / +$${item.totalUsd} USD` : ''}</span>
+              <span class="muted small">${escapeHtml(item.note || '')} • ${new Date(item.approvedAt).toLocaleString()}</span>
+            </div>
+          </div>`
+          )
+          .join('')
+      : '<div class="empty-state">No approved payments yet.</div>';
+  }
+
+  // Render AI Review Queue
+  const aiListEl = document.getElementById('adminAiList');
+  if (aiListEl) {
+    aiListEl.innerHTML = reviewQueue.length
+      ? reviewQueue
+          .map(
+            (r) => `
+          <div class="friend-dir-row" style="flex-wrap:wrap;border-left:5px solid var(--bb-red);">
+            <div class="friend-dir-meta" style="flex:1;min-width:240px;">
+              <span class="friend-dir-name">
+                🤖 ${escapeHtml(r.userName)} (${escapeHtml(r.userEmail)})
+                <span class="${r.reviewStatus === 'pending' ? 'status-badge-blocked' : 'status-badge-active'}">${escapeHtml(r.reviewStatus.toUpperCase())}</span>
+              </span>
+              <span class="small" style="color:var(--bb-red);font-weight:700;">Blocked ${escapeHtml(r.type)}: "${escapeHtml(r.flaggedText)}"</span>
+              <span class="muted small">ANWAR AI Reasons: ${escapeHtml((r.reasons || []).join(', '))} • ${new Date(r.detectedAt).toLocaleString()}</span>
+            </div>
+            <div class="admin-action-bar">
+              <button class="admin-mini-btn" onclick="adminSetUserStatus('${escapeHtml(r.userId)}', 'active'); adminResolveReview('${escapeHtml(r.id)}')">Unblock User</button>
+              <button class="admin-mini-btn danger" onclick="adminSetUserStatus('${escapeHtml(r.userId)}', 'banned'); adminResolveReview('${escapeHtml(r.id)}')">Ban Permanently</button>
+              ${r.reviewStatus === 'pending' ? `<button class="admin-mini-btn warn" onclick="adminResolveReview('${escapeHtml(r.id)}')">Keep Blocked</button>` : ''}
+              <button class="admin-mini-btn danger" onclick="adminRemoveUser('${escapeHtml(r.userId)}', '${escapeHtml(r.userName)}')">Delete User</button>
+            </div>
+          </div>`
+          )
+          .join('')
+      : '<div class="empty-state">🤖 ANWAR AI is active — no slang or abusive comments detected yet!</div>';
+  }
+
+  // Render Users List
+  const filteredUsers = q
+    ? users.filter(
+        (u) =>
+          (u.name || '').toLowerCase().includes(q) ||
+          (u.email || '').toLowerCase().includes(q) ||
+          (u.whatsapp || '').toLowerCase().includes(q) ||
+          (u.status || '').toLowerCase().includes(q)
+      )
+    : users;
+
+  document.getElementById('adminUsersList').innerHTML = filteredUsers.length
+    ? filteredUsers
+        .map((u) => {
+          const st = u.status || 'active';
+          return `
+          <div class="friend-dir-row" style="flex-wrap:wrap;">
+            <div class="friend-dir-info">
+              ${renderAvatarHtml(u.avatar, u.name, u.color)}
+              <div class="friend-dir-meta">
+                <span class="friend-dir-name">
+                  ${escapeHtml(u.name)}
+                  <span class="status-badge-${escapeHtml(st)}">${escapeHtml(st.toUpperCase())}</span>
+                </span>
+                <span class="muted small">
+                  ${escapeHtml(u.email || u.username)} • ${u.postsCount || 0} Posts${u.whatsapp ? ` • WA: ${escapeHtml(u.whatsapp)}` : ''} •
+                  <strong style="color:var(--bb-green);">৳${Number((u.powerWallet && u.powerWallet.bdt) || 0).toLocaleString()} BDT</strong> /
+                  <strong style="color:#B45309;">⭐ ${Number((u.powerWallet && u.powerWallet.points) || 0).toLocaleString()} Pts</strong>
+                </span>
+              </div>
+            </div>
+            <div class="admin-action-bar">
+              <select class="admin-mini-btn" title="Set User Level" onchange="adminSetUserLevel('${escapeHtml(u.id)}', this.value)">
+                ${['SUSER', 'MEMBER', 'LEVEL 01', 'LEVEL 02', 'LEVEL 03', 'LEVEL 04', 'LEVEL 05', 'LEVEL 06', 'Director', 'Investor']
+                  .map((lvl) => `<option value="${lvl}" ${(u.roleLevel || u.level || 'SUSER') === lvl ? 'selected' : ''}>${lvl}</option>`)
+                  .join('')}
+              </select>
+              <button class="admin-mini-btn" onclick="openAdminWalletBox('${escapeHtml(u.id)}')">⚡ BDT / ⭐ Pts</button>
+              <button class="admin-mini-btn" onclick="adminReviewUser('${escapeHtml(u.id)}')">Review</button>
+              <button class="admin-mini-btn" onclick="openAdminEditUser('${escapeHtml(u.id)}')">Edit</button>
+              ${st !== 'active' ? `<button class="admin-mini-btn" onclick="adminSetUserStatus('${escapeHtml(u.id)}', 'active')">Activate</button>` : ''}
+              ${st !== 'restricted' ? `<button class="admin-mini-btn warn" onclick="adminSetUserStatus('${escapeHtml(u.id)}', 'restricted')">Restrict</button>` : ''}
+              ${st !== 'blocked' ? `<button class="admin-mini-btn danger" onclick="adminSetUserStatus('${escapeHtml(u.id)}', 'blocked')">Block</button>` : ''}
+              ${st !== 'banned' ? `<button class="admin-mini-btn danger" onclick="adminSetUserStatus('${escapeHtml(u.id)}', 'banned')">Ban</button>` : ''}
+              <button class="admin-mini-btn danger" onclick="adminRemoveUser('${escapeHtml(u.id)}', '${escapeHtml(u.name)}')">Delete</button>
+            </div>
+          </div>`;
+        })
+        .join('')
+    : '<div class="empty-state">No matching users found.</div>';
+
+  // Render All Posts List
+  const filteredPosts = q
+    ? posts.filter(
+        (p) =>
+          (p.content || '').toLowerCase().includes(q) ||
+          (p.authorName || '').toLowerCase().includes(q)
+      )
+    : posts;
+
+  document.getElementById('adminPostsList').innerHTML = filteredPosts.length
+    ? filteredPosts
+        .map(
+          (p) => `
+          <div class="friend-dir-row" style="flex-wrap:wrap;">
+            <div class="friend-dir-meta" style="flex:1;min-width:220px;">
+              <span class="friend-dir-name">${escapeHtml(p.authorName)} <span class="muted small">• ${formatTime(p.createdAt)}</span></span>
+              <span class="small">${escapeHtml((p.content || '[Media Post]').slice(0, 140))}</span>
+              <span class="muted small">${(p.likes || []).length} Likes • ${(p.dislikes || []).length} Dislikes • ${(p.comments || []).length} Comments • ${(p.media || []).length} Files</span>
+            </div>
+            <div class="admin-action-bar">
+              <button class="admin-mini-btn" onclick="adminEditPost('${escapeHtml(p.id)}')">Edit Post</button>
+              <button class="admin-mini-btn danger" onclick="adminDeletePost('${escapeHtml(p.id)}')">Delete Post</button>
+            </div>
+          </div>`
+        )
+        .join('')
+    : '<div class="empty-state">No matching posts found.</div>';
+}
+
+function adminReviewUser(userId) {
+  const u = (adminOverview.users || []).find((x) => x.id === userId);
+  if (!u) return;
+  const userPosts = (adminOverview.posts || []).filter((p) => p.authorId === userId);
+  document.getElementById('adminReviewTitle').textContent = `Reviewing: ${u.name} (${(u.status || 'active').toUpperCase()})`;
+  document.getElementById('adminReviewContent').innerHTML = `
+    <div><strong>Email:</strong> ${escapeHtml(u.email || '—')} | <strong>WhatsApp:</strong> ${escapeHtml(u.whatsapp || '—')}</div>
+    <div><strong>Location:</strong> ${escapeHtml(u.location || '—')} | <strong>Joined:</strong> ${escapeHtml(u.joined || '—')}</div>
+    <div><strong>Headline:</strong> ${escapeHtml(u.headline || '—')}</div>
+    <div><strong>Bio:</strong> ${escapeHtml(u.bio || '—')}</div>
+    <div><strong>Status:</strong> ${(u.status || 'active').toUpperCase()}${u.statusReason ? ` (${escapeHtml(u.statusReason)})` : ''}</div>
+    <div style="margin-top:6px;"><strong>User Posts (${userPosts.length}):</strong> ${
+      userPosts.length
+        ? userPosts.map((p) => `<div style="margin-top:4px;padding:6px;background:var(--bg-canvas);border-radius:6px;">"${escapeHtml((p.content || '[Media]').slice(0, 120))}"</div>`).join('')
+        : 'None'
+    }</div>`;
+  document.getElementById('adminReviewBox').classList.remove('hidden');
+}
+
+function openAdminWalletBox(userId) {
+  const u = (adminOverview.users || []).find((x) => x.id === userId);
+  if (!u) return;
+  const w = u.powerWallet || { bdt: 0, usd: 0, points: 0 };
+  document.getElementById('adminWalletUserId').value = u.id;
+  document.getElementById('adminWalletTitle').textContent = `Approve Balance & Points for ${u.name} (Current: ৳${w.bdt || 0} BDT | ⭐ ${w.points || 0} Pts)`;
+  document.getElementById('adminWalletMode').value = 'add';
+  document.getElementById('adminWalletBdt').value = '0';
+  document.getElementById('adminWalletPoints').value = '0';
+  document.getElementById('adminWalletUsd').value = '0';
+  document.getElementById('adminWalletNote').value = '';
+  document.getElementById('adminWalletBox').classList.remove('hidden');
+}
+
+function closeAdminWalletBox() {
+  document.getElementById('adminWalletBox').classList.add('hidden');
+}
+
+function openAdminEditUser(userId) {
+  const u = (adminOverview.users || []).find((x) => x.id === userId);
+  if (!u) return;
+  document.getElementById('adminEditUserId').value = u.id;
+  document.getElementById('adminEditName').value = u.name || '';
+  document.getElementById('adminEditEmail').value = u.email || '';
+  document.getElementById('adminEditWhatsapp').value = u.whatsapp || '';
+  document.getElementById('adminEditLocation').value = u.location || '';
+  document.getElementById('adminEditHeadline').value = u.headline || '';
+  document.getElementById('adminEditBio').value = u.bio || '';
+  document.getElementById('adminEditUserBox').classList.remove('hidden');
+}
+
+function closeAdminEditUser() {
+  document.getElementById('adminEditUserBox').classList.add('hidden');
+}
+
+async function adminResolveReview(reviewId) {
+  const res = await apiFetch(`/api/admin/review/${encodeURIComponent(reviewId)}/resolve`, {
+    method: 'POST',
+    headers: { 'x-admin-token': adminToken },
+  });
+  if (res.ok) {
+    const json = await res.json();
+    adminOverview = {
+      users: json.users || [],
+      posts: json.posts || [],
+      reviewQueue: json.reviewQueue || [],
+    };
+    renderAdminDashboard();
+    showToast('ANWAR AI review incident marked as reviewed.');
+  }
+}
+
+async function adminSetUserLevel(userId, roleLevel) {
+  const res = await apiFetch(`/api/admin/users/${encodeURIComponent(userId)}/level`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ roleLevel }),
+  });
+  const json = await res.json();
+  if (res.ok) {
+    appData = json.data;
+    adminOverview = {
+      users: json.users || [],
+      posts: json.posts || [],
+      reviewQueue: json.reviewQueue || [],
+      paymentLedger: json.paymentLedger || [],
+    };
+    renderAdminDashboard();
+    renderAll();
+    await autoSyncCloudDrives();
+    showToast(`User level updated to ${roleLevel}!`);
+  } else {
+    showToast(json.error || 'Could not update user level.');
+  }
+}
+
+async function adminSetUserStatus(userId, status) {
+  const res = await apiFetch(`/api/admin/users/${encodeURIComponent(userId)}/status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ status }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    showToast(json.error || 'Could not update user status.');
+    return;
+  }
+  appData = json.data;
+  adminOverview = { users: json.users || [], posts: json.posts || [] };
+  renderAdminDashboard();
+  renderAll();
+  await autoSyncCloudDrives();
+  showToast(`User status updated to ${status.toUpperCase()}!`);
+}
+
+async function adminEditPost(postId) {
+  const post = (adminOverview.posts || []).find((p) => p.id === postId);
+  if (!post) return;
+  const updated = prompt('Edit post text (Admin):', post.content || '');
+  if (updated === null) return;
+  const res = await apiFetch(`/api/admin/posts/${encodeURIComponent(postId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ content: updated }),
+  });
+  const json = await res.json();
+  if (res.ok) {
+    appData = json.data;
+    adminOverview = { users: json.users || [], posts: json.posts || [] };
+    renderAdminDashboard();
+    renderAll();
+    await autoSyncCloudDrives();
+    showToast('Post edited by Admin & saved to Central Drive!');
+  }
+}
+
+async function adminDeletePost(postId) {
+  const res = await apiFetch(`/api/admin/posts/${encodeURIComponent(postId)}`, {
+    method: 'DELETE',
+    headers: { 'x-admin-token': adminToken },
+  });
+  const json = await res.json();
+  if (res.ok) {
+    appData = json.data;
+    adminOverview = { users: json.users || [], posts: json.posts || [] };
+    renderAdminDashboard();
+    renderAll();
+    await autoSyncCloudDrives();
+    showToast('Post deleted by Admin!');
+  }
+}
+
+async function adminRemoveUser(userId, userName) {
+  const res = await apiFetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+    headers: { 'x-admin-token': adminToken },
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    showToast(json.error || 'Could not remove user.');
+    return;
+  }
+  appData = json.data;
+  if (activeUserId === userId && appData.profile) {
+    activeUserId = appData.profile.id;
+    localStorage.setItem('bb_active_user_id', activeUserId);
+  }
+  adminOverview = { users: json.users || [], posts: json.posts || [] };
+  renderAdminDashboard();
+  renderAll();
+  await autoSyncCloudDrives();
+  logActivity(`Admin removed user ${userName}`);
+  showToast(`Removed user "${userName}" from BANGLA BOOK!`);
+}
+
+async function copyWhatsAppNumber() {
+  try {
+    await navigator.clipboard.writeText('+8801758871568');
+  } catch (_) {}
+  showToast('WhatsApp number +8801758871568 copied!');
+}
+
+function openIncomePolicyModal() {
+  openIncomePolicyPage();
+}
+
+function closeIncomePolicyModal() {
+  const m = document.getElementById('incomePolicyModal');
+  if (m) m.classList.add('hidden');
+}
+
+function saveSettingsPrefs() {
+  userPrefs = {
+    showDriveBadges: document.getElementById('prefShowDriveBadges').checked,
+    autoSyncDrive: document.getElementById('prefAutoSyncDrive').checked,
+    defaultFilter: document.getElementById('prefDefaultFilter').value,
+  };
+  localStorage.setItem('bb_prefs', JSON.stringify(userPrefs));
+  setFeedFilter(userPrefs.defaultFilter);
+  renderAll();
+  showToast('Settings saved!');
+}
+
+// Account Switcher Modal
+function openAccountModal() {
+  const list = document.getElementById('accountUsersList');
+  list.innerHTML = (appData.users || [])
+    .map((u) => {
+      const isCurrent = u.id === activeUserId;
+      const hasDrive =
+        (u.personalDrive && (u.personalDrive.connectedFolder || u.personalDrive.cloudConnected)) ||
+        window.banglaBookDrive.getPersonalSlot(u.id, u.username).isConnected();
+      return `
+        <div class="account-user-row ${isCurrent ? 'active-user' : ''}">
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${renderAvatarHtml(u.avatar, u.name, u.color)}
+            <div>
+              <strong>${escapeHtml(u.name)}</strong> <span class="muted small">${escapeHtml(u.username)}</span>
+              <div class="small muted">${hasDrive ? 'Own Google Drive Connected' : 'Master Drive only'}</div>
+            </div>
+          </div>
+          ${
+            isCurrent
+              ? '<span class="badge-green">Signed In</span>'
+              : `<button class="btn btn-outline-green" onclick="switchUser('${escapeHtml(u.id)}')">Switch</button>`
+          }
+        </div>`;
+    })
+    .join('');
+  document.getElementById('accountModal').classList.remove('hidden');
+}
+
+function closeAccountModal() {
+  document.getElementById('accountModal').classList.add('hidden');
+}
+
+async function switchUser(userId) {
+  activeUserId = userId;
+  localStorage.setItem('bb_active_user_id', activeUserId);
+  await loadInitial();
+  closeAccountModal();
+  showToast(`Signed in as ${appData.profile.name}`);
+  logActivity(`Switched account to ${appData.profile.name}`);
+}
+
+// Profile Edit Modal
+function openEditProfileModal() {
+  const p = appData.profile;
+  document.getElementById('editName').value = p.name || '';
+  document.getElementById('editUsername').value = p.username || '';
+  document.getElementById('editHeadline').value = p.headline || '';
+  document.getElementById('editBio').value = p.bio || '';
+  document.getElementById('editLocation').value = p.location || '';
+  const wEl = document.getElementById('editWhatsapp');
+  const tEl = document.getElementById('editTelegram');
+  const xEl = document.getElementById('editXHandle');
+  const igEl = document.getElementById('editInstagramHandle');
+  const fbEl = document.getElementById('editFacebookHandle');
+  const showEmailEl = document.getElementById('editShowEmail');
+  const showMobileEl = document.getElementById('editShowMobile');
+  const priv = p.privacy || { showEmail: false, showMobile: false };
+  if (wEl) wEl.value = p.whatsapp || '';
+  if (tEl) tEl.value = p.telegram || '';
+  if (xEl) xEl.value = p.xHandle || '';
+  if (igEl) igEl.value = p.instagramHandle || (p.socialLinks && p.socialLinks.instagram) || '';
+  if (fbEl) fbEl.value = p.facebookHandle || (p.socialLinks && p.socialLinks.facebook) || '';
+  if (showEmailEl) showEmailEl.checked = Boolean(priv.showEmail);
+  if (showMobileEl) showMobileEl.checked = Boolean(priv.showMobile);
+  document.getElementById('editAvatarFile').value = '';
+  document.getElementById('editCoverFile').value = '';
+  document.getElementById('editProfileModal').classList.remove('hidden');
+}
+
+function closeEditProfileModal() {
+  document.getElementById('editProfileModal').classList.add('hidden');
+}
+
+// Dual Google Drive Storage Modal
+function openDriveModal() {
+  document.getElementById('googleClientIdInput').value = window.banglaBookDrive.clientId || '';
+  document.getElementById('storageDirInput').value = appConfig ? appConfig.masterStorageDir : '';
+
+  const p = appData.profile;
+  const pd = p.personalDrive || {};
+  document.getElementById('modalPersonalUserTitle').textContent = `${p.name}'s`;
+  document.getElementById('modalPersonalUserName').textContent = p.name;
+  document.getElementById('personalDirInput').value = pd.connectedFolder || '';
+
+  const personalStatus = getPersonalDriveStatus();
+  const modalPBadge = document.getElementById('modalPersonalStatus');
+  modalPBadge.textContent = personalStatus.label;
+  modalPBadge.className = personalStatus.connected ? 'badge-green' : 'badge-red';
+
+  const det = document.getElementById('detectedDriveContainer');
+  if (appConfig && appConfig.detectedDrivePaths && appConfig.detectedDrivePaths.length > 0) {
+    det.innerHTML = appConfig.detectedDrivePaths
+      .map(
+        (pathStr) =>
+          `<button type="button" class="pill" onclick="document.getElementById('storageDirInput').value='${pathStr.replace(/\\/g, '\\\\')}'">Use Detected: ${escapeHtml(pathStr)}</button>`
+      )
+      .join('');
+  } else {
+    det.innerHTML =
+      '<span class="small muted">Tip: If Google Drive for Desktop is installed, enter its path (e.g. G:\\My Drive\\BANGLA BOOK\\All-Users).</span>';
+  }
+
+  document.getElementById('driveModal').classList.remove('hidden');
+}
+
+function closeDriveModal() {
+  document.getElementById('driveModal').classList.add('hidden');
+}
+
+// Master Storage Actions
+async function saveStorageDirectory() {
+  const dir = document.getElementById('storageDirInput').value.trim();
+  const statusEl = document.getElementById('storageDirStatus');
+  if (!dir) {
+    statusEl.textContent = 'Please enter a valid folder path.';
+    return;
+  }
+  const res = await apiFetch('/api/config/storage-dir', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ storageDir: dir, migrateExisting: true }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    statusEl.textContent = json.error || 'Failed to update Master storage folder.';
+    return;
+  }
+  appConfig.masterStorageDir = json.masterStorageDir;
+  appData = json.data;
+  statusEl.textContent = `Master All-Users storage updated to: ${json.masterStorageDir}`;
+  renderAll();
+  logActivity('Master Drive folder updated');
+  showToast('Master All-Users Drive folder saved!');
+}
+
+async function connectMasterGoogleDriveApi() {
+  const clientId = document.getElementById('googleClientIdInput').value.trim();
+  const statusEl = document.getElementById('masterDriveApiStatus');
+  window.banglaBookDrive.setClientId(clientId);
+  try {
+    statusEl.textContent = 'Connecting Master Google Drive...';
+    const info = await window.banglaBookDrive.connectMaster();
+    document.getElementById('openMasterDriveLink').href = info.folderUrl;
+    statusEl.textContent = 'Connected! Saving all users data as USER DATA.json inside your linked Google Drive folder.';
+    renderStorageInfo();
+    await syncMasterToDrive();
+  } catch (err) {
+    statusEl.textContent = err.message;
+    showToast(err.message);
+  }
+}
+
+async function syncMasterToDrive() {
+  const statusEl = document.getElementById('masterDriveApiStatus');
+  try {
+    if (!window.banglaBookDrive.master.isConnected()) {
+      throw new Error('Connect Master Google Drive (Cloud) first.');
+    }
+    const rawAll = await (await apiFetch('/api/raw-all-users')).json();
+    await window.banglaBookDrive.master.syncJson(rawAll);
+    statusEl.textContent = `All users data synced to Master Google Drive at ${new Date().toLocaleTimeString()}`;
+    logActivity('Pushed ALL users to Master Google Drive');
+    showToast('All users data saved to Master Google Drive!');
+  } catch (err) {
+    statusEl.textContent = err.message;
+    showToast(err.message);
+  }
+}
+
+async function pullMasterFromDrive() {
+  const statusEl = document.getElementById('masterDriveApiStatus');
+  try {
+    if (!window.banglaBookDrive.master.isConnected()) {
+      throw new Error('Connect Master Google Drive (Cloud) first.');
+    }
+    const driveData = await window.banglaBookDrive.master.loadJson();
+    if (!driveData) {
+      statusEl.textContent = 'No banglabook-all-users.json found in Master Drive yet.';
+      showToast('No Master Drive data found yet — push first!');
+      return;
+    }
+    const res = await apiFetch('/api/data', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(driveData),
+    });
+    if (res.ok) {
+      appData = await res.json();
+      renderAll();
+      statusEl.textContent = `Loaded all users data from Master Google Drive at ${new Date().toLocaleTimeString()}`;
+      logActivity('Loaded ALL users from Master Google Drive');
+      showToast('Loaded all users data from Master Google Drive!');
+    }
+  } catch (err) {
+    statusEl.textContent = err.message;
+    showToast(err.message);
+  }
+}
+
+// Per-User Own Personal Google Drive Actions
+async function savePersonalDirectory() {
+  const folder = document.getElementById('personalDirInput').value.trim();
+  const statusEl = document.getElementById('personalDirStatus');
+  if (!folder) {
+    statusEl.textContent = 'Please enter a valid personal Google Drive folder path.';
+    return;
+  }
+  const res = await apiFetch(`/api/users/${encodeURIComponent(activeUserId)}/personal-drive-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folder }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    statusEl.textContent = json.error || 'Could not connect personal Drive folder.';
+    return;
+  }
+  appData = json.data;
+  statusEl.textContent = `Connected ${appData.profile.name}'s own folder: ${json.connectedFolder}`;
+  renderAll();
+  openDriveModal();
+  logActivity(`Connected ${appData.profile.name}'s Personal Drive folder`);
+  showToast(`${appData.profile.name}'s Personal Drive folder connected & synced!`);
+}
+
+async function disconnectPersonalDirectory() {
+  const res = await apiFetch(`/api/users/${encodeURIComponent(activeUserId)}/personal-drive-folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folder: '' }),
+  });
+  const json = await res.json();
+  if (res.ok) {
+    appData = json.data;
+    document.getElementById('personalDirInput').value = '';
+    document.getElementById('personalDirStatus').textContent = 'Personal Drive folder disconnected.';
+    renderAll();
+    openDriveModal();
+    showToast('Personal Drive folder disconnected.');
+  }
+}
+
+async function connectPersonalGoogleDriveApi() {
+  const clientId = document.getElementById('googleClientIdInput').value.trim();
+  const statusEl = document.getElementById('personalDriveApiStatus');
+  window.banglaBookDrive.setClientId(clientId);
+  try {
+    statusEl.textContent = `Connecting ${appData.profile.name}'s own Google Drive...`;
+    const info = await window.banglaBookDrive.connectPersonal(
+      appData.profile.id,
+      appData.profile.username
+    );
+    document.getElementById('openPersonalDriveLink').href = info.folderUrl;
+
+    await apiFetch(`/api/users/${encodeURIComponent(activeUserId)}/personal-drive-cloud`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cloudConnected: true, cloudFolderUrl: info.folderUrl }),
+    });
+
+    statusEl.textContent = `Connected! ${appData.profile.name}'s own Google Drive folder is ready.`;
+    renderStorageInfo();
+    await syncPersonalToDrive();
+  } catch (err) {
+    statusEl.textContent = err.message;
+    showToast(err.message);
+  }
+}
+
+async function syncPersonalToDrive() {
+  const statusEl = document.getElementById('personalDriveApiStatus');
+  try {
+    const slot = window.banglaBookDrive.getPersonalSlot(appData.profile.id, appData.profile.username);
+    if (!slot.isConnected()) {
+      throw new Error(`Connect ${appData.profile.name}'s own Google Drive (Cloud) first.`);
+    }
+    const rawPersonal = await (await apiFetch('/api/raw-personal')).json();
+    await slot.syncJson(rawPersonal);
+    statusEl.textContent = `Synced ${appData.profile.name}'s own data to Google Drive at ${new Date().toLocaleTimeString()}`;
+    logActivity(`Pushed ${appData.profile.name}'s data to their own Google Drive`);
+    showToast(`Saved ${appData.profile.name}'s data to their own Google Drive!`);
+  } catch (err) {
+    statusEl.textContent = err.message;
+    showToast(err.message);
+  }
+}
+
+function toggleBanglaTyping() {
+  window.banglaTypingEnabled = !window.banglaTypingEnabled;
+  localStorage.setItem('bb_bangla_typing', window.banglaTypingEnabled ? 'true' : 'false');
+  updateBanglaTypingUI();
+  renderAll();
+  showToast(
+    window.banglaTypingEnabled
+      ? 'বাংলা Typing ON — type Banglish & press Space!'
+      : 'English Typing ON'
+  );
+}
+
+function insertBanglaPhrase(phrase) {
+  const ta = document.getElementById('postContent');
+  if (!ta) return;
+  ta.value = ta.value ? `${ta.value} ${phrase}` : phrase;
+  ta.focus();
+}
+
+function updateBanglaTypingUI() {
+  const btn = document.getElementById('composerBanglaToggle');
+  const bar = document.getElementById('composerBanglaBar');
+  const chips = document.getElementById('composerBanglaChips');
+  const postTa = document.getElementById('postContent');
+  if (btn) {
+    btn.classList.toggle('active', Boolean(window.banglaTypingEnabled));
+    btn.textContent = window.banglaTypingEnabled ? 'বাংলা ON' : 'EN / বাংলা';
+  }
+  if (bar) {
+    bar.classList.toggle('hidden', !window.banglaTypingEnabled);
+  }
+  if (chips && window.banglaTyping && !chips.innerHTML) {
+    chips.innerHTML = window.banglaTyping.quickPhrases
+      .map(
+        (p) =>
+          `<button type="button" class="bangla-chip" onclick="insertBanglaPhrase('${escapeHtml(p)}')">${escapeHtml(p)}</button>`
+      )
+      .join('');
+  }
+  if (postTa) {
+    postTa.placeholder = window.banglaTypingEnabled
+      ? 'বাংলায় লিখুন (যেমন: ami bangla likhte pari + Space)...'
+      : "What's on your mind? Type in English or toggle বাংলা to type in Bangla...";
+  }
+}
+
+// Event Listeners
+document.addEventListener('DOMContentLoaded', () => {
+  loadInitial();
+  updateBanglaTypingUI();
+  setInterval(pingPresence, 15000);
+
+  const postTa = document.getElementById('postContent');
+  if (postTa) {
+    postTa.addEventListener('keydown', (e) => window.banglaTyping.handleBanglaPhoneticKeydown(e));
+  }
+  const editPostTa = document.getElementById('editPostContent');
+  if (editPostTa) {
+    editPostTa.addEventListener('keydown', (e) => window.banglaTyping.handleBanglaPhoneticKeydown(e));
+  }
+
+  const loginForm = document.getElementById('loginForm');
+  if (loginForm) {
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('loginErrorMsg');
+      errEl.textContent = '';
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          identifier: document.getElementById('loginEmail').value,
+          password: document.getElementById('loginPassword').value,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        errEl.textContent = json.error || 'Login failed.';
+        return;
+      }
+      activeUserId = json.user.id;
+      authToken = json.authToken || '';
+      isLoggedIn = true;
+      localStorage.setItem('bb_active_user_id', activeUserId);
+      if (authToken) localStorage.setItem('bb_auth_token', authToken);
+      localStorage.setItem('bb_session_logged_in', 'true');
+      appData = json.data;
+      loginForm.reset();
+      renderAll();
+      updateAuthUI();
+      if (json.lateLoginWarning) {
+        showToast(json.lateLoginWarning);
+      } else {
+        showToast(`Logged in as ${json.user.name} (${json.user.email || json.user.whatsapp})!`);
+      }
+    });
+  }
+
+  const signupForm = document.getElementById('signupFromLoginForm');
+  if (signupForm) {
+    signupForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('signupErrorMsg');
+      if (errEl) errEl.textContent = '';
+      const res = await fetch('/api/users/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: document.getElementById('signupName').value,
+          roleLevel: document.getElementById('signupLevel')?.value || 'SUSER',
+          whatsapp: document.getElementById('signupWhatsapp').value,
+          email: document.getElementById('signupEmail').value,
+          password: document.getElementById('signupPassword').value,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        activeUserId = json.user.id;
+        authToken = json.authToken || '';
+        isLoggedIn = true;
+        localStorage.setItem('bb_active_user_id', activeUserId);
+        if (authToken) localStorage.setItem('bb_auth_token', authToken);
+        localStorage.setItem('bb_session_logged_in', 'true');
+        appData = json.data;
+        signupForm.reset();
+        renderAll();
+        updateAuthUI();
+        await autoSyncCloudDrives();
+        showToast(`Account created! Logged in as ${json.user.name}`);
+      } else {
+        if (errEl) errEl.textContent = json.error || 'Could not create account.';
+        showToast(json.error || 'Could not create account.');
+      }
+    });
+  }
+
+  const redeemForm = document.getElementById('redeemPointsForm');
+  if (redeemForm) {
+    redeemForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pts = Number(document.getElementById('redeemPointsInput').value || 0);
+      const res = await apiFetch('/api/wallet/redeem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ points: pts }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        appData = json.data;
+        renderAll();
+        openPointsModal();
+        await autoSyncCloudDrives();
+        showToast(`Redeemed ${json.pointsConverted} Pts → +৳${json.bdtAdded.toFixed(2)} BDT added to your Top Bar!`);
+      } else {
+        showToast(json.error || 'Could not redeem points.');
+      }
+    });
+  }
+
+  const marketingForm = document.getElementById('marketingSubmitForm');
+  if (marketingForm) {
+    marketingForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      let note = document.getElementById('marketingNoteInput').value.trim();
+      if (note && window.banglaTypingEnabled && window.banglaTyping) {
+        note = window.banglaTyping.convertFullTextToBangla(note);
+      }
+      const res = await apiFetch('/api/marketing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platform: document.getElementById('marketingPlatform').value,
+          link: document.getElementById('marketingLinkInput').value.trim(),
+          note,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        appData = json.data;
+        marketingForm.reset();
+        renderMarketingList();
+        await autoSyncCloudDrives();
+        logActivity('Submitted marketing link & note');
+        showToast('Marketing link & note saved!');
+      } else if (!handleAiBlockResponse(json)) {
+        showToast(json.error || 'Could not submit marketing link.');
+      }
+    });
+  }
+
+  const messengerForm = document.getElementById('messengerSendForm');
+  if (messengerForm) {
+    messengerForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!activeMessengerPeerId) return;
+      const input = document.getElementById('messengerTextInput');
+      let text = input.value.trim();
+      if (!text) return;
+      if (window.banglaTypingEnabled && window.banglaTyping) {
+        text = window.banglaTyping.convertFullTextToBangla(text);
+      }
+      const res = await apiFetch(`/api/messages/${encodeURIComponent(activeMessengerPeerId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        input.value = '';
+        renderMessengerMessages(json.messages || [], true);
+        await autoSyncCloudDrives();
+      } else if (!handleAiBlockResponse(json)) {
+        showToast(json.error || 'Could not send message.');
+      }
+    });
+  }
+
+  const adminPaymentUrlsForm = document.getElementById('adminPaymentUrlsForm');
+  if (adminPaymentUrlsForm) {
+    adminPaymentUrlsForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const userId = document.getElementById('payUserSelect').value;
+      const res = await apiFetch('/api/admin/payment-urls/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+        body: JSON.stringify({
+          userId,
+          postId: 'all',
+          likes: Number(document.getElementById('payLikes').value || 0),
+          comments: Number(document.getElementById('payComments').value || 0),
+          shares: Number(document.getElementById('payShares')?.value || 0),
+          members: Number(document.getElementById('payMembers').value || 0),
+          reels: Number(document.getElementById('payReels').value || 0),
+          contentPosts: Number(document.getElementById('payContent').value || 0),
+          pictures: Number(document.getElementById('payPictures').value || 0),
+          courseComplete: Number(document.getElementById('payCourse').value || 0),
+          trainingComplete: Number(document.getElementById('payTraining').value || 0),
+          teachingContent: Number(document.getElementById('payTeaching').value || 0),
+          engMedContent: Number(document.getElementById('payEngMed').value || 0),
+          usdBonus: Number(document.getElementById('payUsdBonus').value || 0),
+          note: document.getElementById('payNote').value,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        appData = json.data;
+        adminOverview = {
+          users: json.users || [],
+          posts: json.posts || [],
+          reviewQueue: json.reviewQueue || [],
+          paymentLedger: json.paymentLedger || [],
+        };
+        renderAdminDashboard();
+        renderAll();
+        updateIncomePolicyStats();
+        await autoSyncCloudDrives();
+        showToast(`Approved +৳${json.totalBdt} BDT & published pending posts to user's Top Bar!`);
+      } else {
+        showToast(json.error || 'Could not approve payment.');
+      }
+    });
+  }
+
+  const adminWalletForm = document.getElementById('adminWalletForm');
+  if (adminWalletForm) {
+    adminWalletForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const userId = document.getElementById('adminWalletUserId').value;
+      const res = await apiFetch(`/api/admin/users/${encodeURIComponent(userId)}/wallet`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+        body: JSON.stringify({
+          mode: document.getElementById('adminWalletMode').value,
+          bdt: Number(document.getElementById('adminWalletBdt').value || 0),
+          points: Number(document.getElementById('adminWalletPoints').value || 0),
+          usd: Number(document.getElementById('adminWalletUsd').value || 0),
+          note: document.getElementById('adminWalletNote').value,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        appData = json.data;
+        adminOverview = {
+          users: json.users || [],
+          posts: json.posts || [],
+          reviewQueue: json.reviewQueue || [],
+        };
+        closeAdminWalletBox();
+        renderAdminDashboard();
+        renderAll();
+        updateIncomePolicyStats();
+        await autoSyncCloudDrives();
+        showToast('POWER BDT & USD balance approved by Admin!');
+      } else {
+        showToast(json.error || 'Could not approve balance.');
+      }
+    });
+  }
+
+  const adminLoginForm = document.getElementById('adminLoginForm');
+  if (adminLoginForm) {
+    adminLoginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('adminErrorMsg');
+      errEl.textContent = '';
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('adminEmailInput').value,
+          password: document.getElementById('adminPasswordInput').value,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        errEl.textContent = json.error || 'Invalid admin credentials.';
+        return;
+      }
+      adminToken = json.token;
+      sessionStorage.setItem('bb_admin_token', adminToken);
+      adminOverview = {
+        users: json.users || [],
+        posts: json.posts || [],
+        reviewQueue: json.reviewQueue || [],
+        paymentLedger: json.paymentLedger || [],
+      };
+      renderAdminDashboard();
+      adminLoginForm.classList.add('hidden');
+      document.getElementById('adminUsersSection').classList.remove('hidden');
+      showToast('Admin Panel unlocked!');
+    });
+  }
+
+  const adminEditForm = document.getElementById('adminEditUserForm');
+  if (adminEditForm) {
+    adminEditForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const userId = document.getElementById('adminEditUserId').value;
+      const res = await apiFetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+        body: JSON.stringify({
+          name: document.getElementById('adminEditName').value,
+          email: document.getElementById('adminEditEmail').value,
+          whatsapp: document.getElementById('adminEditWhatsapp').value,
+          location: document.getElementById('adminEditLocation').value,
+          headline: document.getElementById('adminEditHeadline').value,
+          bio: document.getElementById('adminEditBio').value,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        appData = json.data;
+        adminOverview = { users: json.users || [], posts: json.posts || [] };
+        closeAdminEditUser();
+        renderAdminDashboard();
+        renderAll();
+        await autoSyncCloudDrives();
+        showToast('User data updated by Admin!');
+      } else {
+        showToast(json.error || 'Could not update user.');
+      }
+    });
+  }
+
+  ['uploadPhoto', 'uploadVideo', 'uploadAudio', 'uploadFile'].forEach((id) => {
+    document.getElementById(id).addEventListener('change', (e) => {
+      if (e.target.files && e.target.files.length) {
+        addPendingFiles(e.target.files);
+        e.target.value = '';
+      }
+    });
+  });
+
+  document.getElementById('globalSearch').addEventListener('input', (e) => {
+    searchQuery = e.target.value.trim();
+    renderCommonFeed();
+    renderNetworkPage();
+  });
+
+  document.getElementById('registerUserForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const res = await apiFetch('/api/users/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('regName').value,
+        roleLevel: document.getElementById('regLevel')?.value || 'SUSER',
+        whatsapp: document.getElementById('regWhatsapp').value,
+        email: document.getElementById('regEmail').value,
+      }),
+    });
+    const json = await res.json();
+    if (res.ok) {
+      activeUserId = json.user.id;
+      localStorage.setItem('bb_active_user_id', activeUserId);
+      appData = json.data;
+      e.target.reset();
+      renderAll();
+      closeAccountModal();
+      await autoSyncCloudDrives();
+      showToast(`Welcome to BANGLA BOOK, ${json.user.name}!`);
+      logActivity(`Registered new user ${json.user.name}`);
+    } else {
+      showToast(json.error || 'Could not create user');
+    }
+  });
+
+  // Automatically resize ANY profile picture to crisp Stamp Size (200x240 px) before upload
+  async function resizeImageToStampSize(file, width = 200, height = 240) {
+    return await new Promise((resolve) => {
+      const img = new Image();
+      const objUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(objUrl);
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        const scale = Math.max(width / img.width, height / img.height);
+        const drawW = img.width * scale;
+        const drawH = img.height * scale;
+        const dx = (width - drawW) / 2;
+        const dy = (height - drawH) / 2;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, dx, dy, drawW, drawH);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) return resolve(file);
+            resolve(new File([blob], `stamp-${Date.now()}.jpg`, { type: 'image/jpeg' }));
+          },
+          'image/jpeg',
+          0.88
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        resolve(file);
+      };
+      img.src = objUrl;
+    });
+  }
+
+  document.getElementById('editProfileForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = new FormData();
+    form.append('name', document.getElementById('editName').value);
+    form.append('username', document.getElementById('editUsername').value);
+    form.append('headline', document.getElementById('editHeadline').value);
+    form.append('bio', document.getElementById('editBio').value);
+    form.append('location', document.getElementById('editLocation').value);
+    form.append('whatsapp', document.getElementById('editWhatsapp')?.value || '');
+    form.append('telegram', document.getElementById('editTelegram')?.value || '');
+    form.append('xHandle', document.getElementById('editXHandle')?.value || '');
+    form.append('instagramHandle', document.getElementById('editInstagramHandle')?.value || '');
+    form.append('facebookHandle', document.getElementById('editFacebookHandle')?.value || '');
+    form.append('showEmail', document.getElementById('editShowEmail')?.checked ? 'true' : 'false');
+    form.append('showMobile', document.getElementById('editShowMobile')?.checked ? 'true' : 'false');
+    const av = document.getElementById('editAvatarFile').files[0];
+    const cv = document.getElementById('editCoverFile').files[0];
+    if (av) form.append('avatar', await resizeImageToStampSize(av, 200, 240));
+    if (cv) form.append('cover', cv);
+
+    const res = await apiFetch('/api/profile', { method: 'PUT', body: form });
+    const json = await res.json();
+    if (res.ok) {
+      appData = json.data;
+      renderAll();
+      closeEditProfileModal();
+      await autoSyncCloudDrives();
+      logActivity('Profile updated');
+      showToast('OWN profile updated!');
+    } else {
+      showToast(json.error || 'Could not update profile.');
+    }
+  });
+
+  // Direct quick upload for Profile Picture (auto stamp-sized) & Cover Photo on OWN Page
+  async function quickUploadProfileMedia(fieldName, file) {
+    if (!file) return;
+    const form = new FormData();
+    const finalFile = fieldName === 'avatar' ? await resizeImageToStampSize(file, 200, 240) : file;
+    form.append(fieldName, finalFile);
+    showToast(`Uploading ${fieldName === 'avatar' ? 'stamp-size profile picture' : 'cover photo'}...`);
+    try {
+      const res = await apiFetch('/api/profile', { method: 'PUT', body: form });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Upload failed');
+      appData = json.data;
+      renderAll();
+      await autoSyncCloudDrives();
+      logActivity(`Updated ${fieldName === 'avatar' ? 'profile picture' : 'cover photo'}`);
+      showToast(`${fieldName === 'avatar' ? 'Stamp-size profile picture' : 'Cover photo'} saved!`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  const quickAvatarInput = document.getElementById('quickAvatarUpload');
+  if (quickAvatarInput) {
+    quickAvatarInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        quickUploadProfileMedia('avatar', e.target.files[0]);
+        e.target.value = '';
+      }
+    });
+  }
+
+  const quickCoverInput = document.getElementById('quickCoverUpload');
+  if (quickCoverInput) {
+    quickCoverInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        quickUploadProfileMedia('cover', e.target.files[0]);
+        e.target.value = '';
+      }
+    });
+  }
+
+  const editPostForm = document.getElementById('editPostForm');
+  if (editPostForm) {
+    editPostForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!editTargetPostId) return;
+      const form = new FormData();
+      form.append('content', document.getElementById('editPostContent').value);
+      form.append('removedMediaIds', JSON.stringify(editRemovedMediaIds));
+      const newFiles = document.getElementById('editPostNewFiles').files;
+      for (const file of newFiles) form.append('files', file);
+
+      const res = await apiFetch(`/api/posts/${encodeURIComponent(editTargetPostId)}`, {
+        method: 'PUT',
+        body: form,
+      });
+      const json = await res.json();
+      if (res.ok) {
+        appData = json.data;
+        renderAll();
+        closeEditPostModal();
+        await autoSyncCloudDrives();
+        logActivity('Edited post saved to Central Drive');
+        showToast('Post updated & saved to Central Drive!');
+      } else if (!handleAiBlockResponse(json)) {
+        showToast(json.error || 'Could not update post.');
+      }
+    });
+  }
+
+  const socialForm = document.getElementById('socialConnectForm');
+  if (socialForm) {
+    socialForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const socialLinks = {
+        facebook: document.getElementById('socialFacebookInput').value.trim(),
+        instagram: document.getElementById('socialInstagramInput').value.trim(),
+        linkedin: document.getElementById('socialLinkedInInput').value.trim(),
+      };
+      const form = new FormData();
+      form.append('socialLinks', JSON.stringify(socialLinks));
+      const res = await apiFetch('/api/profile', { method: 'PUT', body: form });
+      const json = await res.json();
+      if (res.ok) {
+        appData = json.data;
+        renderAll();
+        closeSocialModal();
+        await autoSyncCloudDrives();
+        logActivity('Saved social account connections');
+        showToast('Social accounts connected & saved!');
+      } else {
+        showToast(json.error || 'Could not save social links.');
+      }
+    });
+  }
+
+  document.getElementById('addContactForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const res = await apiFetch('/api/network/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('contactName').value,
+        email: document.getElementById('contactEmail')?.value || '',
+        whatsapp: document.getElementById('contactWhatsapp')?.value || '',
+        role: document.getElementById('contactRole').value,
+        location: document.getElementById('contactLocation').value,
+      }),
+    });
+    const json = await res.json();
+    if (res.ok) {
+      appData = json.data;
+      renderAll();
+      closeAddContactModal();
+      await autoSyncCloudDrives();
+      logActivity(`Added ${json.member.name} to Network`);
+      showToast(`${json.member.name} added to your Network!`);
+    } else {
+      showToast(json.error || 'Could not add member.');
+    }
+  });
+
+  document.getElementById('importJsonInput').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const res = await apiFetch('/api/data', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(parsed),
+      });
+      if (!res.ok) throw new Error('Invalid backup JSON file.');
+      appData = await res.json();
+      renderAll();
+      closeDriveModal();
+      showToast('All-Users backup imported successfully!');
+    } catch (err) {
+      showToast(err.message);
+    }
+    e.target.value = '';
+  });
+});

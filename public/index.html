@@ -1,0 +1,1543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BANGLA BOOK — Bangladesh's Social Media</title>
+  <meta name="description" content="BANGLA BOOK — Bangladesh's Social Media Platform. Connect, Share, Chat in English & বাংলা, and Earn Daily!" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="BANGLA BOOK" />
+  <meta property="og:title" content="BANGLA BOOK — Bangladesh's Social Media" />
+  <meta property="og:description" content="Connect with friends, share photos & videos, chat in Messenger, type in English or বাংলা, and earn daily with BANGLA BOOK!" />
+  <meta property="og:image" content="__OG_IMAGE_URL__" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="__OG_SITE_URL__" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="BANGLA BOOK — Bangladesh's Social Media" />
+  <meta name="twitter:description" content="Connect, Share, Chat & Earn Daily on BANGLA BOOK!" />
+  <meta name="twitter:image" content="__OG_IMAGE_URL__" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 40'%3E%3Crect width='64' height='40' rx='4' fill='%23006A4E'/%3E%3Ccircle cx='28' cy='20' r='11' fill='%23F42A41'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand-logo" onclick="navigate('common')" title="BANGLA BOOK">
+          <span class="bd-flag-animated" aria-label="Bangladesh Flag">
+            <span class="bd-flag-pole"></span>
+            <span class="bd-flag-cloth">
+              <span class="bd-flag-sun"></span>
+              <span class="bd-flag-shimmer"></span>
+            </span>
+          </span>
+          <span class="brand-text">BANGLA <strong>BOOK</strong></span>
+        </div>
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" id="globalSearch" placeholder="Search posts or people..." />
+        </div>
+      </div>
+
+      <nav class="main-nav" aria-label="Primary Navigation">
+        <button class="nav-tab active" data-page="common" onclick="navigate('common')">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+          <span>FEED</span>
+        </button>
+        <button class="nav-tab" data-page="personal" onclick="navigate('personal')">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span>OWN</span>
+        </button>
+        <button class="nav-tab" data-page="network" onclick="navigate('network')">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span>Network</span>
+        </button>
+        <button class="nav-tab" onclick="openChatModal()">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+          </svg>
+          <span>Messenger</span>
+          <span class="unread-dot-badge hidden" id="navUnreadBadge">0</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="power-wallet-pill" id="topPowerWalletBtn" onclick="openIncomePolicyPage()" title="Your Admin-Approved POWER Balance (BDT)">
+          <span class="power-bolt">⚡ POWER</span>
+          <span class="power-amounts">
+            <strong id="topPowerBdt">৳0 BDT</strong>
+          </span>
+        </button>
+        <button class="user-switch-pill" id="accountSwitchBtn" onclick="openAccountModal()" title="Switch User Account">
+          <span class="mini-user-dot" id="topUserInitials">RI</span>
+          <span id="topUserName">Rafiqul Islam</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Facebook-Style Layout -->
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar-left">
+      <div class="card border-green-red mini-profile-card">
+        <div class="mini-cover"></div>
+        <div class="mini-profile-body">
+          <div class="avatar avatar-lg" id="sideAvatar">RI</div>
+          <h3 id="sideName">Loading...</h3>
+          <p class="muted small" id="sideHeadline"></p>
+          <div class="mini-stats">
+            <div>
+              <strong id="statPosts">0</strong>
+              <span>Posts</span>
+            </div>
+            <div>
+              <strong id="statNetwork">0</strong>
+              <span>Friends</span>
+            </div>
+            <div>
+              <strong id="statLikes">0</strong>
+              <span>Likes</span>
+            </div>
+          </div>
+          <div class="small" style="margin-bottom:10px;display:flex;justify-content:center;gap:6px;flex-wrap:wrap;">
+            <span class="tag-green" id="sideLevelBadge">USER</span>
+            <span class="tag-red" id="sideDailyLimitBadge">0 / 10 Today</span>
+          </div>
+          <button class="btn btn-outline-red full-width" id="sidePointsBtn" onclick="openPointsModal()" style="margin-bottom:8px;font-weight:700;">
+            ⭐ POINTS: <span id="sidePointsValue">0</span> (Redeem)
+          </button>
+          <button class="btn btn-green full-width" onclick="navigate('personal')">
+            Open OWN
+          </button>
+        </div>
+      </div>
+
+      <!-- Left Sidebar Vertical Controls Card -->
+      <div class="card border-red-green left-vertical-menu">
+        <h4 style="color:var(--bb-green);margin-bottom:8px;">Controls & Menu</h4>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="btn btn-green full-width" id="settingsBtn" onclick="openSettingsModal()">
+            ⚙ Settings
+          </button>
+          <div class="others-dropdown-wrap">
+            <button type="button" class="btn btn-outline-green full-width others-toggle-btn" id="othersDropdownBtn" onclick="toggleOthersDropdown()">
+              <span>📂 OTHERS</span>
+              <span id="othersArrow">▾</span>
+            </button>
+            <div class="others-dropdown-menu hidden" id="othersDropdownMenu">
+              <button type="button" class="others-item-btn" onclick="openOthersCategory('Marketing')">📣 Marketing</button>
+              <button type="button" class="others-item-btn" onclick="openOthersCategory('Education')">📚 Education</button>
+              <button type="button" class="others-item-btn" onclick="openOthersCategory('Training')">🎯 Training</button>
+              <button type="button" class="others-item-btn" onclick="openOthersCategory('Business')">💼 Business</button>
+            </div>
+          </div>
+          <a
+            class="btn btn-red full-width"
+            href="https://massbd.org/job-training/"
+            target="_blank"
+            rel="noopener"
+          >
+            🛒 MARKET PLACE
+          </a>
+          <button class="btn btn-red full-width" onclick="openIncomePolicyPage()">
+            ⚡ POWER
+          </button>
+          <button class="btn btn-green full-width" onclick="openSkillsPage()">
+            🎓 SKILLS
+          </button>
+          <button class="btn btn-outline-green full-width" onclick="openDriveModal()">
+            Google Drive Storage
+          </button>
+          <button class="btn btn-outline-red full-width" onclick="openAccountModal()">
+            Switch User Account
+          </button>
+          <button class="btn btn-outline-red full-width" onclick="openAdminModal()">
+            🛡 Admin Panel
+          </button>
+          <button class="btn btn-red full-width" id="authActionBtn" onclick="handleAuthButton()" title="Logout">
+            Logout
+          </button>
+        </div>
+      </div>
+
+      <div class="card border-red-green storage-summary-card">
+        <div class="card-header-row">
+          <h4>Dual Drive Storage</h4>
+          <span class="badge-green" id="storageBadge">Master Active</span>
+        </div>
+        <div class="dual-status-list">
+          <div class="dual-status-row">
+            <span class="small"><strong>1. All Users Drive:</strong></span>
+            <span class="badge-green" id="masterDriveBadge">Active</span>
+          </div>
+          <div class="storage-path-box" id="sidebarMasterPath">Loading path...</div>
+
+          <div class="dual-status-row">
+            <span class="small"><strong>2. My Personal Drive:</strong></span>
+            <span class="badge-red" id="personalDriveBadge">Not Connected</span>
+          </div>
+          <div class="storage-path-box" id="sidebarPersonalPath">Optional — connect your own Drive</div>
+        </div>
+        <button class="btn btn-outline-red full-width" onclick="openDriveModal()">
+          Manage Google Drives
+        </button>
+      </div>
+    </aside>
+
+    <!-- Center Main View -->
+    <main class="main-column">
+      <!-- Mobile & Tablet Quick Access Bar (shown when left sidebar is hidden on small screens) -->
+      <div class="mobile-quick-bar">
+        <button class="pill" onclick="openPointsModal()">⭐ Points</button>
+        <button class="pill" onclick="openChatModal()">💬 Messenger</button>
+        <button class="pill" onclick="openSettingsModal()">⚙ Settings</button>
+        <button class="pill" onclick="openOthersCategory('Marketing')">📣 Marketing</button>
+        <button class="pill" onclick="openOthersCategory('Business')">💼 Business</button>
+        <a class="pill" href="https://massbd.org/job-training/" target="_blank" rel="noopener" style="text-decoration:none;">🛒 Market</a>
+        <button class="pill" onclick="openIncomePolicyPage()">⚡ POWER</button>
+        <button class="pill" onclick="openSkillsPage()">🎓 SKILLS</button>
+        <button class="pill" onclick="openDriveModal()">Drive</button>
+        <button class="pill" onclick="openAdminModal()">🛡 Admin</button>
+        <button class="pill" onclick="handleAuthButton()">Logout</button>
+      </div>
+
+      <!-- COMMON PAGE -->
+      <section id="page-common" class="page-section active">
+        <div class="page-banner border-green-red">
+          <div>
+            <h2>FEED</h2>
+            <p class="muted small">All community posts stored in Master Google Drive + each connected user's own Google Drive.</p>
+          </div>
+          <div class="filter-pills">
+            <button class="pill active" data-filter="all" onclick="setFeedFilter('all')">All Posts</button>
+            <button class="pill" data-filter="media" onclick="setFeedFilter('media')">Media & Files</button>
+            <button class="pill" data-filter="network" onclick="setFeedFilter('network')">My Network</button>
+          </div>
+        </div>
+
+        <!-- Content Composer (All Upload Options) -->
+        <div class="card border-red-green composer-card" id="commonComposer">
+          <div class="composer-top">
+            <div class="avatar" id="composerAvatar">RI</div>
+            <textarea id="postContent" rows="3" placeholder="What's on your mind? Type in English or toggle বাংলা to type in Bangla..."></textarea>
+          </div>
+
+          <div id="composerBanglaBar" class="bangla-quick-bar hidden">
+            <span class="small" style="font-weight:700;color:var(--bb-green);">বাংলা Mode ON (press Space to convert):</span>
+            <div class="bangla-chips" id="composerBanglaChips"></div>
+          </div>
+
+          <div id="attachmentPreview" class="attachment-preview hidden"></div>
+
+          <div class="composer-toolbar">
+            <div class="upload-options">
+              <button type="button" class="upload-btn bangla-toggle-btn" id="composerBanglaToggle" onclick="toggleBanglaTyping()" title="Switch between English and Bangla typing">
+                EN / বাংলা
+              </button>
+              <label class="upload-btn upload-photo" title="Upload Photo">
+                <input type="file" id="uploadPhoto" accept="image/*" multiple hidden />
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+                <span>Photo</span>
+              </label>
+
+              <label class="upload-btn upload-video" title="Upload Video">
+                <input type="file" id="uploadVideo" accept="video/*" multiple hidden />
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                  <polygon points="23 7 16 12 23 17 23 7"></polygon>
+                  <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+                </svg>
+                <span>Video</span>
+              </label>
+
+              <label class="upload-btn upload-audio" title="Upload Audio">
+                <input type="file" id="uploadAudio" accept="audio/*" multiple hidden />
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9 18V5l12-2v13"></path>
+                  <circle cx="6" cy="18" r="3"></circle>
+                  <circle cx="18" cy="16" r="3"></circle>
+                </svg>
+                <span>Audio</span>
+              </label>
+
+              <label class="upload-btn upload-file" title="Upload Any Document or File">
+                <input type="file" id="uploadFile" multiple hidden />
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                </svg>
+                <span>Document / File</span>
+              </label>
+            </div>
+
+            <button class="btn btn-green" id="publishPostBtn" onclick="publishPost()">
+              Publish Post
+            </button>
+          </div>
+        </div>
+
+        <!-- Common Feed Posts Container -->
+        <div id="commonFeed" class="feed-list"></div>
+      </section>
+
+      <!-- PERSONAL PAGE -->
+      <section id="page-personal" class="page-section">
+        <div class="card border-green-red profile-hero-card">
+          <div class="profile-cover" id="profileCover">
+            <label class="cover-upload-btn" title="Upload Cover Photo">
+              <input type="file" id="quickCoverUpload" accept="image/*" hidden />
+              Change Cover Photo
+            </label>
+          </div>
+          <div class="profile-hero-content">
+            <div class="profile-avatar-wrap">
+              <div class="avatar avatar-xl" id="profileAvatar">RI</div>
+              <label class="avatar-upload-btn" title="Upload Profile Picture">
+                <input type="file" id="quickAvatarUpload" accept="image/*" hidden />
+                Change Photo
+              </label>
+            </div>
+            <div class="profile-meta">
+              <div class="profile-title-row">
+                <div>
+                  <h2 id="profileName">Rafiqul Islam</h2>
+                  <p class="muted" id="profileUsername">@rafiqul</p>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button class="btn btn-outline-red" onclick="openDriveModal()">My Google Drive</button>
+                  <button class="btn btn-outline-green" onclick="openEditProfileModal()">Edit Profile</button>
+                </div>
+              </div>
+              <p class="profile-headline" id="profileHeadline"></p>
+              <p class="profile-bio" id="profileBio"></p>
+              <div class="profile-tags">
+                <span class="tag-green" id="profileLocation">Dhaka, Bangladesh</span>
+                <span class="tag-red" id="profileJoined">Joined December 2026</span>
+                <span class="tag-green" id="profileLevelTag">USER (10 posts/day)</span>
+                <span class="tag-green" id="profileDriveTag">Master Drive Synced</span>
+              </div>
+              <div class="social-connect-bar" id="profileSocialBar">
+                <button class="social-btn social-fb" id="btnConnectFacebook" onclick="handleSocialButton('facebook')">Connect Facebook</button>
+                <button class="social-btn social-ig" id="btnConnectInstagram" onclick="handleSocialButton('instagram')">Connect Instagram</button>
+                <button class="social-btn social-li" id="btnConnectLinkedIn" onclick="handleSocialButton('linkedin')">Connect LinkedIn</button>
+                <button class="social-btn social-wa" onclick="shareProfileToWhatsApp()">Share to WhatsApp</button>
+                <button class="social-btn social-em" onclick="shareProfileToEmail()">Share via Email</button>
+              </div>
+            </div>
+          </div>
+          <div class="profile-subtabs">
+            <button class="subtab active" data-ptab="posts" onclick="setPersonalTab('posts')">My Posts</button>
+            <button class="subtab" data-ptab="media" onclick="setPersonalTab('media')">My Uploaded Media</button>
+          </div>
+        </div>
+
+        <div id="personalFeed" class="feed-list"></div>
+      </section>
+
+      <!-- NETWORK PAGE -->
+      <section id="page-network" class="page-section">
+        <div class="page-banner border-red-green">
+          <div>
+            <h2>Network & Friends</h2>
+            <p class="muted small">Add friends, manage your friend list, and grow your BANGLA BOOK network.</p>
+          </div>
+          <button class="btn btn-red" onclick="openAddContactModal()">+ Add Friend</button>
+        </div>
+
+        <div class="card border-green-red network-section-card">
+          <h3 class="section-heading">Your Friends (<span id="connectedCount">0</span>)</h3>
+          <div id="connectedNetworkGrid" class="network-grid"></div>
+        </div>
+
+        <div class="card border-red-green network-section-card">
+          <h3 class="section-heading">Add Friends — People You May Know (<span id="suggestedCount">0</span>)</h3>
+          <div id="suggestedNetworkGrid" class="network-grid"></div>
+        </div>
+      </section>
+
+      <!-- INCOME POLICY PAGE -->
+      <section id="page-income" class="page-section">
+        <div class="card border-green-red" style="padding:10px;">
+          <a
+            href="https://wa.me/8801758871568?text=Hello%2C%20I%20want%20to%20APPLY%20NOW%20for%20Online%20Income%20(Make%20Reel%20and%20Earn%20Money)%20from%20BANGLA%20BOOK%20POWER."
+            target="_blank"
+            rel="noopener"
+            title="Click to Apply Now on WhatsApp (+8801758871568)"
+          >
+            <img
+              src="/images/power-banner.jpg"
+              alt="Online Income — Make Reel and Earn Money — Apply Now — www.massbd.org"
+              style="width:100%;height:auto;border-radius:10px;display:block;border:2px solid var(--bb-red);"
+            />
+          </a>
+        </div>
+
+        <div class="card border-red-green income-hero-banner">
+          <span class="badge-red">BANGLA BOOK POWER — INCOME POLICY</span>
+          <h2 class="income-hero-title">START WORKING AND INCOME DAILY</h2>
+          <p class="income-hero-whatsapp">
+            FOR DETAILS : WHATSAPP <strong>+8801758871568</strong>
+          </p>
+          <div class="income-hero-actions">
+            <a
+              class="btn btn-red"
+              href="https://massbd.org/home/about-us/"
+              target="_blank"
+              rel="noopener"
+            >
+              HOW TO INCOME
+            </a>
+            <a
+              class="btn social-wa"
+              href="https://wa.me/8801758871568?text=Hello%2C%20I%20want%20details%20about%20BANGLA%20BOOK%20Income%20Policy%20(Start%20Working%20and%20Income%20Daily)."
+              target="_blank"
+              rel="noopener"
+            >
+              Chat on WhatsApp (+8801758871568)
+            </a>
+            <button class="btn btn-outline-green" onclick="copyWhatsAppNumber()">Copy Number</button>
+          </div>
+        </div>
+
+        <div class="card border-green-red power-roadmap-card">
+          <h3 class="section-heading">How to Earn with BANGLA BOOK POWER</h3>
+          <ol class="power-steps-list">
+            <li><strong>START WORKING NOW TO GET YOUR PAYMENT</strong></li>
+            <li><strong>GET YOUR JOBS BY SHOWING YOUR SKILLS</strong></li>
+            <li><strong>NO SKILLS? GET SKILLS FROM <a href="https://massbd.org" target="_blank" rel="noopener" style="color:var(--bb-red);text-decoration:underline;">MASSBD.ORG</a></strong></li>
+            <li><strong>NOW SELL SKILLS TO EARN</strong></li>
+          </ol>
+          <div class="power-bangla-banner">
+            অনলাইন থেকে টাকা আয় করা খুবই সহজ!
+          </div>
+        </div>
+
+        <!-- Bangla Guide: How to Earn From This Page -->
+        <div class="card border-red-green" style="display:flex;flex-direction:column;gap:10px;">
+          <h3 class="section-heading" style="margin-bottom:0;">এই পেজ থেকে আপনি কীভাবে টাকা আয় করবেন?</h3>
+          <p style="font-size:1rem;font-weight:600;color:var(--text-main);">
+            শুধুমাত্র এই সাইটে আপনার দক্ষতা (Skills) বিক্রি করেই আপনি টাকা আয় করতে পারবেন!
+          </p>
+          <p style="font-size:0.98rem;color:var(--text-main);">
+            আপনার দক্ষতা আমাদের জানান:
+            <strong>ইমেইল:</strong> <a href="mailto:massbd6666@gmail.com?subject=My%20Skills%20for%20BANGLA%20BOOK%20POWER" style="color:var(--bb-green);font-weight:700;">massbd6666@gmail.com</a>
+            অথবা
+            <strong>হোয়াটসঅ্যাপ:</strong> <a href="https://wa.me/8801758871568?text=Hello%2C%20I%20want%20to%20share%20my%20skills%20and%20get%20approval%20to%20start%20working." target="_blank" rel="noopener" style="color:var(--bb-red);font-weight:700;">+8801758871568</a>
+          </p>
+          <div style="background:var(--bb-green-soft);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:10px 14px;font-weight:700;color:var(--bb-green-dark);">
+            অ্যাপ্রুভাল নিন এবং এখনই কাজ শুরু করুন!
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:2px;">
+            <a class="btn social-em" href="mailto:massbd6666@gmail.com?subject=My%20Skills%20for%20BANGLA%20BOOK%20POWER">
+              ইমেইল করুন (massbd6666@gmail.com)
+            </a>
+            <a class="btn social-wa" href="https://wa.me/8801758871568?text=Hello%2C%20I%20want%20to%20share%20my%20skills%20and%20get%20approval%20to%20start%20working." target="_blank" rel="noopener">
+              হোয়াটসঅ্যাপে জানান (+8801758871568)
+            </a>
+          </div>
+        </div>
+
+        <!-- Our Major Online Jobs & Skills Program (12 Categories + Apply Now WhatsApp) -->
+        <div class="card border-red-green power-jobs-card">
+          <div class="card-header-row" style="flex-wrap:wrap;gap:8px;">
+            <div>
+              <h3 class="section-heading" style="margin-bottom:2px;">Our Major Online Jobs & Skills Program</h3>
+              <p class="small muted">LIMITED OPPORTUNITY ||| APPLY FAST — Click Apply Now on any job category to apply via WhatsApp (+8801758871568)</p>
+            </div>
+            <a
+              class="btn social-wa"
+              href="https://wa.me/8801758871568?text=Hello%2C%20I%20want%20to%20apply%20for%20Online%20Jobs%20%26%20Skills%20Program%20on%20BANGLA%20BOOK."
+              target="_blank"
+              rel="noopener"
+            >
+              APPLY NOW (WhatsApp +8801758871568)
+            </a>
+          </div>
+
+          <div class="jobs-category-grid" id="powerJobsGrid"></div>
+        </div>
+
+        <!-- Bangla Benefits Card: অত্র সাইট হতে আপনি যেভাবে উপকৃত হবেন -->
+        <div class="card border-green-red" style="display:flex;flex-direction:column;gap:10px;">
+          <h3 class="section-heading" style="margin-bottom:4px;text-align:center;">🚀 অত্র সাইট হতে আপনি যেভাবে উপকৃত হবেন</h3>
+          <ul style="list-style:none;display:flex;flex-direction:column;gap:8px;padding:0;">
+            <li style="background:var(--bg-canvas);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:9px 14px;font-weight:600;">✅ সকল প্রকার একাডেমিক সাপোর্ট পাবেন</li>
+            <li style="background:var(--bg-canvas);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:9px 14px;font-weight:600;">✅ জব প্রিপারেশন রিলেটেড সাপোর্ট পাবেন</li>
+            <li style="background:var(--bg-canvas);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:9px 14px;font-weight:600;">✅ অনলাইন ইনকাম রিলেটেড সাপোর্ট পাবেন</li>
+            <li style="background:var(--bg-canvas);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:9px 14px;font-weight:600;">✅ জিরো টাকায় কিভাবে ইনকাম করবেন তার গাইডেন্স পাবেন</li>
+            <li style="background:var(--bg-canvas);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:9px 14px;font-weight:600;">✅ বিজনেস কিভাবে শুরু করবেন তার গাইডেন্স পাবেন</li>
+            <li style="background:var(--bg-canvas);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:9px 14px;font-weight:600;">✅ ট্রেনিং বিভাগ পাবেন যেখান হতে শিখতে পারবেন</li>
+            <li style="background:var(--bg-canvas);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:9px 14px;font-weight:600;">✅ জবের পাশাপাশি ইনকাম করার একটি ব্লু-প্রিন্ট পাবেন</li>
+            <li style="background:var(--bg-canvas);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:9px 14px;font-weight:600;">✅ সমৃদ্ধ সফটওয়্যার বিভাগ যেখানে সকল সফটওয়্যার সাপোর্ট পাবেন</li>
+            <li style="background:var(--bg-canvas);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:9px 14px;font-weight:600;">✅ হেলথ ও ইউটিলিটি রিলেটেড সাপোর্ট পাবেন</li>
+            <li style="background:var(--bg-canvas);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:9px 14px;font-weight:600;">✅ আপনার স্কিল শেয়ার করার বিশেষ সুযোগ পাবেন</li>
+          </ul>
+          <div style="margin-top:6px;padding:12px 14px;border-radius:12px;background:#005A3C;color:#ffffff;border:2px solid var(--bb-red);text-align:center;display:flex;flex-direction:column;gap:4px;">
+            <div><strong>📞 HOTLINE:</strong> +8801854550184 / 01758871568 / 01955375501</div>
+            <div><strong>📧 EMAIL:</strong> <a href="mailto:massbd6666@gmail.com" style="color:#FFE082;font-weight:700;">massbd6666@gmail.com</a></div>
+          </div>
+        </div>
+
+        <!-- INCOME OPTIONS (10+ Options -> https://massbd.org/job-training/) -->
+        <div class="card border-green-red">
+          <div class="card-header-row" style="flex-wrap:wrap;gap:8px;">
+            <div>
+              <h3 class="section-heading" style="margin-bottom:2px;">INCOME OPTIONS</h3>
+              <p class="small muted">Click any option below to open the Job & Training Portal at <a href="https://massbd.org/job-training/" target="_blank" rel="noopener" style="color:var(--bb-green);font-weight:700;">https://massbd.org/job-training/</a></p>
+            </div>
+            <a class="btn btn-green" href="https://massbd.org/job-training/" target="_blank" rel="noopener">
+              Open All Income Options
+            </a>
+          </div>
+
+          <div class="jobs-category-grid" id="powerIncomeOptionsGrid"></div>
+
+          <div style="margin-top:14px;padding:14px 16px;border-radius:12px;background:var(--bb-red-soft);border:2px solid var(--bb-red);display:flex;flex-direction:column;gap:10px;">
+            <strong style="color:var(--bb-red-dark);font-size:1rem;">
+              যেকোনো কাজ শুরু করার আগে অনুগ্রহ করে অ্যাডমিন হোয়াটসঅ্যাপ (+8801758871568) থেকে অ্যাপ্রুভাল সংগ্রহ করুন অথবা ইমেইল করুন: <a href="mailto:massbd6666@gmail.com" style="color:var(--bb-green);text-decoration:underline;">massbd6666@gmail.com</a> অথবা আমাদের ওয়েবসাইট ভিজিট করুন: <a href="https://www.massbd.org" target="_blank" rel="noopener" style="color:var(--bb-green);text-decoration:underline;">www.massbd.org</a>
+            </strong>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <a
+                class="btn social-wa"
+                href="https://wa.me/8801758871568?text=Hello%20Admin%2C%20I%20would%20like%20to%20collect%20approval%20before%20starting%20jobs%20from%20BANGLA%20BOOK%20INCOME%20OPTIONS."
+                target="_blank"
+                rel="noopener"
+              >
+                অ্যাডমিন অ্যাপ্রুভাল নিন (হোয়াটসঅ্যাপ +8801758871568)
+              </a>
+              <a
+                class="btn btn-green"
+                href="https://chat.whatsapp.com/CXItsXBMNX2ERnh1aCIoC1"
+                target="_blank"
+                rel="noopener"
+              >
+                স্কিলস সেলিং গ্রুপে জয়েন করুন (হোয়াটসঅ্যাপ)
+              </a>
+              <a
+                class="btn social-em"
+                href="mailto:massbd6666@gmail.com?subject=Job%20Approval%20Request%20-%20BANGLA%20BOOK"
+              >
+                ইমেইল: massbd6666@gmail.com
+              </a>
+              <a
+                class="btn btn-outline-green"
+                href="https://www.massbd.org"
+                target="_blank"
+                rel="noopener"
+              >
+                ওয়েবসাইট ভিজিট করুন (www.massbd.org)
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div class="card border-green-red">
+          <div class="policy-stats-banner border-red-green">
+            <div>
+              <strong id="policyUserName">Creator</strong>
+              <div class="small muted">Your Live Creator Balance & Engagement (BDT & USD Approved by Admin Only)</div>
+            </div>
+            <div class="policy-stats-pills">
+              <span class="tag-green" id="policyBdtBalance">৳0 BDT</span>
+              <span class="tag-red" id="policyUsdBalance">$0.00 USD</span>
+              <span class="tag-green" id="policyPostsCount">0 Posts</span>
+              <span class="tag-red" id="policyLikesCount">0 Likes</span>
+              <span class="tag-green" id="policyFriendsCount">0 Friends</span>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
+            <div class="policy-card border-green-red">
+              <h4>1. Eligibility & Original Content</h4>
+              <p class="small">Creators on BANGLA BOOK can qualify for daily income by sharing original, authentic posts, photos, videos, audio, and helpful documents in English or Bangla.</p>
+            </div>
+
+            <div class="policy-card border-red-green">
+              <h4>2. How Creator Income Is Calculated</h4>
+              <ul class="policy-list small">
+                <li><strong>Engagement Rewards:</strong> Genuine Likes, meaningful Comments, and Shares on your FEED and OWN page posts contribute to your creator score.</li>
+                <li><strong>Media & Video Content:</strong> High-quality original videos, photography, and educational files earn higher engagement weight.</li>
+                <li><strong>Network Growth:</strong> Building an active, real friend network increases organic reach and monetization tier.</li>
+              </ul>
+            </div>
+
+            <div class="policy-card border-green-red">
+              <h4>3. Transparency & Central Drive Records</h4>
+              <p class="small">All user activity, post metrics, and creator records are transparently stored in the Central Drive (<code>USER DATA.json</code>) and mirrored to each user's own connected Google Drive.</p>
+            </div>
+
+            <div class="policy-card border-red-green">
+              <h4>4. Fair Play & Contact Details</h4>
+              <ul class="policy-list small">
+                <li>Fake accounts, spam likes/dislikes, or copyright violations will disqualify earnings.</li>
+                <li><strong>START WORKING AND INCOME DAILY — FOR DETAILS: WHATSAPP +8801758871568</strong></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SKILLS PAGE (Redirects to MASSBD Training Hub) -->
+      <section id="page-skills" class="page-section">
+        <div class="card border-green-red income-hero-banner">
+          <span class="badge-green">MASSBD TRAINING HUB</span>
+          <h2 class="income-hero-title">SKILLS & TRAINING PROGRAM</h2>
+          <p class="small muted">Redirecting you to <strong>https://massbd.org/massbd-training-hub/</strong>...</p>
+          <div class="income-hero-actions">
+            <a
+              class="btn btn-green"
+              href="https://massbd.org/massbd-training-hub/"
+              target="_blank"
+              rel="noopener"
+            >
+              Open MASSBD Training Hub Now
+            </a>
+            <button class="btn btn-outline-red" onclick="openIncomePolicyPage()">Back to POWER</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- MARKETING PAGE (Copy FEED content -> Post on Social Media -> Paste Link & Write Note) -->
+      <section id="page-marketing" class="page-section">
+        <div class="card border-red-green income-hero-banner">
+          <span class="badge-green">BANGLA BOOK — MARKETING</span>
+          <h2 class="income-hero-title">📣 মার্কেটিং করে অনলাইনে টাকা আয় করুন</h2>
+          <div style="margin:8px 0;padding:14px 18px;border-radius:12px;background:#005A3C;color:#ffffff;border:2px solid var(--bb-red);max-width:720px;width:100%;text-align:left;line-height:1.65;">
+            <p style="font-weight:700;font-size:1rem;">
+              ✅ FEED পেজে প্রকাশিত যেকোনো কন্টেন্ট কপি করে আপনার সোশ্যাল মিডিয়ায় (Facebook, Instagram, WhatsApp, X, Telegram ইত্যাদি) পেস্ট করে অনলাইনে টাকা আয় করতে পারবেন!
+            </p>
+            <p style="font-weight:600;font-size:0.96rem;margin-top:6px;color:#FFE082;">
+              ✅ যেকোনো সোশ্যাল মিডিয়ায় পোস্ট করার পর, সেই পোস্টের লিংকটি কপি করে নিচের মার্কেটিং পেজে পেস্ট করুন এবং আপনার লেখা/বিস্তারিত লিখে সাবমিট করুন।
+            </p>
+          </div>
+          <div class="income-hero-actions">
+            <button class="btn btn-green" onclick="navigate('common')">FEED পেজে গিয়ে কন্টেন্ট কপি করুন</button>
+            <a class="btn social-wa" href="https://wa.me/8801758871568?text=Hello%2C%20I%20am%20working%20on%20BANGLA%20BOOK%20Marketing." target="_blank" rel="noopener">
+              WhatsApp Support (+8801758871568)
+            </a>
+          </div>
+        </div>
+
+        <div class="card border-green-red">
+          <h3 class="section-heading">Submit Your Marketing Link & Note</h3>
+          <form id="marketingSubmitForm" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="admin-responsive-grid-2">
+              <label class="field-label">Social Media Platform
+                <select id="marketingPlatform" class="text-input">
+                  <option value="Facebook">Facebook</option>
+                  <option value="Instagram">Instagram</option>
+                  <option value="WhatsApp">WhatsApp</option>
+                  <option value="Telegram">Telegram</option>
+                  <option value="X (Twitter)">X (Twitter)</option>
+                  <option value="YouTube">YouTube</option>
+                  <option value="TikTok">TikTok</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+              <label class="field-label">Paste Your Posted Social Media Link (URL)
+                <input type="url" id="marketingLinkInput" placeholder="https://facebook.com/... or https://instagram.com/..." />
+              </label>
+            </div>
+            <label class="field-label">Write Details / Note (English or বাংলা)
+              <textarea id="marketingNoteInput" rows="3" placeholder="পোস্টের বিস্তারিত বা আপনার লেখা এখানে লিখুন..." onkeydown="window.banglaTyping.handleBanglaPhoneticKeydown(event)"></textarea>
+            </label>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <button type="button" class="upload-btn bangla-toggle-btn" onclick="toggleBanglaTyping()">EN / বাংলা</button>
+              <button type="submit" class="btn btn-red">Submit Link & Note</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card border-red-green">
+          <h3 class="section-heading">Submitted Marketing Links (<span id="marketingCount">0</span>)</h3>
+          <div id="marketingSubmissionsList" class="feed-list"></div>
+        </div>
+      </section>
+
+      <!-- OTHERS CATEGORY PAGE (Education, Training) -->
+      <section id="page-others" class="page-section">
+        <div class="card border-red-green income-hero-banner" style="padding:36px 24px;">
+          <span class="badge-green" id="othersPageBadge">BANGLA BOOK — OTHERS</span>
+          <h2 class="income-hero-title" id="othersPageTitle">📣 Marketing</h2>
+          <div style="margin:10px 0;padding:18px 22px;border-radius:14px;background:#005A3C;color:#ffffff;border:3px solid var(--bb-red);max-width:620px;width:100%;">
+            <div style="font-size:1.45rem;font-weight:800;letter-spacing:0.6px;color:#FFE082;">
+              COMING SOON !!! STAY CONNECTED !!!
+            </div>
+            <div style="font-size:1.12rem;font-weight:700;margin-top:8px;">
+              WANT TO CONTRIBUTE? WHATSAPP : +8801758871568
+            </div>
+          </div>
+          <div class="income-hero-actions">
+            <a
+              id="othersWhatsAppBtn"
+              class="btn social-wa"
+              href="https://wa.me/8801758871568?text=Hello%2C%20I%20want%20to%20contribute%20to%20BANGLA%20BOOK!"
+              target="_blank"
+              rel="noopener"
+            >
+              Contribute on WhatsApp (+8801758871568)
+            </a>
+            <button class="btn btn-outline-green" onclick="navigate('common')">Back to FEED</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- BUSINESS PAGE (In Bangla) -->
+      <section id="page-business" class="page-section">
+        <div class="card border-red-green income-hero-banner">
+          <span class="badge-green">BANGLA BOOK — BUSINESS</span>
+          <h2 class="income-hero-title">💼 বিজনেস শুরু করুন এখনই</h2>
+          <p class="small muted">আপনার উপযোগী বিজনেস অপশন বেছে নিন এবং সম্পূর্ণ সাপোর্ট নিয়ে শুরু করুন</p>
+        </div>
+
+        <div class="card border-green-red" style="display:flex;flex-direction:column;gap:12px;">
+          <h3 class="section-heading" style="margin-bottom:0;">বিজনেস অপশনসমূহ</h3>
+          <div class="admin-responsive-grid-2">
+            <div class="policy-card border-green-red" style="justify-content:space-between;">
+              <div>
+                <h4>১) জিরো ইনভেস্টমেন্ট বিজনেস</h4>
+                <p class="small muted">কোনো পুঁজি ছাড়াই আজই শুরু করুন আপনার অনলাইন বিজনেস।</p>
+              </div>
+              <a
+                class="btn social-wa full-width"
+                href="https://wa.me/8801758871568?text=Hello%2C%20I%20want%20to%20start%20Zero%20Investment%20Business%20from%20BANGLA%20BOOK."
+                target="_blank"
+                rel="noopener"
+              >
+                জিরো ইনভেস্টমেন্ট শুরু করুন
+              </a>
+            </div>
+
+            <div class="policy-card border-red-green" style="justify-content:space-between;">
+              <div>
+                <h4>২) ইনভেস্টমেন্টসহ বিজনেস</h4>
+                <p class="small muted">নিজস্ব প্রোডাক্ট, ব্র্যান্ড ও ফুল সেটআপ নিয়ে বড় পরিসরে বিজনেস শুরু করুন।</p>
+              </div>
+              <a
+                class="btn btn-green full-width"
+                href="https://wa.me/8801758871568?text=Hello%2C%20I%20want%20to%20start%20With%20Investment%20Business%20from%20BANGLA%20BOOK."
+                target="_blank"
+                rel="noopener"
+              >
+                ইনভেস্টমেন্ট বিজনেস শুরু করুন
+              </a>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+            <div style="background:var(--bg-canvas);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:10px 14px;font-weight:700;">
+              ★ আপনি এখানেই মার্কেটিং, অ্যাড মেকিং এবং আইটি রিলেটেড সম্পূর্ণ সাপোর্ট নিয়ে শুরু করতে পারবেন!
+            </div>
+            <div style="background:var(--bg-canvas);border:1.5px solid var(--bb-green);border-left:4px solid var(--bb-red);border-radius:10px;padding:10px 14px;font-weight:700;">
+              ★ আপনার যদি কোনো অভিজ্ঞতা না থাকে, তবে প্রথমে শিখুন এবং তারপর শুরু করুন!
+            </div>
+          </div>
+
+          <div class="power-bangla-banner" style="margin-top:4px;">
+            "মনে রাখবেন, অনলাইন থেকে টাকা আয় করা একটি মাইন্ড গেম!"
+          </div>
+
+          <div style="padding:16px 18px;border-radius:12px;background:var(--bb-red-soft);border:2px solid var(--bb-red);display:flex;flex-direction:column;gap:10px;text-align:center;align-items:center;">
+            <strong style="color:var(--bb-red-dark);font-size:1.08rem;">
+              মাত্র ৪৮ ঘণ্টার মধ্যে সকল প্রোডাক্ট ও সার্ভিসসহ ফুল মোডে আপনার বিজনেস সেটআপ করুন!
+            </strong>
+            <div style="font-size:1.05rem;font-weight:800;color:var(--bb-green-dark);">
+              কল / হোয়াটসঅ্যাপ করুন: +8801758871568
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+              <a class="btn btn-red" href="tel:+8801758871568">
+                📞 কল করুন (+8801758871568)
+              </a>
+              <a
+                class="btn social-wa"
+                href="https://wa.me/8801758871568?text=Hello%2C%20I%20want%20to%20set%20up%20my%20business%20within%2048%20hours%20in%20full%20mode."
+                target="_blank"
+                rel="noopener"
+              >
+                হোয়াটসঅ্যাপ করুন (+8801758871568)
+              </a>
+              <button class="btn btn-outline-green" onclick="navigate('common')">Back to FEED</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Right Sidebar -->
+    <aside class="sidebar-right">
+      <div class="card border-green-red right-widget">
+        <div class="card-header-row">
+          <h4 style="display:flex;align-items:center;gap:7px;">
+            <span class="live-pulse-dot"></span>
+            Online Now
+          </h4>
+          <span class="badge-green" id="onlineCountBadge">1 Live</span>
+        </div>
+        <div id="onlineUsersList" class="quick-network-list"></div>
+      </div>
+
+      <div class="card border-red-green right-widget">
+        <h4>Quick Network</h4>
+        <div id="quickNetworkList" class="quick-network-list"></div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="btn btn-red full-width" onclick="openAddContactModal()">
+            + Add Friend
+          </button>
+          <button class="btn btn-outline-green full-width" onclick="navigate('network')">
+            Manage Network
+          </button>
+        </div>
+      </div>
+
+      <div class="card border-green-red right-widget">
+        <h4>Connect & Share</h4>
+        <div class="sidebar-social-stack">
+          <button class="social-btn social-fb full-width" onclick="openSocialModal()">Connect Facebook</button>
+          <button class="social-btn social-ig full-width" onclick="openSocialModal()">Connect Instagram</button>
+          <button class="social-btn social-li full-width" onclick="openSocialModal()">Connect LinkedIn</button>
+          <button class="social-btn social-wa full-width" onclick="shareProfileToWhatsApp()">Share to WhatsApp</button>
+          <button class="social-btn social-em full-width" onclick="shareProfileToEmail()">Share via Email</button>
+        </div>
+      </div>
+
+      <div class="card border-green-red right-widget">
+        <h4>Drive Sync Activity</h4>
+        <ul class="activity-list" id="storageActivityList">
+          <li>Master All-Users Drive ready</li>
+          <li>Per-user Personal Drive supported</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Switch / Register User Account Modal -->
+  <div class="modal-backdrop hidden" id="accountModal" role="dialog" aria-modal="true">
+    <div class="modal-card border-green-red">
+      <div class="modal-header">
+        <h3>Switch User Account</h3>
+        <button class="icon-close" onclick="closeAccountModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="small muted">Select a user to sign in as, or register a new user. Each user can connect their own personal Google Drive in addition to the Master All-Users Google Drive.</p>
+        <div id="accountUsersList" class="account-users-list"></div>
+        <hr style="border:none;border-top:1px solid var(--line-subtle);" />
+        <h4 style="color:var(--bb-green);">Sign Up — Create New User Account</h4>
+        <form id="registerUserForm" style="display:flex;flex-direction:column;gap:10px;">
+          <input type="text" id="regName" class="text-input" placeholder="Full Name" required />
+          <select id="regLevel" class="text-input" required>
+            <option value="SUSER">1. SUSER</option>
+            <option value="MEMBER">2. MEMBER</option>
+            <option value="LEVEL 01">3. LEVEL 01</option>
+            <option value="LEVEL 02">4. LEVEL 02</option>
+            <option value="LEVEL 03">5. LEVEL 03</option>
+            <option value="LEVEL 04">6. LEVEL 04</option>
+            <option value="LEVEL 05">7. LEVEL 05</option>
+            <option value="LEVEL 06">8. LEVEL 06</option>
+            <option value="Director">9. Director</option>
+            <option value="Investor">10. Investor</option>
+          </select>
+          <input type="tel" id="regWhatsapp" class="text-input" placeholder="WhatsApp / Mobile No (optional if Email given)" />
+          <input type="email" id="regEmail" class="text-input" placeholder="Email Address (optional if Mobile given)" />
+          <button type="submit" class="btn btn-green">Sign Up & Sign In</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dual Google Drive & PC Storage Modal -->
+  <div class="modal-backdrop hidden" id="driveModal" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide border-green-red">
+      <div class="modal-header">
+        <h3>Dual Google Drive Storage Settings</h3>
+        <button class="icon-close" onclick="closeDriveModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <!-- Shared Google OAuth Client ID -->
+        <div class="client-id-bar">
+          <label class="field-label" style="flex:1;">
+            Google OAuth Client ID (for Direct Cloud API connections below)
+            <input type="text" id="googleClientIdInput" placeholder="xxx.apps.googleusercontent.com" />
+          </label>
+        </div>
+
+        <!-- SECTION 1: ALL USERS MASTER GOOGLE DRIVE -->
+        <div class="storage-option-box border-green-red">
+          <div class="card-header-row">
+            <h4>1. All Users' Master Google Drive (USER DATA)</h4>
+            <span class="badge-green" id="modalMasterStatus">Folder Linked</span>
+          </div>
+          <p class="small muted">
+            <strong>ALL users'</strong> profiles, posts, comments, likes, network, and uploaded media are targeted to your Google Drive folder as <strong>USER DATA.json</strong> + <strong>USER DATA - media</strong>:
+            <br />
+            <a href="https://drive.google.com/drive/folders/1_uqBvoGh7iSodBQX0x8x7woOicn4HqNi?usp=sharing" target="_blank" rel="noopener" style="color:var(--bb-green);font-weight:700;word-break:break-all;">
+              https://drive.google.com/drive/folders/1_uqBvoGh7iSodBQX0x8x7woOicn4HqNi?usp=sharing
+            </a>
+          </p>
+          <div id="detectedDriveContainer" class="detected-paths"></div>
+          <label class="field-label">Master Google Drive Desktop / PC Folder Path
+            <div class="input-row">
+              <input type="text" id="storageDirInput" placeholder="e.g. G:\My Drive\USER DATA" />
+              <button class="btn btn-green" onclick="saveStorageDirectory()">Save Master Folder</button>
+            </div>
+          </label>
+          <p class="small muted" id="storageDirStatus"></p>
+
+          <div class="drive-api-actions">
+            <button class="btn btn-green" onclick="connectMasterGoogleDriveApi()">Connect Master Google Drive (Cloud)</button>
+            <button class="btn btn-outline-green" onclick="syncMasterToDrive()">Push USER DATA to Drive</button>
+            <button class="btn btn-outline-red" onclick="pullMasterFromDrive()">Load USER DATA from Drive</button>
+            <a class="btn btn-outline-green" id="openMasterDriveLink" href="https://drive.google.com/drive/folders/1_uqBvoGh7iSodBQX0x8x7woOicn4HqNi?usp=sharing" target="_blank" rel="noopener">Open USER DATA Folder</a>
+          </div>
+          <p class="small muted" id="masterDriveApiStatus">Target Folder ID: 1_uqBvoGh7iSodBQX0x8x7woOicn4HqNi (Connect Cloud API or sync via Google Drive Desktop).</p>
+        </div>
+
+        <!-- SECTION 2: CURRENT USER'S OWN PERSONAL GOOGLE DRIVE -->
+        <div class="storage-option-box border-red-green">
+          <div class="card-header-row">
+            <h4>2. <span id="modalPersonalUserTitle">My</span> Own Personal Google Drive (Optional)</h4>
+            <span class="badge-red" id="modalPersonalStatus">Not Connected</span>
+          </div>
+          <p class="small muted">
+            If <strong><span id="modalPersonalUserName">this user</span></strong> connects their own Google Drive, all of their own posts, profile, comments, and uploaded media are <strong>also saved directly to their own Google Drive</strong>!
+          </p>
+          <label class="field-label">Personal Google Drive Desktop / PC Folder Path
+            <div class="input-row">
+              <input type="text" id="personalDirInput" placeholder="e.g. G:\My Drive\BANGLA BOOK - My Personal Data" />
+              <button class="btn btn-red" onclick="savePersonalDirectory()">Connect My Folder</button>
+              <button class="btn btn-outline-red" onclick="disconnectPersonalDirectory()">Disconnect</button>
+            </div>
+          </label>
+          <p class="small muted" id="personalDirStatus"></p>
+
+          <div class="drive-api-actions">
+            <button class="btn btn-red" onclick="connectPersonalGoogleDriveApi()">Connect My Own Google Drive (Cloud)</button>
+            <button class="btn btn-outline-green" onclick="syncPersonalToDrive()">Push My Data to My Drive</button>
+            <a class="btn btn-outline-red" id="openPersonalDriveLink" href="https://drive.google.com" target="_blank" rel="noopener">Open My Drive</a>
+          </div>
+          <p class="small muted" id="personalDriveApiStatus">Personal Cloud API: Not connected yet.</p>
+        </div>
+
+        <!-- Backups -->
+        <div class="backup-row">
+          <a class="btn btn-outline-green" href="/api/export" download="USER DATA.json">Download USER DATA.json</a>
+          <a class="btn btn-outline-red" id="exportPersonalLink" href="/api/export-personal">Download My Personal JSON</a>
+          <label class="btn btn-outline-green" style="cursor:pointer;">
+            Import All-Users JSON
+            <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Profile Modal -->
+  <div class="modal-backdrop hidden" id="editProfileModal" role="dialog" aria-modal="true">
+    <div class="modal-card border-red-green">
+      <div class="modal-header">
+        <h3>Edit OWN Profile</h3>
+        <button class="icon-close" onclick="closeEditProfileModal()">&times;</button>
+      </div>
+      <form id="editProfileForm" class="modal-body">
+        <label class="field-label">Full Name
+          <input type="text" id="editName" required />
+        </label>
+        <label class="field-label">Username
+          <input type="text" id="editUsername" required />
+        </label>
+        <label class="field-label">Headline
+          <input type="text" id="editHeadline" />
+        </label>
+        <label class="field-label">Bio
+          <textarea id="editBio" rows="3"></textarea>
+        </label>
+        <label class="field-label">Location
+          <input type="text" id="editLocation" />
+        </label>
+        <label class="field-label">WhatsApp No (for Chat)
+          <input type="tel" id="editWhatsapp" placeholder="e.g. +8801XXXXXXXXX" />
+        </label>
+        <label class="field-label">Telegram Username (for Chat)
+          <input type="text" id="editTelegram" placeholder="e.g. your_telegram_username (without @)" />
+        </label>
+        <label class="field-label">X (Twitter) Username (for Chat)
+          <input type="text" id="editXHandle" placeholder="e.g. your_x_username (without @)" />
+        </label>
+        <label class="field-label">Instagram Username or URL (for Chat)
+          <input type="text" id="editInstagramHandle" placeholder="e.g. your_instagram_username" />
+        </label>
+        <label class="field-label">Facebook Username or URL (for Chat)
+          <input type="text" id="editFacebookHandle" placeholder="e.g. your.facebook.username or https://facebook.com/..." />
+        </label>
+        <div class="storage-option-box border-green-red" style="gap:8px;">
+          <h4 style="color:var(--bb-green);">🔒 Privacy Controls (Hidden by Default)</h4>
+          <label class="toggle-row">
+            <span>Make my Email Address visible to all users</span>
+            <input type="checkbox" id="editShowEmail" />
+          </label>
+          <label class="toggle-row">
+            <span>Make my Mobile / WhatsApp No visible to all users</span>
+            <input type="checkbox" id="editShowMobile" />
+          </label>
+        </div>
+        <label class="field-label">Profile Photo
+          <input type="file" id="editAvatarFile" accept="image/*" />
+        </label>
+        <label class="field-label">Cover Photo
+          <input type="file" id="editCoverFile" accept="image/*" />
+        </label>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-outline-red" onclick="closeEditProfileModal()">Cancel</button>
+          <button type="submit" class="btn btn-green">Save Profile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Friends Directory Modal (WhatsApp / Facebook Style) -->
+  <div class="modal-backdrop hidden" id="addContactModal" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide border-green-red">
+      <div class="modal-header">
+        <h3>Add Friends — All BANGLA BOOK Users</h3>
+        <button class="icon-close" onclick="closeAddContactModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input
+          type="text"
+          id="addFriendSearchInput"
+          class="text-input"
+          placeholder="Search users by name, @username, role, or location..."
+          oninput="renderAddFriendsDirectory()"
+        />
+        <div id="allUsersFriendList" class="friend-directory-list"></div>
+
+        <details class="new-friend-details">
+          <summary class="new-friend-summary">+ Invite / Register a New Person Not Listed Above</summary>
+          <form id="addContactForm" style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
+            <p class="small muted">Rule: Max 10 new members/day • Each Email & 11-digit Mobile No can be added only once (5 TK per approved member).</p>
+            <label class="field-label">Friend's Full Name
+              <input type="text" id="contactName" placeholder="e.g. Mahmudul Hasan" required />
+            </label>
+            <label class="field-label">Email Address (Unique)
+              <input type="email" id="contactEmail" placeholder="e.g. friend@gmail.com" required />
+            </label>
+            <label class="field-label">WhatsApp / 11-Digit Mobile No (Unique)
+              <input type="tel" id="contactWhatsapp" placeholder="e.g. +8801XXXXXXXXX or 01XXXXXXXXX" required />
+            </label>
+            <label class="field-label">Role / Title
+              <input type="text" id="contactRole" placeholder="e.g. Designer, Student, Business Owner" />
+            </label>
+            <label class="field-label">Location
+              <input type="text" id="contactLocation" placeholder="e.g. Dhaka, Bangladesh" />
+            </label>
+            <div class="modal-footer-actions">
+              <button type="submit" class="btn btn-green">Create & Add Friend</button>
+            </div>
+          </form>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true">
+    <div class="modal-card border-green-red">
+      <div class="modal-header">
+        <h3>BANGLA BOOK Settings</h3>
+        <button class="icon-close" onclick="closeSettingsModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-section border-green-red">
+          <h4>Quick Controls</h4>
+          <button class="btn btn-green full-width" id="driveStatusBtn" onclick="closeSettingsModal(); openDriveModal();" style="justify-content:center;gap:8px;">
+            <span class="status-dot" id="driveStatusDot" style="background:#ffffff;"></span>
+            <span id="driveStatusLabel">Google Drive</span>
+          </button>
+          <div class="settings-btn-grid">
+            <button class="btn btn-outline-green" onclick="closeSettingsModal(); openEditProfileModal();">Edit OWN Profile</button>
+            <button class="btn btn-outline-red" onclick="closeSettingsModal(); openAccountModal();">Switch / Create Account</button>
+            <button class="btn btn-outline-green" onclick="closeSettingsModal(); openAddContactModal();">+ Add Friend</button>
+            <button class="btn btn-outline-red" onclick="closeSettingsModal(); openSocialModal();">Connect Socials</button>
+          </div>
+          <button class="btn btn-outline-green full-width" onclick="closeSettingsModal(); openIncomePolicyPage();">
+            Open POWER (Income Policy)
+          </button>
+        </div>
+
+        <div class="settings-section border-red-green">
+          <h4>Preferences</h4>
+          <label class="toggle-row">
+            <span>Show Drive Sync Badges on Posts</span>
+            <input type="checkbox" id="prefShowDriveBadges" checked onchange="saveSettingsPrefs()" />
+          </label>
+          <label class="toggle-row">
+            <span>Auto-Sync to Connected Google Drive on Every Action</span>
+            <input type="checkbox" id="prefAutoSyncDrive" checked onchange="saveSettingsPrefs()" />
+          </label>
+          <label class="field-label">Default FEED Filter
+            <select id="prefDefaultFilter" class="text-input" onchange="saveSettingsPrefs()">
+              <option value="all">All Posts</option>
+              <option value="media">Media & Files</option>
+              <option value="network">My Friends / Network</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="modal-footer-actions">
+          <button class="btn btn-green" onclick="closeSettingsModal()">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Connect Social Accounts Modal -->
+  <div class="modal-backdrop hidden" id="socialConnectModal" role="dialog" aria-modal="true">
+    <div class="modal-card border-green-red">
+      <div class="modal-header">
+        <h3>Connect Social Accounts</h3>
+        <button class="icon-close" onclick="closeSocialModal()">&times;</button>
+      </div>
+      <form id="socialConnectForm" class="modal-body">
+        <p class="small muted">Link your Facebook, Instagram, and LinkedIn profiles to your BANGLA BOOK OWN page (saved to your USER DATA).</p>
+        <label class="field-label">Facebook Profile / Page URL
+          <input type="url" id="socialFacebookInput" placeholder="https://facebook.com/yourprofile" />
+        </label>
+        <label class="field-label">Instagram Profile URL
+          <input type="url" id="socialInstagramInput" placeholder="https://instagram.com/yourhandle" />
+        </label>
+        <label class="field-label">LinkedIn Profile URL
+          <input type="url" id="socialLinkedInInput" placeholder="https://linkedin.com/in/yourprofile" />
+        </label>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-outline-red" onclick="closeSocialModal()">Cancel</button>
+          <button type="submit" class="btn btn-green">Save Connections</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Share Post Modal -->
+  <div class="modal-backdrop hidden" id="shareModal" role="dialog" aria-modal="true">
+    <div class="modal-card border-red-green">
+      <div class="modal-header">
+        <h3>Share Post</h3>
+        <button class="icon-close" onclick="closeShareModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="small muted">Share directly to WhatsApp, Email, Facebook, LinkedIn, or repost to FEED.</p>
+        <div class="share-external-grid">
+          <button class="social-btn social-wa" onclick="sharePostToWhatsApp()">Share to WhatsApp</button>
+          <button class="social-btn social-em" onclick="sharePostToEmail()">Share via Email</button>
+          <button class="social-btn social-fb" onclick="sharePostToFacebook()">Share to Facebook</button>
+          <button class="social-btn social-li" onclick="sharePostToLinkedIn()">Share to LinkedIn</button>
+        </div>
+        <textarea id="shareNoteInput" rows="3" placeholder="Say something to repost on BANGLA BOOK FEED..."></textarea>
+        <div class="modal-footer-actions">
+          <button class="btn btn-outline-green" onclick="copyShareLink()">Copy Link</button>
+          <button class="btn btn-red" onclick="confirmShareRepost()">Share to FEED</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Own Post Modal -->
+  <div class="modal-backdrop hidden" id="editPostModal" role="dialog" aria-modal="true">
+    <div class="modal-card border-green-red">
+      <div class="modal-header">
+        <h3>Edit My Post</h3>
+        <button class="icon-close" onclick="closeEditPostModal()">&times;</button>
+      </div>
+      <form id="editPostForm" class="modal-body">
+        <p class="small muted">Edit your post text, remove attachments, or add new files. Changes are saved immediately to the Central Drive (USER DATA).</p>
+        <label class="field-label">Post Content
+          <textarea id="editPostContent" rows="4" placeholder="Update your post text..."></textarea>
+        </label>
+        <div id="editPostExistingMedia" class="attachment-preview hidden"></div>
+        <label class="field-label">Add More Photos / Videos / Audio / Files (Optional)
+          <input type="file" id="editPostNewFiles" multiple />
+        </label>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-outline-red" onclick="closeEditPostModal()">Cancel</button>
+          <button type="submit" class="btn btn-green">Save Changes to Central Drive</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Full Post / Media Viewer Modal -->
+  <div class="modal-backdrop hidden" id="viewPostModal" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide border-red-green">
+      <div class="modal-header">
+        <h3>View Post Details</h3>
+        <button class="icon-close" onclick="closeViewPostModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="viewPostBody"></div>
+    </div>
+  </div>
+
+  <!-- Persistent Login & Sign Up Screen Overlay (Wide 2-Column Responsive Layout) -->
+  <div class="login-overlay hidden" id="loginOverlay" role="dialog" aria-modal="true">
+    <div class="login-card border-green-red">
+      <div class="login-header-block">
+        <div class="login-brand">
+          <span class="bd-flag-animated" aria-label="Bangladesh Flag">
+            <span class="bd-flag-pole"></span>
+            <span class="bd-flag-cloth">
+              <span class="bd-flag-sun"></span>
+              <span class="bd-flag-shimmer"></span>
+            </span>
+          </span>
+          <h2>BANGLA <strong style="color:var(--bb-red);">BOOK</strong></h2>
+        </div>
+        <p class="small muted">
+          Login with your <strong>Email Address</strong> or <strong>11-digit Mobile No</strong> (with or without +88). You stay logged in across refreshes until you click Logout.
+        </p>
+      </div>
+
+      <div class="login-columns">
+        <!-- Left Column: Login -->
+        <div class="login-col border-green-red">
+          <h3 style="color:var(--bb-green);">Login</h3>
+          <form id="loginForm" class="login-form">
+            <label class="field-label">Email Address or Mobile No
+              <input type="text" id="loginEmail" placeholder="Email or 11-digit Mobile No (+88 or without)" required />
+            </label>
+            <label class="field-label">Password
+              <div class="password-input-wrap">
+                <input type="password" id="loginPassword" placeholder="Enter your password" />
+                <button type="button" class="eye-toggle-btn" onclick="togglePasswordVisibility('loginPassword', this)" title="Show / Hide Password">👁</button>
+              </div>
+            </label>
+            <p class="small" id="loginErrorMsg" style="color:var(--bb-red);font-weight:600;"></p>
+            <button type="submit" class="btn btn-green full-width">Login to BANGLA BOOK</button>
+          </form>
+        </div>
+
+        <!-- Right Column: Sign Up -->
+        <div class="login-col border-red-green">
+          <h3 style="color:var(--bb-red);">Sign Up New Account</h3>
+          <form id="signupFromLoginForm" class="login-form">
+            <label class="field-label">Name
+              <input type="text" id="signupName" placeholder="Enter your full name" required />
+            </label>
+            <label class="field-label">Select Level
+              <select id="signupLevel" class="text-input" required>
+                <option value="SUSER">1. SUSER</option>
+                <option value="MEMBER">2. MEMBER</option>
+                <option value="LEVEL 01">3. LEVEL 01</option>
+                <option value="LEVEL 02">4. LEVEL 02</option>
+                <option value="LEVEL 03">5. LEVEL 03</option>
+                <option value="LEVEL 04">6. LEVEL 04</option>
+                <option value="LEVEL 05">7. LEVEL 05</option>
+                <option value="LEVEL 06">8. LEVEL 06</option>
+                <option value="Director">9. Director</option>
+                <option value="Investor">10. Investor</option>
+              </select>
+            </label>
+            <label class="field-label">WhatsApp / Mobile No (Either Mobile or Email accepted)
+              <input type="tel" id="signupWhatsapp" placeholder="e.g. +8801XXXXXXXXX or 01XXXXXXXXX" />
+            </label>
+            <label class="field-label">Email Address (Either Email or Mobile accepted)
+              <input type="email" id="signupEmail" placeholder="Enter your email address" />
+            </label>
+            <label class="field-label">Create Password
+              <div class="password-input-wrap">
+                <input type="password" id="signupPassword" placeholder="Create a secure password" required />
+                <button type="button" class="eye-toggle-btn" onclick="togglePasswordVisibility('signupPassword', this)" title="Show / Hide Password">👁</button>
+              </div>
+            </label>
+            <p class="small" id="signupErrorMsg" style="color:var(--bb-red);font-weight:600;"></p>
+            <button type="submit" class="btn btn-red full-width">Sign Up & Login</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Panel Full-Page Overlay (Full-Screen Responsive Dashboard) -->
+  <div class="modal-backdrop admin-fullpage-backdrop hidden" id="adminModal" role="dialog" aria-modal="true">
+    <div class="modal-card admin-fullpage-card">
+      <div class="modal-header admin-fullpage-header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="bd-flag-animated" aria-label="Bangladesh Flag">
+            <span class="bd-flag-pole"></span>
+            <span class="bd-flag-cloth">
+              <span class="bd-flag-sun"></span>
+              <span class="bd-flag-shimmer"></span>
+            </span>
+          </span>
+          <h3 style="color:#ffffff;">BANGLA BOOK — Admin Control Panel</h3>
+        </div>
+        <button class="btn btn-red" onclick="closeAdminModal()">✕ Close Admin Panel</button>
+      </div>
+      <div class="modal-body admin-fullpage-body">
+        <!-- Admin Login View -->
+        <form id="adminLoginForm" style="display:flex;flex-direction:column;gap:10px;">
+          <p class="small muted">Sign in with Admin credentials to review, edit, delete, restrict, block, or ban users & posts.</p>
+          <label class="field-label">Admin Email
+            <input type="email" id="adminEmailInput" placeholder="Enter admin email" required />
+          </label>
+          <label class="field-label">Admin Password
+            <div class="password-input-wrap">
+              <input type="password" id="adminPasswordInput" placeholder="Enter admin password" required />
+              <button type="button" class="eye-toggle-btn" onclick="togglePasswordVisibility('adminPasswordInput', this)" title="Show / Hide Password">👁</button>
+            </div>
+          </label>
+          <p class="small" id="adminErrorMsg" style="color:var(--bb-red);font-weight:600;"></p>
+          <button type="submit" class="btn btn-red full-width">Unlock Admin Panel</button>
+        </form>
+
+        <!-- Admin Unlocked Full Dashboard -->
+        <div id="adminUsersSection" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card-header-row" style="flex-wrap:wrap;gap:8px;">
+            <div class="filter-pills">
+              <button type="button" class="pill active" id="adminTabUsers" onclick="switchAdminTab('users')">All Users (<span id="adminUsersCount">0</span>)</button>
+              <button type="button" class="pill" id="adminTabPosts" onclick="switchAdminTab('posts')">All Posts (<span id="adminPostsCount">0</span>)</button>
+              <button type="button" class="pill" id="adminTabPayment" onclick="switchAdminTab('payment')">💰 PAYMENT URLS (<span id="adminPendingPostsCount">0</span>)</button>
+              <button type="button" class="pill" id="adminTabAi" onclick="switchAdminTab('ai')">🤖 ANWAR AI Review (<span id="adminAiCount">0</span>)</button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a class="btn btn-outline-green small" href="/api/export" download="USER DATA.json">Export USER DATA</a>
+              <button type="button" class="btn btn-outline-red small" onclick="logoutAdmin()">Admin Logout</button>
+            </div>
+          </div>
+
+          <input type="text" id="adminSearchInput" class="text-input" placeholder="Search users or posts in Admin Panel..." oninput="renderAdminDashboard()" />
+
+          <!-- Admin Inline Approve POWER Balance & Points (BDT, USD & Points — Admin Only) -->
+          <div id="adminWalletBox" class="storage-option-box border-green-red hidden">
+            <div class="card-header-row">
+              <h4 id="adminWalletTitle">Approve POWER Balance & Points</h4>
+              <button type="button" class="icon-close" onclick="closeAdminWalletBox()">&times;</button>
+            </div>
+            <form id="adminWalletForm" class="admin-responsive-grid-3">
+              <input type="hidden" id="adminWalletUserId" />
+              <label class="field-label">Action Mode
+                <select id="adminWalletMode" class="text-input">
+                  <option value="add">Add to Balance / Points (+)</option>
+                  <option value="set">Set Exact Balance / Points (=)</option>
+                </select>
+              </label>
+              <label class="field-label">BDT Amount (৳)
+                <input type="number" step="0.01" id="adminWalletBdt" value="0" required />
+              </label>
+              <label class="field-label">Points (⭐)
+                <input type="number" step="1" id="adminWalletPoints" value="0" required />
+              </label>
+              <label class="field-label">USD Amount ($)
+                <input type="number" step="0.01" id="adminWalletUsd" value="0" required />
+              </label>
+              <label class="field-label" style="grid-column:span 2;">Admin Approval Note
+                <input type="text" id="adminWalletNote" placeholder="e.g. Approved daily work points & income" />
+              </label>
+              <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;gap:8px;">
+                <button type="button" class="btn btn-outline-red" onclick="closeAdminWalletBox()">Cancel</button>
+                <button type="submit" class="btn btn-green">Approve & Save BDT / Points</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Admin Inline Edit User Form -->
+          <div id="adminEditUserBox" class="storage-option-box border-green-red hidden">
+            <div class="card-header-row">
+              <h4>Edit User Data</h4>
+              <button type="button" class="icon-close" onclick="closeAdminEditUser()">&times;</button>
+            </div>
+            <form id="adminEditUserForm" class="admin-responsive-grid-2">
+              <input type="hidden" id="adminEditUserId" />
+              <label class="field-label">Full Name<input type="text" id="adminEditName" required /></label>
+              <label class="field-label">Email Address<input type="email" id="adminEditEmail" required /></label>
+              <label class="field-label">WhatsApp / Mobile<input type="text" id="adminEditWhatsapp" /></label>
+              <label class="field-label">Location<input type="text" id="adminEditLocation" /></label>
+              <label class="field-label" style="grid-column:1 / -1;">Headline / Role<input type="text" id="adminEditHeadline" /></label>
+              <label class="field-label" style="grid-column:1 / -1;">Bio<textarea id="adminEditBio" rows="2"></textarea></label>
+              <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;gap:8px;">
+                <button type="button" class="btn btn-outline-red" onclick="closeAdminEditUser()">Cancel</button>
+                <button type="submit" class="btn btn-green">Save User Changes</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Admin Review User Data Panel -->
+          <div id="adminReviewBox" class="storage-option-box border-red-green hidden">
+            <div class="card-header-row">
+              <h4 id="adminReviewTitle">User Data Review</h4>
+              <button type="button" class="icon-close" onclick="document.getElementById('adminReviewBox').classList.add('hidden')">&times;</button>
+            </div>
+            <div id="adminReviewContent" class="small"></div>
+          </div>
+
+          <div id="adminUsersList" class="friend-directory-list"></div>
+          <div id="adminPostsList" class="friend-directory-list hidden"></div>
+          <div id="adminPaymentSection" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="storage-option-box border-green-red">
+              <h4 style="color:var(--bb-green);">💰 PAYMENT URLS — Official Rate Sheet (Admin Approval Only)</h4>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:0.78rem;">
+                <span class="tag-green">1 Like (Not Own) = 10 Pts = 0.01 TK</span>
+                <span class="tag-green">1 Comment (Own Counted) = 10 Pts = 0.01 TK</span>
+                <span class="tag-green">1 Share = 10 Pts = 0.01 TK</span>
+                <span class="tag-red">1 Member Add = 5 TK (Max 10/day)</span>
+                <span class="tag-green">1 Reel = 10 TK</span>
+                <span class="tag-green">1 Content Post = 10 TK</span>
+                <span class="tag-green">1 Picture = 1 TK</span>
+                <span class="tag-red">1 Course Complete = 1000 TK</span>
+                <span class="tag-red">1 Training Complete = 1000 TK</span>
+                <span class="tag-green">Teaching Content = 350 TK</span>
+                <span class="tag-red">Eng./Med Content = 500 TK</span>
+              </div>
+            </div>
+
+            <form id="adminPaymentUrlsForm" class="storage-option-box border-red-green admin-responsive-grid-3">
+              <label class="field-label" style="grid-column:1 / -1;">Select User to Review & Pay
+                <select id="payUserSelect" class="text-input" onchange="prefillPaymentCalculatorForUser()"></select>
+              </label>
+              <label class="field-label">Likes (10 Pts = 0.01 TK)<input type="number" min="0" id="payLikes" value="0" oninput="recalcPaymentTotal()" /></label>
+              <label class="field-label">Comments (10 Pts = 0.01 TK)<input type="number" min="0" id="payComments" value="0" oninput="recalcPaymentTotal()" /></label>
+              <label class="field-label">Shares (10 Pts = 0.01 TK)<input type="number" min="0" id="payShares" value="0" oninput="recalcPaymentTotal()" /></label>
+              <label class="field-label">Members Added (×5 TK)<input type="number" min="0" id="payMembers" value="0" oninput="recalcPaymentTotal()" /></label>
+              <label class="field-label">Reels (×10 TK)<input type="number" min="0" id="payReels" value="0" oninput="recalcPaymentTotal()" /></label>
+              <label class="field-label">Content Posts (×10 TK)<input type="number" min="0" id="payContent" value="0" oninput="recalcPaymentTotal()" /></label>
+              <label class="field-label">Pictures (×1 TK)<input type="number" min="0" id="payPictures" value="0" oninput="recalcPaymentTotal()" /></label>
+              <label class="field-label">Course Complete (×1000 TK)<input type="number" min="0" id="payCourse" value="0" oninput="recalcPaymentTotal()" /></label>
+              <label class="field-label">Training Complete (×1000 TK)<input type="number" min="0" id="payTraining" value="0" oninput="recalcPaymentTotal()" /></label>
+              <label class="field-label">Teaching Content (×350 TK)<input type="number" min="0" id="payTeaching" value="0" oninput="recalcPaymentTotal()" /></label>
+              <label class="field-label">Eng./Med Content (×500 TK)<input type="number" min="0" id="payEngMed" value="0" oninput="recalcPaymentTotal()" /></label>
+              <label class="field-label">USD Bonus ($)<input type="number" step="0.01" min="0" id="payUsdBonus" value="0" oninput="recalcPaymentTotal()" /></label>
+              <label class="field-label">Approval Note<input type="text" id="payNote" placeholder="Approved by Admin" /></label>
+              <div style="grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-top:6px;border-top:1px solid var(--line-subtle);">
+                <strong style="font-size:1.05rem;color:var(--bb-green);" id="payLiveTotal">Total to Approve: ৳0.00 BDT | $0.00 USD</strong>
+                <button type="submit" class="btn btn-green">Approve Payment & Publish to User Top Bar</button>
+              </div>
+            </form>
+
+            <div>
+              <h4 style="color:var(--bb-red);margin-bottom:6px;">Pending User Posts for Review & Publish</h4>
+              <div id="adminPendingPostsList" class="friend-directory-list"></div>
+            </div>
+
+            <div>
+              <h4 style="color:var(--bb-green);margin-bottom:6px;">🔄 Points → TK Conversion History (Admin Approval)</h4>
+              <div id="adminRedemptionHistoryList" class="friend-directory-list"></div>
+            </div>
+
+            <div>
+              <h4 style="color:var(--bb-green);margin-bottom:6px;">Recent Approved Payments</h4>
+              <div id="adminPaymentLedgerList" class="friend-directory-list"></div>
+            </div>
+          </div>
+          <div id="adminAiList" class="friend-directory-list hidden"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Facebook-Style Messenger Modal (Built-In Live Chat + WhatsApp, Telegram, Facebook, X, Instagram) -->
+  <div class="modal-backdrop hidden" id="chatModal" role="dialog" aria-modal="true">
+    <div class="modal-card messenger-modal-card border-green-red">
+      <div class="modal-header" style="background:#005A3C;border-bottom:3px solid var(--bb-red);">
+        <h3 style="color:#ffffff;">💬 BANGLA BOOK Messenger</h3>
+        <button class="icon-close" onclick="closeChatModal()">&times;</button>
+      </div>
+      <div class="messenger-layout">
+        <!-- Left Contacts Sidebar -->
+        <div class="messenger-sidebar">
+          <input type="text" id="chatSearchInput" class="text-input" placeholder="Search Messenger contacts..." oninput="renderChatUsersList()" />
+          <div id="chatUsersList" class="messenger-contacts-list"></div>
+        </div>
+
+        <!-- Right Conversation Pane -->
+        <div class="messenger-thread-pane">
+          <div id="messengerThreadHeader" class="messenger-thread-header">
+            <span class="muted small">Select a person on the left to start chatting in BANGLA BOOK Messenger!</span>
+          </div>
+          <div id="messengerMessagesBox" class="messenger-messages-box">
+            <div class="empty-state">Choose any user to send real-time messages inside BANGLA BOOK or via WhatsApp / Telegram / Facebook / X / Instagram.</div>
+          </div>
+          <form id="messengerSendForm" class="messenger-input-bar hidden">
+            <button type="button" class="comment-bangla-btn" id="messengerBanglaBtn" onclick="toggleBanglaTyping()">EN</button>
+            <input type="text" id="messengerTextInput" placeholder="Write a message (English or বাংলা)..." onkeydown="window.banglaTyping.handleBanglaPhoneticKeydown(event)" required />
+            <button type="submit" class="btn btn-green">Send</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- User Points, Redeem to TK & Withdrawal Modal -->
+  <div class="modal-backdrop hidden" id="pointsModal" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide border-green-red">
+      <div class="modal-header" style="background:#005A3C;border-bottom:3px solid var(--bb-red);">
+        <h3 style="color:#ffffff;">⭐ My Points, Redeem to TK & Withdrawal</h3>
+        <button class="icon-close" onclick="closePointsModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="policy-stats-banner border-red-green">
+          <div>
+            <strong>1 Like / 1 Comment / 1 Share = 10 Points = 0.01 TK</strong>
+            <div class="small muted">Points convert to TK when you click Redeem (converted points are deducted automatically).</div>
+          </div>
+          <div class="policy-stats-pills">
+            <span class="tag-red" id="modalPointsTotal">⭐ 0 Points</span>
+            <span class="tag-green" id="modalBdtTotal">৳0.00 BDT</span>
+          </div>
+        </div>
+
+        <form id="redeemPointsForm" class="storage-option-box border-green-red">
+          <h4 style="color:var(--bb-green);">Redeem Points to TK (Top Bar Balance)</h4>
+          <div class="input-row">
+            <input type="number" id="redeemPointsInput" min="10" step="10" placeholder="Enter points to redeem (min 10)" required />
+            <button type="button" class="btn btn-outline-green" onclick="fillMaxRedeemPoints()">All</button>
+            <button type="submit" class="btn btn-green">Redeem to TK</button>
+          </div>
+          <p class="small muted" id="redeemPreviewText">10 Points = ৳0.01 BDT • Conversion is sent to Admin Panel for approval.</p>
+        </form>
+
+        <div class="storage-option-box border-red-green">
+          <h4 style="color:var(--bb-red);">Withdraw TK — Send SMS / WhatsApp to Admin (+8801758871568)</h4>
+          <p class="small muted">Click below to send your withdrawal request SMS or WhatsApp directly to Admin (+8801758871568).</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a id="withdrawSmsBtn" class="btn btn-red" href="sms:+8801758871568">
+              📩 Send Withdrawal SMS (+8801758871568)
+            </a>
+            <a id="withdrawWaBtn" class="btn social-wa" href="https://wa.me/8801758871568" target="_blank" rel="noopener">
+              💬 Withdraw via WhatsApp (+8801758871568)
+            </a>
+          </div>
+        </div>
+
+        <div>
+          <h4 style="color:var(--bb-green);margin-bottom:6px;">My Conversion History</h4>
+          <div id="myRedemptionsList" class="friend-directory-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="bangla-typing.js"></script>
+  <script src="drive.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
