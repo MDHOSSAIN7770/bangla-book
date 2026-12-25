@@ -468,6 +468,29 @@ function normalizeData(raw) {
     raw.redemptionHistory = Array.isArray(raw.redemptionHistory) ? raw.redemptionHistory : [];
     raw.messages = Array.isArray(raw.messages) ? raw.messages : [];
     raw.marketingSubmissions = Array.isArray(raw.marketingSubmissions) ? raw.marketingSubmissions : [];
+    raw.anwarSchedule = Array.isArray(raw.anwarSchedule) ? raw.anwarSchedule : [];
+    raw.anwarSchedulerConfig =
+      raw.anwarSchedulerConfig && typeof raw.anwarSchedulerConfig === 'object'
+        ? {
+            enabled: raw.anwarSchedulerConfig.enabled !== false,
+            intervalMinutes: Math.min(Math.max(15, Number(raw.anwarSchedulerConfig.intervalMinutes) || 60), 1440),
+            startHour: Math.min(Math.max(0, Number(raw.anwarSchedulerConfig.startHour) || 0), 23),
+            endHour: Math.min(Math.max(0, Number(raw.anwarSchedulerConfig.endHour ?? 23)), 23),
+            loopQueue: raw.anwarSchedulerConfig.loopQueue !== false,
+            lastPostedAt: raw.anwarSchedulerConfig.lastPostedAt || '',
+            lastStatus: raw.anwarSchedulerConfig.lastStatus || '',
+            totalPosted: Number(raw.anwarSchedulerConfig.totalPosted) || 0,
+          }
+        : {
+            enabled: true,
+            intervalMinutes: 60, // Default: 1 SMS / Post per hour
+            startHour: 0,
+            endHour: 23,
+            loopQueue: true,
+            lastPostedAt: '',
+            lastStatus: '',
+            totalPosted: 0,
+          };
     raw.botQueue = Array.isArray(raw.botQueue) ? raw.botQueue : [];
     raw.botConfig =
       raw.botConfig && typeof raw.botConfig === 'object'
@@ -2078,6 +2101,17 @@ function buildAdminOverview(data) {
     reviewQueue: Array.isArray(data.adminReviewQueue) ? data.adminReviewQueue : [],
     paymentLedger: Array.isArray(data.paymentLedger) ? data.paymentLedger : [],
     redemptionHistory: Array.isArray(data.redemptionHistory) ? data.redemptionHistory : [],
+    anwarSchedule: Array.isArray(data.anwarSchedule) ? data.anwarSchedule : [],
+    anwarSchedulerConfig: data.anwarSchedulerConfig || {
+      enabled: true,
+      intervalMinutes: 60,
+      startHour: 0,
+      endHour: 23,
+      loopQueue: true,
+      lastPostedAt: '',
+      lastStatus: '',
+      totalPosted: 0,
+    },
     botQueue: Array.isArray(data.botQueue) ? data.botQueue : [],
     botConfig: data.botConfig || {
       enabled: true,
@@ -2736,6 +2770,253 @@ function maybeRunScheduledBot() {
 }
 setTimeout(maybeRunScheduledBot, 30 * 1000);
 setInterval(maybeRunScheduledBot, 60 * 60 * 1000);
+
+// =====================================================================
+// ANWAR AI HOURLY AUTO-POST / SMS SCHEDULER (Admin Configurable)
+// =====================================================================
+const ANWAR_DEFAULT_MESSAGES = [
+  '📩 মনে রাখবেন, অনলাইন থেকে টাকা আয় করা একটি মাইন্ড গেম! প্রতিদিন শিখুন ও কাজ করুন।\n🌐 www.massbd.org | 📞 +8801758871568 #BanglaBook #AnwarAI',
+  '📚 ঘরে বসে আপনার দক্ষতা বাড়ান — HSC, O/A Level, IELTS, Phonetics ও অনলাইন কোর্স!\n🌐 www.massbd.org | 📞 +8801758871568 #MASSBD #Education',
+  '⚡ প্রতিদিন অন্যের পোস্টে Like, Comment ও Share করে পয়েন্ট আয় করুন এবং POWER থেকে BDT-তে রিডিম করুন!\n#BanglaBook #EarnOnline',
+  '💼 জিরো ইনভেস্টমেন্ট বা ইনভেস্টমেন্টসহ মাত্র ৪৮ ঘণ্টায় আপনার অনলাইন বিজনেস সেটআপ করুন!\n📞 WhatsApp: +8801758871568 #Business #MASSBD',
+];
+
+function publishAnwarAiEntry(data, { text, type = 'sms', scheduleItem = null, trigger = 'scheduled' }) {
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return null;
+
+  const adminUser =
+    data.users.find((u) => String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) ||
+    data.users[0];
+  const nowIso = new Date().toISOString();
+  const postId = `post-anwar-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const prefix = type === 'sms' ? '📩 ANWAR AI SMS\n\n' : '🤖 ANWAR AI POST\n\n';
+  const finalContent = cleanText.startsWith('📩 ANWAR AI') || cleanText.startsWith('🤖 ANWAR AI')
+    ? cleanText
+    : `${prefix}${cleanText}`;
+
+  const newPost = {
+    id: postId,
+    authorId: adminUser ? adminUser.id : 'anwar-ai',
+    authorName: type === 'sms' ? 'ANWAR AI • SMS' : 'ANWAR AI (Admin)',
+    authorUsername: '@anwar_ai',
+    authorColor: '#1D4ED8',
+    authorAvatar: (adminUser && adminUser.avatar) || '',
+    content: finalContent,
+    media: [],
+    likes: 0,
+    dislikes: 0,
+    likedBy: [],
+    dislikedBy: [],
+    shares: 0,
+    sharedBy: [],
+    comments: [],
+    approvalStatus: 'approved',
+    isAnwarAiPost: true,
+    anwarPostType: type,
+    createdAt: nowIso,
+    approvedAt: nowIso,
+  };
+  data.posts.unshift(newPost);
+
+  if (scheduleItem) {
+    scheduleItem.status = 'posted';
+    scheduleItem.postedAt = nowIso;
+    scheduleItem.publishedPostId = postId;
+  }
+
+  data.anwarSchedulerConfig = data.anwarSchedulerConfig || {
+    enabled: true,
+    intervalMinutes: 60,
+    startHour: 0,
+    endHour: 23,
+    loopQueue: true,
+    lastPostedAt: '',
+    lastStatus: '',
+    totalPosted: 0,
+  };
+  data.anwarSchedulerConfig.lastPostedAt = nowIso;
+  data.anwarSchedulerConfig.totalPosted = (Number(data.anwarSchedulerConfig.totalPosted) || 0) + 1;
+  data.anwarSchedulerConfig.lastStatus = `Posted 1 ${type.toUpperCase()} (${trigger}) at ${new Date(nowIso).toLocaleTimeString()}`;
+  data.updatedAt = nowIso;
+  return newPost;
+}
+
+function isWithinActiveHours(hour, startHour, endHour) {
+  if (startHour <= endHour) return hour >= startHour && hour <= endHour;
+  return hour >= startHour || hour <= endHour;
+}
+
+function maybeRunAnwarScheduler() {
+  try {
+    const data = readData();
+    const cfg = data.anwarSchedulerConfig || {};
+    if (cfg.enabled === false) return;
+
+    const now = new Date();
+    const nowMs = now.getTime();
+    const startHour = Number(cfg.startHour ?? 0);
+    const endHour = Number(cfg.endHour ?? 23);
+    if (!isWithinActiveHours(now.getHours(), startHour, endHour)) return;
+
+    data.anwarSchedule = Array.isArray(data.anwarSchedule) ? data.anwarSchedule : [];
+
+    // 1) Check exact date/time scheduled items first (only 1 per tick)
+    const dueExact = data.anwarSchedule.find(
+      (item) =>
+        item.status === 'pending' &&
+        item.scheduledAt &&
+        new Date(item.scheduledAt).getTime() <= nowMs
+    );
+    if (dueExact) {
+      publishAnwarAiEntry(data, {
+        text: dueExact.text,
+        type: dueExact.type || 'sms',
+        scheduleItem: dueExact,
+        trigger: 'scheduled-time',
+      });
+      writeData(data);
+      return;
+    }
+
+    // 2) Otherwise enforce interval (default 60 min = 1 SMS/post per hour)
+    const intervalMs = Math.max(15, Number(cfg.intervalMinutes) || 60) * 60 * 1000;
+    const lastMs = cfg.lastPostedAt ? new Date(cfg.lastPostedAt).getTime() : 0;
+    if (lastMs && nowMs - lastMs < intervalMs) return;
+
+    // Pick next pending item without a future exact time
+    const nextQueued = data.anwarSchedule.find(
+      (item) =>
+        item.status === 'pending' &&
+        (!item.scheduledAt || new Date(item.scheduledAt).getTime() <= nowMs)
+    );
+    if (nextQueued) {
+      publishAnwarAiEntry(data, {
+        text: nextQueued.text,
+        type: nextQueued.type || 'sms',
+        scheduleItem: nextQueued,
+        trigger: 'hourly-queue',
+      });
+      writeData(data);
+      return;
+    }
+
+    // 3) If loopQueue is enabled and no pending items exist, rotate built-in or previously posted messages
+    if (cfg.loopQueue !== false) {
+      const idx = (Number(cfg.totalPosted) || 0) % ANWAR_DEFAULT_MESSAGES.length;
+      const pool = data.anwarSchedule.length > 0 ? data.anwarSchedule.map((i) => ({ text: i.text, type: i.type || 'sms' })) : null;
+      const chosen = pool
+        ? pool[(Number(cfg.totalPosted) || 0) % pool.length]
+        : { text: ANWAR_DEFAULT_MESSAGES[idx], type: 'sms' };
+      publishAnwarAiEntry(data, {
+        text: chosen.text,
+        type: chosen.type,
+        trigger: 'hourly-auto',
+      });
+      writeData(data);
+    }
+  } catch (err) {
+    console.error('[ANWAR AI Scheduler] error:', err.message);
+  }
+}
+
+setTimeout(maybeRunAnwarScheduler, 20 * 1000);
+setInterval(maybeRunAnwarScheduler, 60 * 1000);
+
+app.post('/api/admin/anwar-schedule/config', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const body = req.body || {};
+  data.anwarSchedulerConfig = {
+    ...(data.anwarSchedulerConfig || {}),
+    enabled: Boolean(body.enabled),
+    intervalMinutes: Math.min(Math.max(15, Number(body.intervalMinutes) || 60), 1440),
+    startHour: Math.min(Math.max(0, Number(body.startHour) || 0), 23),
+    endHour: Math.min(Math.max(0, Number(body.endHour ?? 23)), 23),
+    loopQueue: Boolean(body.loopQueue),
+  };
+  data.updatedAt = new Date().toISOString();
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.post('/api/admin/anwar-schedule', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const text = String((req.body && req.body.text) || '').trim();
+  const type = req.body && req.body.type === 'post' ? 'post' : 'sms';
+  const rawAt = String((req.body && req.body.scheduledAt) || '').trim();
+  if (!text) return res.status(400).json({ error: 'Message text is required.' });
+
+  let scheduledAt = '';
+  if (rawAt) {
+    const dt = new Date(rawAt);
+    if (!Number.isNaN(dt.getTime())) scheduledAt = dt.toISOString();
+  }
+
+  data.anwarSchedule = Array.isArray(data.anwarSchedule) ? data.anwarSchedule : [];
+  const item = {
+    id: `anwar-sch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    text,
+    type,
+    scheduledAt,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+  };
+  data.anwarSchedule.unshift(item);
+  data.updatedAt = new Date().toISOString();
+  writeData(data);
+
+  const activeUser = getActiveUser(req, data);
+  res.status(201).json({
+    success: true,
+    item,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.post('/api/admin/anwar-schedule/:id/post-now', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.anwarSchedule = Array.isArray(data.anwarSchedule) ? data.anwarSchedule : [];
+  const item = data.anwarSchedule.find((x) => x.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Scheduled message not found.' });
+
+  const post = publishAnwarAiEntry(data, {
+    text: item.text,
+    type: item.type || 'sms',
+    scheduleItem: item,
+    trigger: 'admin-post-now',
+  });
+  writeData(data);
+
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    post,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.delete('/api/admin/anwar-schedule/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.anwarSchedule = (data.anwarSchedule || []).filter((x) => x.id !== req.params.id);
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
 
 app.delete('/api/admin/users/:id', (req, res) => {
   if (!requireAdmin(req, res)) return;
