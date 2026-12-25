@@ -1593,6 +1593,36 @@ async function sharePostToLinkedIn() {
   showToast('Opened LinkedIn share!');
 }
 
+async function sharePostToInstagram() {
+  const { text, url } = getShareTargetPayload();
+  try {
+    await navigator.clipboard.writeText(text || url);
+  } catch (_) {}
+  window.open('https://www.instagram.com/', '_blank', 'noopener');
+  await recordExternalShare();
+  closeShareModal();
+  showToast('Post link copied! Opened Instagram — paste to share.');
+}
+
+async function sharePostToTelegram() {
+  const { text, url } = getShareTargetPayload();
+  window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  await recordExternalShare();
+  closeShareModal();
+  showToast('Opened Telegram share!');
+}
+
+async function sharePostToTikTok() {
+  const { text, url } = getShareTargetPayload();
+  try {
+    await navigator.clipboard.writeText(text || url);
+  } catch (_) {}
+  window.open('https://www.tiktok.com/', '_blank', 'noopener');
+  await recordExternalShare();
+  closeShareModal();
+  showToast('Post link copied! Opened TikTok — paste to share.');
+}
+
 function shareProfileToWhatsApp() {
   const name = appData && appData.profile ? appData.profile.name : 'My Profile';
   const text = `Connect with ${name} on BANGLA BOOK: ${window.location.origin}`;

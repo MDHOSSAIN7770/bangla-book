@@ -1390,12 +1390,15 @@
         <button class="icon-close" onclick="closeShareModal()">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="small muted">Share directly to WhatsApp, Email, Facebook, LinkedIn, or repost to FEED.</p>
+        <p class="small muted">Share directly to WhatsApp, Email, Facebook, LinkedIn, Instagram, Telegram, TikTok, or repost to FEED.</p>
         <div class="share-external-grid">
           <button class="social-btn social-wa" onclick="sharePostToWhatsApp()">Share to WhatsApp</button>
           <button class="social-btn social-em" onclick="sharePostToEmail()">Share via Email</button>
           <button class="social-btn social-fb" onclick="sharePostToFacebook()">Share to Facebook</button>
           <button class="social-btn social-li" onclick="sharePostToLinkedIn()">Share to LinkedIn</button>
+          <button class="social-btn" style="background:linear-gradient(135deg,#833AB4 0%,#E1306C 55%,#F77737 100%);color:#ffffff;border:2px solid #FBCFE8;" onclick="sharePostToInstagram()">Share to Instagram</button>
+          <button class="social-btn" style="background:#229ED9;color:#ffffff;border:2px solid #BAE6FD;" onclick="sharePostToTelegram()">Share to Telegram</button>
+          <button class="social-btn" style="background:#010101;color:#ffffff;border:2px solid #25F4EE;grid-column:1 / -1;" onclick="sharePostToTikTok()">Share to TikTok</button>
         </div>
         <textarea id="shareNoteInput" rows="3" placeholder="Say something to repost on BANGLA BOOK FEED..."></textarea>
         <div class="modal-footer-actions">
