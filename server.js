@@ -1122,7 +1122,44 @@ app.post('/api/auth/login', (req, res) => {
   }
 
   let user = null;
-  if (isEmail) {
+  let adminToken = '';
+  const enteredPassword = req.body && req.body.password ? String(req.body.password) : '';
+
+  if (isEmail && rawInput.toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
+    if (enteredPassword !== ADMIN_PASSWORD) {
+      return res.status(401).json({ error: 'Incorrect admin password. Please try again.' });
+    }
+    user = data.users.find((u) => (u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase());
+    if (!user) {
+      user = {
+        id: 'admin-master',
+        name: 'Admin (BANGLA BOOK)',
+        username: '@admin',
+        email: ADMIN_EMAIL,
+        whatsapp: '+8801758871568',
+        headline: 'Administrator — BANGLA BOOK',
+        bio: 'Official Admin account for BANGLA BOOK.',
+        location: 'Bangladesh',
+        roleLevel: 'Director',
+        level: 'Director',
+        status: 'active',
+        color: '#DA291C',
+        avatar: '',
+        cover: '',
+        password: hashPassword(ADMIN_PASSWORD),
+        privacy: { showEmail: false, showMobile: false },
+        powerWallet: { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' },
+        connections: [],
+        personalDrive: { connectedFolder: '', cloudConnected: false, cloudEmail: '', cloudFolderId: '', lastSync: '' },
+      };
+      data.users.unshift(user);
+    }
+    user.status = 'active';
+    user.roleLevel = user.roleLevel || 'Director';
+    user.level = user.roleLevel;
+    adminToken = `adm-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    activeAdminTokens.add(adminToken);
+  } else if (isEmail) {
     const cleanEmail = rawInput.toLowerCase();
     user = data.users.find((u) => (u.email || '').toLowerCase() === cleanEmail);
   } else if (mobile11) {
@@ -1144,14 +1181,15 @@ app.post('/api/auth/login', (req, res) => {
       error: `This account has been BLOCKED by Admin.${user.statusReason ? ' Reason: ' + user.statusReason : ''}`,
     });
   }
-  const enteredPassword = req.body && req.body.password ? String(req.body.password) : '';
-  if (user.password) {
-    if (!enteredPassword || !verifyPassword(enteredPassword, user.password)) {
-      return res.status(401).json({ error: 'Incorrect password. Please try again.' });
+  if (!adminToken) {
+    if (user.password) {
+      if (!enteredPassword || !verifyPassword(enteredPassword, user.password)) {
+        return res.status(401).json({ error: 'Incorrect password. Please try again.' });
+      }
+    } else if (enteredPassword.trim()) {
+      user.password = hashPassword(enteredPassword.trim());
+      writeData(data, user.id);
     }
-  } else if (enteredPassword.trim()) {
-    user.password = hashPassword(enteredPassword.trim());
-    writeData(data, user.id);
   }
 
   const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -1173,6 +1211,7 @@ app.post('/api/auth/login', (req, res) => {
   res.json({
     success: true,
     authToken,
+    ...(adminToken ? { adminToken } : {}),
     lateLoginWarning,
     user: sanitizeUser(user),
     data: buildClientPayload(data, user),
