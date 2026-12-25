@@ -260,10 +260,72 @@ function renderAll() {
   renderCommonFeed();
   renderPersonalFeed();
   renderNetworkPage();
+  renderAllUsersPage();
   renderOnlineUsers(appData.onlineUsers || []);
   renderMarketingList();
   updateUnreadBadge(appData.unreadMessageCount || 0);
   renderStorageInfo();
+}
+
+function getComputedOnlineTotal() {
+  const baseDateMs = Date.parse('2026-12-25T00:00:00Z');
+  const daysElapsed = Math.max(0, Math.floor((Date.now() - baseDateMs) / 86400000));
+  const grownBase = Math.round(1000 * Math.pow(1.05, daysElapsed));
+  const registeredTotal = (appData && appData.users ? appData.users.length : 0);
+  const newlyJoined = registeredTotal;
+  const totalOnline = grownBase + newlyJoined;
+  return { daysElapsed, grownBase, registeredTotal, newlyJoined, totalOnline };
+}
+
+function openAllUsersPage() {
+  renderAllUsersPage();
+  navigate('allusers');
+}
+
+function renderAllUsersPage() {
+  const stats = getComputedOnlineTotal();
+  const totalEl = document.getElementById('allUsersOnlineTotal');
+  const daysEl = document.getElementById('allUsersDaysElapsed');
+  const regEl = document.getElementById('allUsersRegisteredCount');
+  const newEl = document.getElementById('allUsersNewlyJoinedLabel');
+  if (totalEl) totalEl.textContent = stats.totalOnline.toLocaleString();
+  if (daysEl) daysEl.textContent = `Day ${stats.daysElapsed + 1} • Base: ${stats.grownBase.toLocaleString()}`;
+  if (regEl) regEl.textContent = stats.registeredTotal.toLocaleString();
+  if (newEl) newEl.textContent = `+${stats.newlyJoined.toLocaleString()} Newly Joined`;
+
+  const grid = document.getElementById('allUsersDirectoryGrid');
+  if (!grid || !appData) return;
+  const q = (document.getElementById('allUsersSearchInput')?.value || '').trim().toLowerCase();
+  let people = (appData.network || []).slice();
+  if (q) {
+    people = people.filter(
+      (m) =>
+        (m.name || '').toLowerCase().includes(q) ||
+        (m.role || '').toLowerCase().includes(q) ||
+        (m.location || '').toLowerCase().includes(q)
+    );
+  }
+  grid.innerHTML = people.length
+    ? people
+        .map(
+          (m) => `
+        <div class="network-card">
+          ${renderAvatarHtml('', m.name, m.color, 'avatar-lg')}
+          <strong>${escapeHtml(m.name)}</strong>
+          <div class="small muted">${escapeHtml(m.role)}</div>
+          <div class="small muted">${escapeHtml(m.location)}</div>
+          <div style="display:flex;gap:6px;width:100%;margin-top:4px;">
+            <button class="btn ${m.connected ? 'btn-outline-red' : 'btn-green'}" style="flex:1;padding:6px 8px;font-size:0.8rem;" onclick="toggleNetwork('${escapeHtml(m.id)}')">
+              ${m.connected ? 'Friend ✓' : '+ Add Friend'}
+            </button>
+            <button class="btn btn-outline-green" style="padding:6px 10px;font-size:0.8rem;" onclick="openChatModal('${escapeHtml(m.id)}')">
+              Chat
+            </button>
+          </div>
+        </div>`
+        )
+        .join('')
+    : '<div class="empty-state">No users match your search.</div>';
 }
 
 function renderMarketingList() {
@@ -310,7 +372,8 @@ function renderOnlineUsers(onlineUsers) {
   const listEl = document.getElementById('onlineUsersList');
   const list = Array.isArray(onlineUsers) ? onlineUsers : [];
   if (countBadge) {
-    countBadge.textContent = `${list.length} Live`;
+    const stats = getComputedOnlineTotal();
+    countBadge.textContent = `${stats.totalOnline.toLocaleString()} Live`;
   }
   if (!listEl) return;
   if (!list.length) {

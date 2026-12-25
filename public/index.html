@@ -163,6 +163,9 @@
           <button class="btn btn-green full-width" onclick="openSkillsPage()">
             🎓 SKILLS
           </button>
+          <button class="btn btn-outline-green full-width" onclick="openAllUsersPage()">
+            👥 All Users
+          </button>
           <button class="btn btn-outline-green full-width" onclick="openDriveModal()">
             Google Drive Storage
           </button>
@@ -214,6 +217,7 @@
         <a class="pill" href="https://massbd.org/job-training/" target="_blank" rel="noopener" style="text-decoration:none;">🛒 Market</a>
         <button class="pill" onclick="openIncomePolicyPage()">⚡ POWER</button>
         <button class="pill" onclick="openSkillsPage()">🎓 SKILLS</button>
+        <button class="pill" onclick="openAllUsersPage()">👥 All Users</button>
         <button class="pill" onclick="openDriveModal()">Drive</button>
         <button class="pill" onclick="openAdminModal()">🛡 Admin</button>
         <button class="pill" onclick="handleAuthButton()">Logout</button>
@@ -716,6 +720,39 @@
             </a>
             <button class="btn btn-outline-green" onclick="navigate('common')">Back to FEED</button>
           </div>
+        </div>
+      </section>
+
+      <!-- ALL USERS PAGE (Base 1000 + 5%/day + Newly Joined Users) -->
+      <section id="page-allusers" class="page-section">
+        <div class="card border-red-green income-hero-banner">
+          <span class="badge-green">BANGLA BOOK — ALL USERS</span>
+          <h2 class="income-hero-title">👥 All Users & Live Online Counter</h2>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:100%;max-width:720px;margin-top:8px;">
+            <div class="policy-card border-green-red" style="text-align:center;">
+              <div class="small muted">Total Users Online</div>
+              <div style="font-size:1.7rem;font-weight:800;color:var(--bb-green);" id="allUsersOnlineTotal">1,000</div>
+              <div class="small muted">Live (+5% Daily + New Joined)</div>
+            </div>
+            <div class="policy-card border-red-green" style="text-align:center;">
+              <div class="small muted">Daily Growth Rate</div>
+              <div style="font-size:1.7rem;font-weight:800;color:var(--bb-red);">+5%</div>
+              <div class="small muted" id="allUsersDaysElapsed">Day 1 Base: 1,000</div>
+            </div>
+            <div class="policy-card border-green-red" style="text-align:center;">
+              <div class="small muted">Registered / Newly Joined</div>
+              <div style="font-size:1.7rem;font-weight:800;color:var(--bb-green);" id="allUsersRegisteredCount">0</div>
+              <div class="small muted" id="allUsersNewlyJoinedLabel">+0 Newly Joined</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card border-green-red">
+          <div class="card-header-row" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h3 class="section-heading" style="margin-bottom:0;">All BANGLA BOOK Members</h3>
+            <input type="text" id="allUsersSearchInput" class="text-input" style="max-width:280px;" placeholder="Search users by name or level..." oninput="renderAllUsersPage()" />
+          </div>
+          <div id="allUsersDirectoryGrid" class="network-grid"></div>
         </div>
       </section>
 
