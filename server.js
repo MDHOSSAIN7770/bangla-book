@@ -472,6 +472,8 @@ function normalizeData(raw) {
     raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
     raw.marketingSubmissions = Array.isArray(raw.marketingSubmissions) ? raw.marketingSubmissions : [];
     raw.anwarSchedule = Array.isArray(raw.anwarSchedule) ? raw.anwarSchedule : [];
+    raw.promoCampaigns = Array.isArray(raw.promoCampaigns) ? raw.promoCampaigns : [];
+    raw.botAutoReplyEnabled = raw.botAutoReplyEnabled !== false;
     raw.anwarSchedulerConfig =
       raw.anwarSchedulerConfig && typeof raw.anwarSchedulerConfig === 'object'
         ? {
@@ -1275,6 +1277,27 @@ app.post('/api/messages/:peerId', (req, res) => {
     });
   }
 
+  // Smart Bot Auto-Reply when messaging Admin/Bot or asking help keywords
+  let botReplyMsg = null;
+  if (data.botAutoReplyEnabled !== false) {
+    const isAdminPeer = String(peer.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
+    const replyText = generateBotSmartReply(text, activeUser.name, isAdminPeer);
+    if (replyText) {
+      botReplyMsg = {
+        id: `msg-bot-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
+        fromUserId: peer.id,
+        fromName: `${peer.name} (ANWAR AI Bot)`,
+        toUserId: activeUser.id,
+        toName: activeUser.name,
+        text: replyText,
+        isBotReply: true,
+        createdAt: new Date(Date.now() + 250).toISOString(),
+        read: false,
+      };
+      data.messages.push(botReplyMsg);
+    }
+  }
+
   writeData(data, activeUser.id);
 
   const thread = data.messages.filter(
@@ -1282,7 +1305,7 @@ app.post('/api/messages/:peerId', (req, res) => {
       (m.fromUserId === activeUser.id && m.toUserId === peerId) ||
       (m.fromUserId === peerId && m.toUserId === activeUser.id)
   );
-  res.status(201).json({ message: msg, messages: thread });
+  res.status(201).json({ message: msg, botReply: botReplyMsg, messages: thread });
 });
 
 // Marketing Page: Submit Social Media Posted Link + Writing Note (saved to Central Drive)
@@ -2143,6 +2166,8 @@ function buildAdminOverview(data) {
     paymentLedger: Array.isArray(data.paymentLedger) ? data.paymentLedger : [],
     redemptionHistory: Array.isArray(data.redemptionHistory) ? data.redemptionHistory : [],
     anwarSchedule: Array.isArray(data.anwarSchedule) ? data.anwarSchedule : [],
+    promoCampaigns: Array.isArray(data.promoCampaigns) ? data.promoCampaigns : [],
+    botAutoReplyEnabled: data.botAutoReplyEnabled !== false,
     anwarSchedulerConfig: data.anwarSchedulerConfig || {
       enabled: true,
       intervalMinutes: 60,
@@ -2963,6 +2988,305 @@ function maybeRunAnwarScheduler() {
 
 setTimeout(maybeRunAnwarScheduler, 20 * 1000);
 setInterval(maybeRunAnwarScheduler, 60 * 1000);
+
+// =====================================================================
+// BOT AUTO-REPLY, SLANG/BAD-WORD CLEANER & ADMIN-APPROVED PROMO SYSTEM
+// =====================================================================
+function generateBotSmartReply(userText, senderName = 'User', isAdminPeer = false) {
+  const lower = String(userText || '').toLowerCase();
+  const asksBot = /@bot|@anwar|\bbot\b|\bhelp\b|সাহায্য/.test(lower);
+  const asksIncome = /\b(income|earn|money|taka|bdt|pound|payment|withdraw|redeem|power)\b|আয়|টাকা|ইনকাম/.test(lower);
+  const asksCourse = /\b(course|training|hsc|ssc|ielts|phonetics|book|tutor|education|skill)\b|কোর্স|শিক্ষা|ট্রেনিং|বই/.test(lower);
+  const asksBusiness = /\b(business|invest|shop|sell|market|asset|food|electronics|dress)\b|বিজনেস|ব্যবসা/.test(lower);
+  const asksContact = /\b(contact|whatsapp|phone|number|call|email|login|admin)\b|যোগাযোগ|নাম্বার|হোয়াটসঅ্যাপ/.test(lower);
+
+  if (asksIncome) {
+    return `🤖 [ANWAR AI Bot] Hello ${senderName}! To earn on BANGLA BOOK: Like, Comment & Share other users' posts to earn Points (10 Pts = 0.01 TK), then Redeem from POWER to BDT. For full details & £ Pound training visit: https://mdhossain7770h.github.io/massbd-portal/index.html | WhatsApp: +8801758871568`;
+  }
+  if (asksCourse) {
+    return `🤖 [ANWAR AI Bot] Hello ${senderName}! Explore HSC, O/A Level, IELTS, Phonetics, NU Chemistry & Online Training at https://www.massbd.org (or https://massbd.org/job-training/). Hotline/WhatsApp: +8801758871568`;
+  }
+  if (asksBusiness) {
+    return `🤖 [ANWAR AI Bot] Hello ${senderName}! Start Zero Investment or Full Setup Business in 48 hours (Virtual Asset, Computer Access, Food, Electronics, Book, Dress) at https://massbd.org/job-training/ | Login: https://jobs.massbd.org/job-login/ | Call/WA: +8801758871568`;
+  }
+  if (asksContact) {
+    return `🤖 [ANWAR AI Bot] Contact BANGLA BOOK / MASSBD Support:\n📞 Call / WhatsApp: +8801758871568\n📧 Email: massbd6666@gmail.com\n🌐 Website: https://www.massbd.org`;
+  }
+  if (asksBot || isAdminPeer) {
+    return `🤖 [ANWAR AI Bot] Hello ${senderName}! Thank you for messaging us. Our Admin team will review your message shortly. Ask about "income", "course", "business", or "contact" for instant info! 📞 +8801758871568`;
+  }
+  return null;
+}
+
+const BOT_PROMO_TEMPLATES = [
+  '🎉 স্পেশাল অফার! ঘরে বসে অনলাইনে শিখুন ও আয় করুন — HSC, O/A Level, IELTS ও স্কিল ট্রেনিং। ভিজিট করুন: https://www.massbd.org | WhatsApp: +8801758871568',
+  '⚡ BANGLA BOOK POWER অফার! প্রতিদিন অন্যের পোস্টে Like, Comment ও Share করে পয়েন্ট আয় করুন এবং BDT-তে রিডিম করুন! যোগাযোগ: +8801758871568',
+  '💼 মাত্র ৪৮ ঘণ্টায় আপনার অনলাইন বিজনেস সেটআপ করুন (Virtual Asset, Computer Access, Food, Electronics, Book, Dress)। ভিজিট করুন: https://massbd.org/job-training/ | +8801758871568',
+  '£ বিদেশী পাউন্ড (Pound) আয় করতে চান? আমাদের কনটেন্ট রাইটিং ও ট্রেনিং পেজে আজই আবেদন করুন: https://mdhossain7770h.github.io/massbd-portal/index.html',
+];
+
+// Admin toggle for Bot Auto-Reply
+app.post('/api/admin/bot/auto-reply-config', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.botAutoReplyEnabled = Boolean(req.body && req.body.enabled);
+  data.updatedAt = new Date().toISOString();
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Admin 1-Click Bad Words & Slang Scanner + Auto-Remover across ALL posts, comments, and messages
+app.post('/api/admin/bot/scan-slang', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.adminReviewQueue = Array.isArray(data.adminReviewQueue) ? data.adminReviewQueue : [];
+  let removedPosts = 0;
+  let removedComments = 0;
+  let removedMessages = 0;
+  const nowIso = new Date().toISOString();
+
+  // 1) Scan & remove offending posts + comments
+  const cleanPosts = [];
+  for (const p of data.posts || []) {
+    const postCheck = runAiModerationAgent(p.content || '');
+    if (postCheck.flagged) {
+      removedPosts += 1;
+      data.adminReviewQueue.unshift({
+        id: `ai-scan-p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        userId: p.authorId,
+        userName: p.authorName || 'User',
+        userEmail: p.authorUsername || '',
+        type: 'post (auto-removed)',
+        targetPostId: p.id,
+        flaggedText: p.content || '',
+        reasons: postCheck.reasons,
+        detectedAt: nowIso,
+        reviewStatus: 'reviewed',
+      });
+      continue;
+    }
+    const cleanComments = [];
+    for (const c of p.comments || []) {
+      const cCheck = runAiModerationAgent(c.text || '');
+      if (cCheck.flagged) {
+        removedComments += 1;
+        data.adminReviewQueue.unshift({
+          id: `ai-scan-c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          userId: c.authorId,
+          userName: c.authorName || 'User',
+          userEmail: '',
+          type: 'comment (auto-removed)',
+          targetPostId: p.id,
+          flaggedText: c.text || '',
+          reasons: cCheck.reasons,
+          detectedAt: nowIso,
+          reviewStatus: 'reviewed',
+        });
+        continue;
+      }
+      cleanComments.push(c);
+    }
+    p.comments = cleanComments;
+    cleanPosts.push(p);
+  }
+  data.posts = cleanPosts;
+
+  // 2) Scan & remove offending Messenger messages
+  const cleanMessages = [];
+  for (const m of data.messages || []) {
+    const mCheck = runAiModerationAgent(m.text || '');
+    if (mCheck.flagged) {
+      removedMessages += 1;
+      data.adminReviewQueue.unshift({
+        id: `ai-scan-m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        userId: m.fromUserId,
+        userName: m.fromName || 'User',
+        userEmail: '',
+        type: 'message (auto-removed)',
+        targetPostId: null,
+        flaggedText: m.text || '',
+        reasons: mCheck.reasons,
+        detectedAt: nowIso,
+        reviewStatus: 'reviewed',
+      });
+      continue;
+    }
+    cleanMessages.push(m);
+  }
+  data.messages = cleanMessages;
+
+  if (removedPosts + removedComments + removedMessages > 0) {
+    data.updatedAt = nowIso;
+    writeData(data);
+  }
+
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    removedPosts,
+    removedComments,
+    removedMessages,
+    totalRemoved: removedPosts + removedComments + removedMessages,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Promotional Message Campaigns (STRICTLY requires Admin Approval before sending!)
+app.post('/api/admin/promo/draft-bot', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.promoCampaigns = Array.isArray(data.promoCampaigns) ? data.promoCampaigns : [];
+  const text = BOT_PROMO_TEMPLATES[data.promoCampaigns.length % BOT_PROMO_TEMPLATES.length];
+  const item = {
+    id: `promo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: 'MASSBD / BANGLA BOOK Promotional Offer',
+    text,
+    status: 'pending', // NEVER sent until Admin approves!
+    createdBy: 'ANWAR AI Bot',
+    createdAt: new Date().toISOString(),
+    sentCount: 0,
+  };
+  data.promoCampaigns.unshift(item);
+  data.updatedAt = new Date().toISOString();
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.status(201).json({
+    success: true,
+    promo: item,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.post('/api/admin/promo', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const title = String((req.body && req.body.title) || 'Promotional Announcement').trim();
+  const text = String((req.body && req.body.text) || '').trim();
+  if (!text) return res.status(400).json({ error: 'Promotional message text is required.' });
+
+  data.promoCampaigns = Array.isArray(data.promoCampaigns) ? data.promoCampaigns : [];
+  const item = {
+    id: `promo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title,
+    text,
+    status: 'pending', // Requires Admin Approval before sending to users!
+    createdBy: 'Admin Draft',
+    createdAt: new Date().toISOString(),
+    sentCount: 0,
+  };
+  data.promoCampaigns.unshift(item);
+  data.updatedAt = new Date().toISOString();
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.status(201).json({
+    success: true,
+    promo: item,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.post('/api/admin/promo/:id/approve', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.promoCampaigns = Array.isArray(data.promoCampaigns) ? data.promoCampaigns : [];
+  const promo = data.promoCampaigns.find((p) => p.id === req.params.id);
+  if (!promo) return res.status(404).json({ error: 'Promotional campaign not found.' });
+  if (promo.status === 'approved') {
+    return res.status(409).json({ error: 'Already approved and sent.' });
+  }
+
+  const finalText = String((req.body && req.body.text) || promo.text || '').trim();
+  if (!finalText) return res.status(400).json({ error: 'Promotional message cannot be empty.' });
+
+  const adminUser =
+    data.users.find((u) => String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) ||
+    data.users[0];
+  const nowIso = new Date().toISOString();
+
+  // 1) Publish promotional post to FEED
+  const postId = `post-promo-${Date.now()}`;
+  data.posts.unshift({
+    id: postId,
+    authorId: adminUser ? adminUser.id : 'promo-bot',
+    authorName: 'BANGLA BOOK Promo (Approved)',
+    authorUsername: '@promo_admin',
+    authorColor: '#DA291C',
+    authorAvatar: (adminUser && adminUser.avatar) || '',
+    content: `📣 ${promo.title}\n\n${finalText}`,
+    media: [],
+    likes: 0,
+    dislikes: 0,
+    likedBy: [],
+    dislikedBy: [],
+    shares: 0,
+    sharedBy: [],
+    comments: [],
+    approvalStatus: 'approved',
+    isPromoPost: true,
+    createdAt: nowIso,
+    approvedAt: nowIso,
+  });
+
+  // 2) Send Notification Bell alert to ALL active users
+  let sentCount = 0;
+  const senderObj = {
+    id: adminUser ? adminUser.id : 'promo-bot',
+    name: 'BANGLA BOOK Promo',
+    color: '#DA291C',
+    avatar: (adminUser && adminUser.avatar) || '',
+  };
+  for (const u of data.users || []) {
+    if (u.status === 'blocked') continue;
+    addNotification(data, {
+      toUserId: u.id,
+      fromUser: senderObj,
+      type: 'chat_invite',
+      message: `📣 ${promo.title}: ${finalText.slice(0, 120)}${finalText.length > 120 ? '...' : ''}`,
+    });
+    sentCount += 1;
+  }
+
+  promo.text = finalText;
+  promo.status = 'approved';
+  promo.approvedAt = nowIso;
+  promo.publishedPostId = postId;
+  promo.sentCount = sentCount;
+  data.updatedAt = nowIso;
+  writeData(data);
+
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    sentCount,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+app.post('/api/admin/promo/:id/reject', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.promoCampaigns = Array.isArray(data.promoCampaigns) ? data.promoCampaigns : [];
+  const promo = data.promoCampaigns.find((p) => p.id === req.params.id);
+  if (!promo) return res.status(404).json({ error: 'Promotional campaign not found.' });
+  promo.status = 'rejected';
+  promo.rejectedAt = new Date().toISOString();
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
 
 app.post('/api/admin/anwar-schedule/config', (req, res) => {
   if (!requireAdmin(req, res)) return;
