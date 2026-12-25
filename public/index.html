@@ -19,6 +19,9 @@
   <meta name="twitter:description" content="Connect, Share, Chat & Earn Daily on BANGLA BOOK!" />
   <meta name="twitter:image" content="__OG_IMAGE_URL__" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 40'%3E%3Crect width='64' height='40' rx='4' fill='%23006A4E'/%3E%3Ccircle cx='28' cy='20' r='11' fill='%23F42A41'/%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#006A4E" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="/images/bangla-book-og.jpg" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -1382,10 +1385,10 @@
               <span class="bd-flag-shimmer"></span>
             </span>
           </span>
-          <h2>BANGLA <strong style="color:var(--bb-red);">BOOK</strong></h2>
+          <h2>BANGLA <strong style="color:var(--bb-red);">BOOK</strong> — <span style="font-size:0.88em;color:var(--bb-green);">Bangladesh's Social Media</span></h2>
         </div>
-        <p class="small muted">
-          Login with your <strong>Email Address</strong> or <strong>11-digit Mobile No</strong> (with or without +88). You stay logged in across refreshes until you click Logout.
+        <p class="small" style="font-weight:700;color:var(--bb-green-dark);margin-top:4px;">
+          LOGIN = Registered Mobile No OR Email Address (Only anyone is key)
         </p>
       </div>
 
@@ -1394,8 +1397,8 @@
         <div class="login-col border-green-red">
           <h3 style="color:var(--bb-green);">Login</h3>
           <form id="loginForm" class="login-form">
-            <label class="field-label">Email Address or Mobile No
-              <input type="text" id="loginEmail" placeholder="Email or 11-digit Mobile No (+88 or without)" required />
+            <label class="field-label">Registered Mobile OR Email Address (Anyone is key)
+              <input type="text" id="loginEmail" placeholder="Enter registered Mobile No or Email Address" required />
             </label>
             <label class="field-label">Password
               <div class="password-input-wrap">
@@ -1406,6 +1409,20 @@
             <p class="small" id="loginErrorMsg" style="color:var(--bb-red);font-weight:600;"></p>
             <button type="submit" class="btn btn-green full-width">Login to BANGLA BOOK</button>
           </form>
+
+          <!-- Download App Buttons (Desktop & Mobile) -->
+          <div style="margin-top:14px;padding:12px;border-radius:10px;background:#f0faf6;border:1.5px solid var(--bb-green);border-bottom:3px solid #1D4ED8;display:flex;flex-direction:column;gap:8px;text-align:center;">
+            <strong style="font-size:0.88rem;color:var(--bb-green-dark);">📲 Download BANGLA BOOK App</strong>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+              <a class="btn" style="background:#1D4ED8;color:#fff;font-size:0.82rem;padding:7px 12px;flex:1;min-width:135px;text-align:center;" href="/downloads/BANGLA-BOOK-Desktop.bat" download="BANGLA-BOOK-Desktop.bat">
+                💻 Desktop App (.bat)
+              </a>
+              <button type="button" class="btn btn-red" id="installPwaBtn" onclick="installBanglaBookApp()" style="font-size:0.82rem;padding:7px 12px;flex:1;min-width:135px;">
+                📱 Mobile / PC App
+              </button>
+            </div>
+            <span class="small muted" id="installAppHint" style="font-size:0.74rem;">Opens as a standalone app on Windows, Android & iPhone!</span>
+          </div>
         </div>
 
         <!-- Right Column: Sign Up -->

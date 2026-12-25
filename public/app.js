@@ -3973,3 +3973,41 @@ document.addEventListener('DOMContentLoaded', () => {
     e.target.value = '';
   });
 });
+
+// =========================================================
+// PWA Installer (Desktop & Mobile App Download)
+// =========================================================
+let deferredPwaPrompt = null;
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPwaPrompt = e;
+  const hint = document.getElementById('installAppHint');
+  if (hint) hint.textContent = 'Ready to install directly as an App on your device!';
+});
+
+async function installBanglaBookApp() {
+  const hint = document.getElementById('installAppHint');
+  if (deferredPwaPrompt) {
+    deferredPwaPrompt.prompt();
+    const { outcome } = await deferredPwaPrompt.userChoice;
+    deferredPwaPrompt = null;
+    if (outcome === 'accepted') {
+      showToast('BANGLA BOOK App installed successfully! 🎉');
+      if (hint) hint.textContent = 'Installed! Check your Home Screen or Desktop.';
+    }
+    return;
+  }
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const msg = isIos
+    ? 'On iPhone/iPad: tap Share (↑) → "Add to Home Screen" to install BANGLA BOOK App.'
+    : 'In Chrome/Edge: click the browser menu (⋮) → "Install app" / "Add to Home screen", or download the Desktop App (.bat) button!';
+  if (hint) hint.textContent = msg;
+  showToast(msg);
+}

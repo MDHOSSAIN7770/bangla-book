@@ -1,0 +1,19 @@
+{
+  "name": "BANGLA BOOK — Bangladesh's Social Media",
+  "short_name": "BANGLA BOOK",
+  "description": "Connect with friends, share photos & videos, chat in English & বাংলা, and earn daily with BANGLA BOOK!",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#006A4E",
+  "background_color": "#004d33",
+  "icons": [
+    {
+      "src": "/images/bangla-book-og.jpg",
+      "sizes": "1200x630",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
