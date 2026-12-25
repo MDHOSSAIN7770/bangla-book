@@ -18,7 +18,7 @@ let openCommentsSet = new Set();
 let shareTargetPostId = null;
 let editTargetPostId = null;
 let editRemovedMediaIds = [];
-let adminToken = sessionStorage.getItem('bb_admin_token') || '';
+let adminToken = localStorage.getItem('bb_admin_token') || '';
 let adminOverview = { users: [], posts: [], reviewQueue: [], paymentLedger: [], redemptionHistory: [], botQueue: [], botConfig: { enabled: true, intervalHours: 6 }, anwarSchedule: [], anwarSchedulerConfig: { enabled: true, intervalMinutes: 60, startHour: 0, endHour: 23, loopQueue: true, totalPosted: 0 }, promoCampaigns: [], botAutoReplyEnabled: true };
 let adminActiveTab = 'users';
 let activeMessengerPeerId = null;
@@ -2118,7 +2118,7 @@ async function openAdminModal() {
       return;
     }
     adminToken = '';
-    sessionStorage.removeItem('bb_admin_token');
+    localStorage.removeItem('bb_admin_token');
   }
   document.getElementById('adminLoginForm').classList.remove('hidden');
   document.getElementById('adminUsersSection').classList.add('hidden');
@@ -2339,7 +2339,7 @@ function renderChatUsersList() {
 
 function logoutAdmin() {
   adminToken = '';
-  sessionStorage.removeItem('bb_admin_token');
+  localStorage.removeItem('bb_admin_token');
   document.getElementById('adminLoginForm').reset();
   document.getElementById('adminLoginForm').classList.remove('hidden');
   document.getElementById('adminUsersSection').classList.add('hidden');
@@ -3911,7 +3911,7 @@ document.addEventListener('DOMContentLoaded', () => {
       authToken = json.authToken || '';
       if (json.adminToken) {
         adminToken = json.adminToken;
-        sessionStorage.setItem('bb_admin_token', adminToken);
+        localStorage.setItem('bb_admin_token', adminToken);
       }
       isLoggedIn = true;
       localStorage.setItem('bb_active_user_id', activeUserId);
@@ -4153,7 +4153,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       adminToken = json.token;
-      sessionStorage.setItem('bb_admin_token', adminToken);
+      localStorage.setItem('bb_admin_token', adminToken);
       adminOverview = {
         users: json.users || [],
         posts: json.posts || [],
