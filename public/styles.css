@@ -22,10 +22,12 @@
 
 body {
   font-family: 'Segoe UI', 'Nirmala UI', 'Vrinda', 'Noto Sans Bengali', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-  background: var(--bg-canvas);
+  background: linear-gradient(180deg, #EDF4F0 0%, #F4F7F9 100%);
   color: var(--text-main);
   line-height: 1.5;
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* Signature Green & Red Border Combinations */
@@ -56,16 +58,17 @@ body {
   box-shadow: 0 8px 24px rgba(0, 106, 78, 0.14);
 }
 
-/* Topbar — Wide, Deep Pure Natural Green */
+/* Topbar — Wide, Deep Pure Natural Green + Red & Memory Blue Layered Borders */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 100;
   width: 100%;
-  background: #005A3C;
-  border-top: 3px solid #003E29;
-  border-bottom: 4px solid var(--bb-red);
-  box-shadow: 0 4px 16px rgba(0, 50, 32, 0.25);
+  background: linear-gradient(180deg, #006644 0%, #004D33 100%);
+  border-top: 3px solid #003824;
+  border-bottom: 4px solid #DA291C;
+  box-shadow: 0 4px 0 #1D4ED8, 0 10px 26px rgba(0, 42, 28, 0.28);
+  margin-bottom: 4px;
 }
 
 .topbar-inner {
@@ -212,14 +215,21 @@ body {
 .search-box {
   display: flex;
   align-items: center;
-  gap: 7px;
-  background: rgba(255, 255, 255, 0.96);
-  border: 2px solid var(--bb-red);
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.98);
+  border: 2px solid #DA291C;
   border-radius: 999px;
-  padding: 6px 12px;
-  width: 185px;
+  padding: 7px 14px;
+  width: 220px;
   max-width: 100%;
   color: #005A3C;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.search-box:focus-within {
+  border-color: #1D4ED8;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.28);
 }
 
 .search-box input {
@@ -979,6 +989,12 @@ body {
   background: var(--surface);
   border-radius: var(--radius);
   padding: 16px;
+  box-shadow: 0 4px 18px rgba(0, 48, 32, 0.07);
+  transition: box-shadow 0.18s ease, transform 0.15s ease;
+}
+
+.card:hover {
+  box-shadow: 0 8px 26px rgba(0, 56, 38, 0.11);
 }
 
 .muted {
