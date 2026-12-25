@@ -1398,16 +1398,17 @@ app.post('/api/messages/:peerId', (req, res) => {
     });
   }
 
-  // Smart Bot Auto-Reply when messaging Admin/Bot or asking help keywords
+  // Smart Auto-Reply using the peer's visible name (NO "ANWAR AI" label shown!)
   let botReplyMsg = null;
   if (data.botAutoReplyEnabled !== false) {
     const isAdminPeer = String(peer.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
-    const replyText = generateBotSmartReply(text, activeUser.name, isAdminPeer);
+    const isDemoPeer = /^user-|^demo50-/.test(String(peer.id || ''));
+    const replyText = generateBotSmartReply(text, activeUser.name, isAdminPeer || isDemoPeer);
     if (replyText) {
       botReplyMsg = {
         id: `msg-bot-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
         fromUserId: peer.id,
-        fromName: `${peer.name} (ANWAR AI Bot)`,
+        fromName: peer.name, // Reply strictly under the peer's visible name!
         toUserId: activeUser.id,
         toName: activeUser.name,
         text: replyText,
@@ -3629,8 +3630,10 @@ if (driveSync.isConfigured()) {
 // =====================================================================
 // BOT AUTO-REPLY, SLANG/BAD-WORD CLEANER & ADMIN-APPROVED PROMO SYSTEM
 // =====================================================================
-function generateBotSmartReply(userText, senderName = 'User', isAdminPeer = false) {
+function generateBotSmartReply(userText, senderName = 'Friend', isDemoOrAdminPeer = false) {
   const lower = String(userText || '').toLowerCase();
+  const asksGreeting = /\b(hi|hello|hey|salam|assalam|assalamu|hola|good\s*morning|good\s*evening|good\s*afternoon)\b|সালাম|হ্যালো|হাই|কেমন\s*আছ/.test(lower);
+  const asksHowAreYou = /how\s*are\s*you|kemon\s*ach|what'?s\s*up|কেমন\s*আছেন|ভালো\s*আছেন/.test(lower);
   const asksBot = /@bot|@anwar|\bbot\b|\bhelp\b|সাহায্য/.test(lower);
   const asksIncome = /\b(income|earn|money|taka|bdt|pound|payment|withdraw|redeem|power)\b|আয়|টাকা|ইনকাম/.test(lower);
   const asksCourse = /\b(course|training|hsc|ssc|ielts|phonetics|book|tutor|education|skill)\b|কোর্স|শিক্ষা|ট্রেনিং|বই/.test(lower);
@@ -3638,19 +3641,25 @@ function generateBotSmartReply(userText, senderName = 'User', isAdminPeer = fals
   const asksContact = /\b(contact|whatsapp|phone|number|call|email|login|admin)\b|যোগাযোগ|নাম্বার|হোয়াটসঅ্যাপ/.test(lower);
 
   if (asksIncome) {
-    return `🤖 [ANWAR AI Bot] Hello ${senderName}! To earn on BANGLA BOOK: Like, Comment & Share other users' posts to earn Points (10 Pts = 0.01 TK), then Redeem from POWER to BDT. For full details & £ Pound training visit: https://mdhossain7770h.github.io/massbd-portal/index.html | WhatsApp: +8801758871568`;
+    return `Hello ${senderName}! To earn on BANGLA BOOK: Like, Comment & Share other users' posts to earn Points (10 Pts = 0.01 TK), then Redeem from POWER to BDT. For £ Pound training visit: https://mdhossain7770h.github.io/massbd-portal/index.html | WhatsApp: +8801758871568`;
   }
   if (asksCourse) {
-    return `🤖 [ANWAR AI Bot] Hello ${senderName}! Explore HSC, O/A Level, IELTS, Phonetics, NU Chemistry & Online Training at https://www.massbd.org (or https://massbd.org/job-training/). Hotline/WhatsApp: +8801758871568`;
+    return `Hello ${senderName}! Explore HSC, O/A Level, IELTS, Phonetics, NU Chemistry & Online Training at https://www.massbd.org (or https://massbd.org/job-training/). Hotline/WhatsApp: +8801758871568`;
   }
   if (asksBusiness) {
-    return `🤖 [ANWAR AI Bot] Hello ${senderName}! Start Zero Investment or Full Setup Business in 48 hours (Virtual Asset, Computer Access, Food, Electronics, Book, Dress) at https://massbd.org/job-training/ | Login: https://jobs.massbd.org/job-login/ | Call/WA: +8801758871568`;
+    return `Hello ${senderName}! Start Zero Investment or Full Setup Business in 48 hours (Virtual Asset, Computer Access, Food, Electronics, Book, Dress) at https://massbd.org/job-training/ | Login: https://jobs.massbd.org/job-login/ | Call/WA: +8801758871568`;
   }
   if (asksContact) {
-    return `🤖 [ANWAR AI Bot] Contact BANGLA BOOK / MASSBD Support:\n📞 Call / WhatsApp: +8801758871568\n📧 Email: massbd6666@gmail.com\n🌐 Website: https://www.massbd.org`;
+    return `Contact BANGLA BOOK / MASSBD Support:\n📞 Call / WhatsApp: +8801758871568\n📧 Email: massbd6666@gmail.com\n🌐 Website: https://www.massbd.org`;
   }
-  if (asksBot || isAdminPeer) {
-    return `🤖 [ANWAR AI Bot] Hello ${senderName}! Thank you for messaging us. Our Admin team will review your message shortly. Ask about "income", "course", "business", or "contact" for instant info! 📞 +8801758871568`;
+  if (asksHowAreYou) {
+    return `Alhamdulillah, I'm doing great, ${senderName}! 😊 How are you? Anything I can help you with on BANGLA BOOK?`;
+  }
+  if (asksGreeting) {
+    return `Hello ${senderName}! 😊 Nice to hear from you. How can I help you today?`;
+  }
+  if (asksBot || isDemoOrAdminPeer) {
+    return `Thanks for your message, ${senderName}! 😊 I'll get back to you shortly. Feel free to ask about income, courses, business, or contact details!`;
   }
   return null;
 }
