@@ -408,7 +408,10 @@ const PAYMENT_RATES_BDT = {
   memberAdd: 5,
   reel: 10,
   contentPost: 10,
-  picture: 1,
+  banglaContent: 3,
+  picture: 5,
+  affiliateCommission: 1000,
+  groupMaking: 250,
   courseComplete: 1000,
   trainingComplete: 1000,
   teachingContent: 350,
@@ -431,6 +434,7 @@ function computeUserAutoMetrics(data, userId) {
   let pictures = 0;
   let reels = 0;
   let contentPosts = 0;
+  let banglaContentPosts = 0;
   for (const p of userPosts) {
     const othersLikes = (p.likes || []).filter((uid) => uid !== userId).length;
     validLikes += othersLikes;
@@ -440,7 +444,10 @@ function computeUserAutoMetrics(data, userId) {
     const postReels = media.filter((m) => m.category === 'video').length;
     pictures += postPics;
     reels += postReels;
-    if (p.content && p.content.trim()) contentPosts += 1;
+    if (p.content && p.content.trim()) {
+      if (/[\u0980-\u09FF]/.test(p.content)) banglaContentPosts += 1;
+      else contentPosts += 1;
+    }
   }
 
   // Own comments ARE counted for payment
@@ -467,6 +474,7 @@ function computeUserAutoMetrics(data, userId) {
       membersAdded * PAYMENT_RATES_BDT.memberAdd +
       reels * PAYMENT_RATES_BDT.reel +
       contentPosts * PAYMENT_RATES_BDT.contentPost +
+      banglaContentPosts * PAYMENT_RATES_BDT.banglaContent +
       pictures * PAYMENT_RATES_BDT.picture
     ).toFixed(2)
   );
@@ -478,6 +486,7 @@ function computeUserAutoMetrics(data, userId) {
     membersAdded,
     reels,
     contentPosts,
+    banglaContentPosts,
     pictures,
     estimatedPoints,
     estimatedBdt,
@@ -2438,7 +2447,10 @@ app.post('/api/admin/payment-urls/approve', (req, res) => {
     members = 0,
     reels = 0,
     contentPosts = 0,
+    banglaContent = 0,
     pictures = 0,
+    affiliateCommission = 0,
+    groupMaking = 0,
     courseComplete = 0,
     trainingComplete = 0,
     teachingContent = 0,
@@ -2463,7 +2475,10 @@ app.post('/api/admin/payment-urls/approve', (req, res) => {
       Number(members) * PAYMENT_RATES_BDT.memberAdd +
       Number(reels) * PAYMENT_RATES_BDT.reel +
       Number(contentPosts) * PAYMENT_RATES_BDT.contentPost +
+      Number(banglaContent) * PAYMENT_RATES_BDT.banglaContent +
       Number(pictures) * PAYMENT_RATES_BDT.picture +
+      Number(affiliateCommission) * PAYMENT_RATES_BDT.affiliateCommission +
+      Number(groupMaking) * PAYMENT_RATES_BDT.groupMaking +
       Number(courseComplete) * PAYMENT_RATES_BDT.courseComplete +
       Number(trainingComplete) * PAYMENT_RATES_BDT.trainingComplete +
       Number(teachingContent) * PAYMENT_RATES_BDT.teachingContent +
@@ -2509,7 +2524,10 @@ app.post('/api/admin/payment-urls/approve', (req, res) => {
       members: Number(members),
       reels: Number(reels),
       contentPosts: Number(contentPosts),
+      banglaContent: Number(banglaContent),
       pictures: Number(pictures),
+      affiliateCommission: Number(affiliateCommission),
+      groupMaking: Number(groupMaking),
       courseComplete: Number(courseComplete),
       trainingComplete: Number(trainingComplete),
       teachingContent: Number(teachingContent),
