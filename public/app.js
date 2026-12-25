@@ -1284,8 +1284,8 @@ async function toggleNetwork(memberId) {
   const res = await apiFetch(`/api/network/toggle/${encodeURIComponent(memberId)}`, {
     method: 'POST',
   });
+  const json = await res.json();
   if (res.ok) {
-    const json = await res.json();
     appData = json.data;
     renderAll();
     const modal = document.getElementById('addContactModal');
@@ -1293,7 +1293,13 @@ async function toggleNetwork(memberId) {
       renderAddFriendsDirectory();
     }
     await autoSyncCloudDrives();
-    showToast(json.member.connected ? `Added ${json.member.name} as a Friend!` : `Removed ${json.member.name} from Friends`);
+    showToast(
+      json.member.connected
+        ? `Added ${json.member.name} as a Friend! (${json.friendsAddedToday || 0}/10 today)`
+        : `Removed ${json.member.name} from Friends`
+    );
+  } else {
+    showToast(json.error || 'Could not update friend connection.');
   }
 }
 
