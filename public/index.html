@@ -1915,6 +1915,10 @@
             <button type="button" class="comment-bangla-btn" id="messengerBanglaBtn" onclick="toggleBanglaTyping()">EN</button>
             <button type="button" class="comment-bangla-btn" id="messengerVoiceTextBtn" onclick="toggleMessengerVoiceToText()" title="Voice to Text (English or বাংলা)">🎤</button>
             <button type="button" class="comment-bangla-btn" id="messengerVoiceNoteBtn" onclick="toggleMessengerVoiceNote()" title="Record & Send Voice Message">🎙</button>
+            <label class="comment-bangla-btn" title="Send Photo or Video" style="cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin:0;">
+              📷
+              <input type="file" id="messengerMediaInput" accept="image/*,video/*" hidden onchange="sendMessengerMedia(this)" />
+            </label>
             <input type="text" id="messengerTextInput" placeholder="Write a message (English or বাংলা)..." onkeydown="window.banglaTyping.handleBanglaPhoneticKeydown(event)" required />
             <button type="submit" class="btn btn-green">Send</button>
           </form>

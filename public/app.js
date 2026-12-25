@@ -2221,9 +2221,15 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
         m.audioUrl && String(m.audioUrl).startsWith('data:audio/')
           ? `<audio controls src="${escapeHtml(m.audioUrl)}" style="max-width:240px;height:34px;margin-top:4px;display:block;"></audio>`
           : '';
+      const mediaHtml =
+        m.mediaUrl && m.mediaKind === 'video'
+          ? `<video controls src="${escapeHtml(m.mediaUrl)}" style="max-width:260px;max-height:220px;border-radius:8px;margin-top:4px;display:block;"></video>`
+          : m.mediaUrl
+          ? `<img src="${escapeHtml(m.mediaUrl)}" alt="Photo" style="max-width:240px;max-height:240px;border-radius:8px;margin-top:4px;display:block;object-fit:cover;" />`
+          : '';
       return `
         <div class="msg-bubble-row ${mine ? 'mine' : 'theirs'}">
-          <div class="msg-bubble">${escapeHtml(m.text)}${audioHtml}</div>
+          <div class="msg-bubble">${escapeHtml(m.text)}${audioHtml}${mediaHtml}</div>
           <div class="msg-time">${formatTime(m.createdAt)}</div>
         </div>`;
     })
@@ -4660,6 +4666,52 @@ async function uploadQuickAvatarFromFeed(inputEl) {
     }
   } catch (err) {
     showToast('Error uploading profile picture.');
+  } finally {
+    inputEl.value = '';
+  }
+}
+
+// Send Photo or Video directly in Messenger Chat
+async function sendMessengerMedia(inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  if (!activeChatPeerId) {
+    inputEl.value = '';
+    return showToast('Select a contact first to send a photo or video.');
+  }
+  const isVideo = (file.type || '').startsWith('video/');
+  const isImage = (file.type || '').startsWith('image/');
+  if (!isVideo && !isImage) {
+    inputEl.value = '';
+    return showToast('Please choose an image or video file.');
+  }
+  if (file.size > 2.5 * 1024 * 1024) {
+    inputEl.value = '';
+    return showToast('File is larger than 2.5 MB — please choose a smaller photo/video (or paste a YouTube link for large videos!).');
+  }
+  try {
+    showToast(`Sending ${isVideo ? 'video' : 'photo'}...`);
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      const mediaUrl = String(reader.result || '');
+      const res = await apiFetch(`/api/messages/${encodeURIComponent(activeChatPeerId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: isVideo ? `🎬 ${file.name}` : `📷 ${file.name}`,
+          mediaUrl,
+          mediaKind: isVideo ? 'video' : 'image',
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.messages) {
+        renderMessengerMessages(json.messages, true);
+        showToast(`${isVideo ? 'Video' : 'Photo'} sent in chat!`);
+      } else {
+        showToast(json.error || 'Could not send media in chat.');
+      }
+    };
+    reader.readAsDataURL(file);
   } finally {
     inputEl.value = '';
   }
