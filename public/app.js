@@ -3252,13 +3252,21 @@ function renderAdminDashboard() {
     ? filteredPosts
         .map(
           (p) => `
-          <div class="friend-dir-row" style="flex-wrap:wrap;">
+          <div class="friend-dir-row" style="flex-wrap:wrap;gap:8px;">
             <div class="friend-dir-meta" style="flex:1;min-width:220px;">
-              <span class="friend-dir-name">${escapeHtml(p.authorName)} <span class="muted small">• ${formatTime(p.createdAt)}</span></span>
+              <span class="friend-dir-name">
+                ${escapeHtml(p.authorName)}
+                <span class="muted small">• ${formatTime(p.createdAt)}</span>
+                <span class="${p.approvalStatus === 'pending' ? 'status-badge-restricted' : 'status-badge-active'}" style="margin-left:6px;">
+                  ${p.approvalStatus === 'pending' ? 'PENDING' : 'APPROVED ✓'}
+                </span>
+              </span>
               <span class="small">${escapeHtml((p.content || '[Media Post]').slice(0, 140))}</span>
               <span class="muted small">${(p.likes || []).length} Likes • ${(p.dislikes || []).length} Dislikes • ${(p.comments || []).length} Comments • ${(p.media || []).length} Files</span>
             </div>
-            <div class="admin-action-bar">
+            <div class="admin-action-bar" style="flex-wrap:wrap;gap:6px;">
+              <button class="btn btn-green small" style="padding:5px 10px;font-size:0.78rem;" onclick="adminApprovePostWithPayment('${escapeHtml(p.id)}','${escapeHtml(p.authorId)}','content')" title="Approve post & add +10 TK content payment">✅ Approve & +৳10</button>
+              <button class="btn" style="background:#1D4ED8;color:#fff;padding:5px 10px;font-size:0.78rem;" onclick="openAdminWalletBox('${escapeHtml(p.authorId)}')" title="Open BDT / Points / USD payment box for this author">💰 Add Payment</button>
               <button class="admin-mini-btn" onclick="adminEditPost('${escapeHtml(p.id)}')">Edit Post</button>
               <button class="admin-mini-btn danger" onclick="adminDeletePost('${escapeHtml(p.id)}')">Delete Post</button>
             </div>
