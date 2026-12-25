@@ -3344,6 +3344,48 @@ const ANWAR_DEFAULT_MESSAGES = [
     title: 'Online Jobs & Remote Career Portal',
     text: '🚀 ঘরে বসে অনলাইন জব খুঁজছেন?\nMASSBD Jobs Portal-এ লগইন করে জব, ফ্রিল্যান্সিং ও রিমোট কাজের সুযোগগুলো দেখে নিন এবং আজই আবেদন করুন!\n\n🔗 জবস পোর্টাল: https://jobs.massbd.org/job-login/?redirect_to=https%3A%2F%2Fjobs.massbd.org%2F\n📞 Hotline / WhatsApp: +8801758871568\n#OnlineJobs #JobsBD #RemoteJobs #Freelancing #MASSBD #BanglaBook #অনলাইনজব',
   },
+  // 8) English Medium Course (O Level & A Level)
+  {
+    key: 'niche-english-medium',
+    title: 'English Medium Course (O Level & A Level)',
+    text: '🇬🇧 English Medium (O Level & A Level) শিক্ষার্থীদের জন্য বিশেষ অনলাইন কোর্স!\nঅভিজ্ঞ মেন্টর, কনসেপ্ট ক্লিয়ারিং ক্লাস ও পরীক্ষাভিত্তিক পূর্ণ প্রস্তুতি এখন ঘরে বসেই।\n\n🌐 ভিজিট করুন: https://www.massbd.org\n📞 Hotline / WhatsApp: +8801758871568\n#EnglishMedium #OLevel #ALevel #MASSBD #BanglaBook #OnlineCourse #Education #Bangladesh #ইংলিশমিডিয়াম',
+  },
+  // 9) English Version Course
+  {
+    key: 'niche-english-version',
+    title: 'English Version Academic Course',
+    text: '📘 English Version শিক্ষার্থীদের জন্য সহজ ও কার্যকর অনলাইন কোর্স!\nবিজ্ঞান, গণিত, ইংরেজি ও অন্যান্য সকল বিষয়ের স্পেশাল গাইডলাইন ও মেগা-মেমোরি টেকনিক।\n\n🌐 বিস্তারিত: https://www.massbd.org\n📞 WhatsApp: +8801758871568 | 📧 massbd6666@gmail.com\n#EnglishVersion #SSC #HSC #MASSBD #BanglaBook #LearnOnline #Education #Bangladesh #ইংলিশভার্সন',
+  },
+  // 10) HSC Course
+  {
+    key: 'niche-hsc-course',
+    title: 'HSC Full Preparation Course',
+    text: '🎓 HSC পরীক্ষায় A+ পেতে চান?\nMASSBD-এর HSC অনলাইন কোর্সে (Physics, Chemistry, Math, English ও আরও অনেক বিষয়) আজই যুক্ত হোন এবং নিজেকে এগিয়ে রাখুন!\n\n🌐 ভিজিট করুন: https://www.massbd.org\n📞 WhatsApp / Hotline: +8801758871568\n#HSC #HSCPreparation #HSCChemistry #MASSBD #BanglaBook #Education #OnlineCourse #এইচএসসি',
+  },
+  // 11) Trading
+  {
+    key: 'niche-trading',
+    title: 'Online Trading & Smart Learning',
+    text: '📈 অনলাইন ট্রেডিং ও ফিন্যান্সিয়াল স্কিল শিখতে চান?\nমনে রাখবেন, অনলাইন থেকে আয় করা একটি মাইন্ড গেম — আগে ভালোভাবে শিখুন, নিয়ম মেনে বুঝুন, তারপর শুরু করুন!\n\n🔗 বিস্তারিত জানুন: https://massbd.org/job-training/\n📞 WhatsApp: +8801758871568\n#Trading #OnlineTrading #MindGame #SkillFirst #FinancialSkills #MASSBD #BanglaBook #ট্রেডিং',
+  },
+  // 12) Content Writing
+  {
+    key: 'niche-content-writing',
+    title: 'Content Writing Career & Training',
+    text: '✍️ ভালো লিখতে পারেন? Content Writing এখন বিশ্বের সবচেয়ে চাহিদাসম্পন্ন অনলাইন স্কিল!\nসঠিক নিয়মে কনটেন্ট লেখা শিখে দেশ-বিদেশের ক্লায়েন্টদের জন্য কাজ করুন এবং নিয়মিত আয় করুন।\n\n🔗 আবেদন করুন: https://mdhossain7770h.github.io/massbd-portal/index.html\n📞 WhatsApp: +8801758871568\n#ContentWriting #WritingJobs #Freelancing #DigitalSkills #MASSBD #BanglaBook #কনটেন্টরাইটিং',
+  },
+  // 13) Online Training
+  {
+    key: 'niche-online-training',
+    title: 'Professional Online Training Programs',
+    text: '🎯 ঘরে বসে প্রফেশনাল Online Training করে নিজের স্কিলকে আয়ের উৎসে পরিণত করুন!\nকোর্স ও ট্রেনিং সম্পন্ন করে সার্টিফিকেট, কাজ ও সাপোর্ট নিন MASSBD-এর সাথে।\n\n🔗 ট্রেনিং হাব: https://massbd.org/massbd-training-hub/\n📞 Hotline / WhatsApp: +8801758871568\n#OnlineTraining #TrainingHub #SkillDevelopment #CareerGrowth #MASSBD #BanglaBook #অনলাইনট্রেনিং',
+  },
+  // 14) Pound Income (£)
+  {
+    key: 'niche-pound-income',
+    title: 'Earn Pound (£) Online from Bangladesh',
+    text: '💷 বাংলাদেশ থেকেই ব্রিটিশ পাউন্ড (£ Pound) আয় করার বাস্তব সুযোগ!\nকনটেন্ট রাইটিং ও অনলাইন ট্রেনিং সম্পন্ন করে আন্তর্জাতিক পর্যায়ে কাজ করুন এবং পাউন্ডে আয় শুরু করুন।\n\n🔗 Apply Now: https://mdhossain7770h.github.io/massbd-portal/index.html\n📞 WhatsApp / Hotline: +8801758871568\n#PoundIncome #EarnPound #EarnOnline #UKIncome #ContentWriting #MASSBD #BanglaBook #পাউন্ডইনকাম',
+  },
 ];
 
 function publishAnwarAiEntry(data, { text, type = 'sms', scheduleItem = null, trigger = 'scheduled' }) {
