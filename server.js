@@ -2813,11 +2813,45 @@ function httpGetText(urlStr, timeoutMs = 12000) {
   });
 }
 
+function buildDynamicHashtags(title) {
+  const baseTags = [
+    '#MASSBD',
+    '#BanglaBook',
+    '#LearnOnline',
+    '#Education',
+    '#Bangladesh',
+    '#OnlineCourse',
+    '#EarnOnline',
+    '#DigitalSkills',
+    '#SkillDevelopment',
+    '#OnlineBusiness',
+    '#CareerGrowth',
+    '#বাংলাবুক',
+    '#অনলাইনশিক্ষা',
+    '#স্কিলডেভেলপমেন্ট',
+  ];
+  const lower = String(title || '').toLowerCase();
+  const extra = [];
+  if (/hsc|ssc|admission|duet|nu\b|bcs|chemistry|physics|math/.test(lower)) extra.push('#HSC', '#SSC', '#BCS', '#Admission');
+  if (/ielts|pte|phonetics|english/.test(lower)) extra.push('#IELTS', '#PTE', '#SpokenEnglish', '#EnglishVersion');
+  if (/job|training|work|career|freelanc/.test(lower)) extra.push('#JobsBD', '#OnlineJobs', '#Training', '#Freelancing');
+  if (/business|market|trade|shop|sell/.test(lower)) extra.push('#BusinessBD', '#Ecommerce', '#DigitalMarketing');
+  if (/app|tech|it\b|software/.test(lower)) extra.push('#TechBD', '#MASSBDApp', '#SmartBangladesh');
+  const titleWords = String(title || '')
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !/^(with|from|that|this|your|welcome|massbd|learn|online)$/i.test(w))
+    .slice(0, 2)
+    .map((w) => `#${w[0].toUpperCase()}${w.slice(1).toLowerCase()}`);
+  return Array.from(new Set([...baseTags, ...extra, ...titleWords])).join(' ');
+}
+
 function formatBotPostText(item) {
   const title = stripHtmlAndEntities(item.title || 'MASSBD Update');
   let excerpt = stripHtmlAndEntities(item.excerpt || item.content || '');
   if (excerpt.length > 360) excerpt = excerpt.slice(0, 357).trim() + '...';
   const link = item.link || 'https://massbd.org';
+  const hashtags = buildDynamicHashtags(title);
 
   const lines = [`📢 ${title}`];
   if (excerpt) lines.push('', excerpt);
@@ -2826,29 +2860,47 @@ function formatBotPostText(item) {
     '📚 ঘরে বসে অনলাইনে শিখুন ও দক্ষতা বাড়ান — Learn Online with MASSBD!',
     `🔗 বিস্তারিত পড়ুন: ${link}`,
     '📞 Hotline / WhatsApp: +8801758871568 | 🌐 www.massbd.org',
-    '#MASSBD #BanglaBook #LearnOnline #Education'
+    hashtags
   );
   return lines.join('\n');
 }
 
 async function fetchMassbdItems(limit = 5) {
-  const maxItems = Math.min(Math.max(1, Number(limit) || 5), 10);
-  // 1) Primary: WordPress REST API (clean JSON)
-  try {
-    const raw = await httpGetText(`https://massbd.org/wp-json/wp/v2/posts?per_page=${Math.max(maxItems, 8)}&_fields=id,title,excerpt,content,link,date`);
-    const posts = JSON.parse(raw);
-    if (Array.isArray(posts) && posts.length > 0) {
-      return posts.slice(0, maxItems).map((p) => ({
-        sourceId: `wp-${p.id}`,
-        title: (p.title && p.title.rendered) || 'MASSBD Update',
-        excerpt: (p.excerpt && p.excerpt.rendered) || (p.content && p.content.rendered) || '',
-        link: p.link || 'https://massbd.org',
-        publishedAt: p.date || new Date().toISOString(),
-      }));
+  const maxItems = Math.min(Math.max(1, Number(limit) || 5), 60);
+  const skipTitles = /^(cart|checkout|my account|sample page|privacy policy|refund|terms|contact)$/i;
+  const collected = [];
+  const seenUrls = new Set();
+
+  // 1) Primary: WordPress REST API — Posts + Pages (large pool of unique content!)
+  const endpoints = [
+    `https://massbd.org/wp-json/wp/v2/posts?per_page=30&_fields=id,title,excerpt,content,link,date`,
+    `https://massbd.org/wp-json/wp/v2/pages?per_page=30&_fields=id,title,excerpt,content,link,date`,
+  ];
+  for (const ep of endpoints) {
+    try {
+      const raw = await httpGetText(ep);
+      const rows = JSON.parse(raw);
+      if (Array.isArray(rows)) {
+        for (const p of rows) {
+          const title = stripHtmlAndEntities((p.title && p.title.rendered) || '');
+          const link = String(p.link || '').trim();
+          const normUrl = link.toLowerCase();
+          if (!title || !link || skipTitles.test(title) || seenUrls.has(normUrl)) continue;
+          seenUrls.add(normUrl);
+          collected.push({
+            sourceId: `wp-${p.id}`,
+            title,
+            excerpt: (p.excerpt && p.excerpt.rendered) || (p.content && p.content.rendered) || '',
+            link,
+            publishedAt: p.date || new Date().toISOString(),
+          });
+        }
+      }
+    } catch (err) {
+      console.warn('[MASSBD Bot] WP REST warning:', ep, err.message);
     }
-  } catch (err) {
-    console.warn('[MASSBD Bot] WP REST fallback to RSS:', err.message);
   }
+  if (collected.length > 0) return collected.slice(0, maxItems);
 
   // 2) Fallback: RSS Feed
   const xml = await httpGetText('https://massbd.org/feed/');
@@ -3380,52 +3432,59 @@ async function maybeRunAnwarScheduler() {
       return;
     }
 
-    // 3) FULL AUTHORITY: Visit https://www.massbd.org, collect up-to-date content, write fresh post & publish to FEED!
+    // 3) FULL AUTHORITY: Visit https://www.massbd.org, collect UNIQUE fresh content ONLY (NO DUPLICATES!)
     if (cfg.loopQueue !== false) {
-      let publishedFromMassbd = false;
+      data.anwarPostedHistory = Array.isArray(data.anwarPostedHistory) ? data.anwarPostedHistory : [];
+      const postedUrls = new Set(data.anwarPostedHistory.map((h) => String(h.url || '').toLowerCase()).filter(Boolean));
+      const postedTitles = new Set(data.anwarPostedHistory.map((h) => String(h.title || '').toLowerCase().trim()).filter(Boolean));
+      for (const p of data.posts || []) {
+        if (p.sourceUrl) postedUrls.add(String(p.sourceUrl).toLowerCase());
+        if (p.sourceTitle) postedTitles.add(String(p.sourceTitle).toLowerCase().trim());
+        const c = String(p.content || '');
+        const mUrl = c.match(/https?:\/\/(?:www\.)?massbd\.org\/[^\s<]+/i);
+        if (mUrl) postedUrls.add(mUrl[0].toLowerCase());
+      }
+
+      let publishedFresh = false;
       try {
-        const items = await fetchMassbdItems(10);
-        if (Array.isArray(items) && items.length > 0) {
-          const postedUrls = new Set(
-            (data.posts || [])
-              .filter((p) => p.isAnwarAiPost && p.sourceUrl)
-              .map((p) => String(p.sourceUrl).toLowerCase())
-          );
-          const fresh = items.find((it) => it.link && !postedUrls.has(String(it.link).toLowerCase()));
-          const chosenItem = fresh || items[(Number(cfg.totalPosted) || 0) % items.length];
-          const draftedText = formatBotPostText(chosenItem);
+        const items = await fetchMassbdItems(60);
+        const fresh = (items || []).find((it) => {
+          const u = String(it.link || '').toLowerCase();
+          const t = stripHtmlAndEntities(it.title || '').toLowerCase().trim();
+          return u && !postedUrls.has(u) && (!t || !postedTitles.has(t));
+        });
+        if (fresh) {
+          const cleanTitle = stripHtmlAndEntities(fresh.title || '');
+          const draftedText = formatBotPostText(fresh);
           const newPost = publishAnwarAiEntry(data, {
             text: draftedText,
             type: 'post',
-            trigger: fresh ? 'massbd-auto-fresh' : 'massbd-auto-rotate',
+            trigger: 'massbd-auto-unique',
           });
           if (newPost) {
-            newPost.sourceUrl = chosenItem.link || 'https://www.massbd.org';
-            newPost.sourceTitle = stripHtmlAndEntities(chosenItem.title || '');
-            data.anwarSchedulerConfig.lastStatus = `Published fresh post from www.massbd.org: ${newPost.sourceTitle || 'Update'}`;
-            publishedFromMassbd = true;
+            newPost.sourceUrl = fresh.link;
+            newPost.sourceTitle = cleanTitle;
+            data.anwarPostedHistory.push({
+              url: fresh.link,
+              title: cleanTitle,
+              postedAt: new Date().toISOString(),
+            });
+            data.anwarSchedulerConfig.lastStatus = `Published UNIQUE post from www.massbd.org: ${cleanTitle}`;
+            publishedFresh = true;
           }
+        } else {
+          data.anwarSchedulerConfig.lastStatus = 'All current www.massbd.org articles already posted — waiting for new content (no duplicates).';
+          data.anwarSchedulerConfig.lastPostedAt = new Date().toISOString();
+          writeData(data);
+          return;
         }
       } catch (fetchErr) {
-        console.warn('[ANWAR AI] www.massbd.org fetch fallback to default tips:', fetchErr.message);
+        console.warn('[ANWAR AI] www.massbd.org fetch error:', fetchErr.message);
       }
 
-      if (!publishedFromMassbd) {
-        const idx = (Number(cfg.totalPosted) || 0) % ANWAR_DEFAULT_MESSAGES.length;
-        const pool =
-          data.anwarSchedule.length > 0
-            ? data.anwarSchedule.map((i) => ({ text: i.text, type: i.type || 'sms' }))
-            : null;
-        const chosen = pool
-          ? pool[(Number(cfg.totalPosted) || 0) % pool.length]
-          : { text: ANWAR_DEFAULT_MESSAGES[idx], type: 'sms' };
-        publishAnwarAiEntry(data, {
-          text: chosen.text,
-          type: chosen.type,
-          trigger: 'hourly-auto-fallback',
-        });
+      if (publishedFresh) {
+        writeData(data);
       }
-      writeData(data);
     }
   } catch (err) {
     console.error('[ANWAR AI Scheduler] error:', err.message);
