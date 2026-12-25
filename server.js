@@ -1020,6 +1020,7 @@ app.get('/media/:filename', (req, res) => {
   const safeFile = path.basename(req.params.filename);
   const candidates = [
     path.join(mediaDir, safeFile),
+    path.join(__dirname, 'public', 'media', safeFile),
     path.join(__dirname, 'drive-data', 'all-users-drive', 'media', safeFile),
     path.join(__dirname, 'drive-data', 'media', safeFile),
   ];
