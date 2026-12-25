@@ -254,6 +254,110 @@ function setPersonalTab(tab) {
   renderPersonalFeed();
 }
 
+// =========================================================
+// Facebook-style Notifications (Friendship Accept & Chat Invite)
+// =========================================================
+function toggleNotificationsPanel(event) {
+  if (event && event.stopPropagation) event.stopPropagation();
+  const dd = document.getElementById('notifDropdown');
+  if (!dd) return;
+  const willOpen = dd.classList.contains('hidden');
+  dd.classList.toggle('hidden', !willOpen);
+  if (willOpen) renderNotifications();
+}
+
+document.addEventListener('click', (e) => {
+  const wrap = document.getElementById('notifBellWrap');
+  const dd = document.getElementById('notifDropdown');
+  if (wrap && dd && !dd.classList.contains('hidden') && !wrap.contains(e.target)) {
+    dd.classList.add('hidden');
+  }
+});
+
+function renderNotifications() {
+  const list = (appData && appData.notifications) || [];
+  const unreadCount = (appData && appData.unreadNotificationCount) || list.filter((n) => !n.read).length;
+
+  const badge = document.getElementById('navNotifBadge');
+  if (badge) {
+    badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+    badge.classList.toggle('hidden', unreadCount <= 0);
+  }
+  const mob = document.getElementById('mobileNotifCount');
+  if (mob) mob.textContent = unreadCount > 0 ? `(${unreadCount})` : '';
+
+  const box = document.getElementById('notifDropdownList');
+  if (!box) return;
+  if (!list.length) {
+    box.innerHTML = '<div class="empty-state" style="padding:18px;">No notifications yet. Friendship acceptances & chat invites will appear here!</div>';
+    return;
+  }
+  box.innerHTML = list
+    .map(
+      (n) => `
+      <div class="notif-item ${n.read ? '' : 'unread'}" onclick="handleNotificationClick('${escapeHtml(n.id)}', '${escapeHtml(n.type || '')}', '${escapeHtml(n.fromUserId || '')}')">
+        ${renderAvatarHtml(n.fromAvatar || '', n.fromName || 'User', n.fromColor || '#006A4E')}
+        <div class="notif-item-body">
+          <div class="notif-item-text">
+            <strong>${n.type === 'friend_accept' ? '🤝' : '💬'}</strong> ${escapeHtml(n.message || '')}
+          </div>
+          <div class="notif-item-time">${new Date(n.createdAt).toLocaleString()}</div>
+        </div>
+        ${n.read ? '' : '<span class="notif-unread-dot" title="Unread"></span>'}
+      </div>`
+    )
+    .join('');
+}
+
+async function markAllNotificationsRead() {
+  const res = await apiFetch('/api/notifications/read', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  const json = await res.json();
+  if (res.ok && json.data) {
+    appData = json.data;
+    renderNotifications();
+    showToast('All notifications marked as read.');
+  }
+}
+
+async function handleNotificationClick(notifId, type, fromUserId) {
+  const dd = document.getElementById('notifDropdown');
+  if (dd) dd.classList.add('hidden');
+  try {
+    const res = await apiFetch('/api/notifications/read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: notifId }),
+    });
+    const json = await res.json();
+    if (res.ok && json.data) {
+      appData = json.data;
+      renderNotifications();
+    }
+  } catch (_) {}
+
+  if (fromUserId) {
+    openChatModal(fromUserId);
+  } else if (type === 'friend_accept') {
+    navigate('network');
+  }
+}
+
+async function sendChatInvite(peerId, peerName) {
+  const res = await apiFetch(`/api/notifications/invite-chat/${encodeURIComponent(peerId)}`, {
+    method: 'POST',
+  });
+  const json = await res.json();
+  if (res.ok) {
+    showToast(`Chat invite notification sent to ${peerName || 'user'}! 🔔`);
+  } else {
+    showToast(json.error || 'Could not send chat invite.');
+  }
+}
+
 function renderAll() {
   if (!appData) return;
   renderSidebarAndProfile();
@@ -264,6 +368,7 @@ function renderAll() {
   renderOnlineUsers(appData.onlineUsers || []);
   renderMarketingList();
   updateUnreadBadge(appData.unreadMessageCount || 0);
+  renderNotifications();
   renderStorageInfo();
 }
 
@@ -1741,6 +1846,7 @@ async function selectMessengerPeer(peerId) {
       </div>
     </div>
     <div class="admin-action-bar">
+      <button type="button" class="social-btn" style="background:#1D4ED8;color:#fff;padding:4px 9px;font-size:0.74rem;" onclick="sendChatInvite('${escapeHtml(peer.id)}', '${escapeHtml(peer.name)}')" title="Send chat invite notification">🔔 Invite</button>
       <button type="button" class="social-btn social-wa" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserWhatsApp('${escapeHtml(peer.whatsapp || '')}', '${escapeHtml(peer.name)}')">WA</button>
       <button type="button" class="social-btn social-tg" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserTelegram('${escapeHtml(peer.telegram || '')}', '${escapeHtml(peer.whatsapp || '')}', '${escapeHtml(peer.name)}')">TG</button>
       <button type="button" class="social-btn social-fb" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserFacebook('${escapeHtml(peer.facebookHandle || '')}', '${escapeHtml(peer.name)}')">FB</button>

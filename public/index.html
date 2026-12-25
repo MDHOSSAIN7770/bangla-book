@@ -79,6 +79,24 @@
       </nav>
 
       <div class="topbar-actions">
+        <div class="notif-bell-wrap" id="notifBellWrap">
+          <button type="button" class="notif-bell-btn" id="notifBellBtn" onclick="toggleNotificationsPanel(event)" title="Notifications (Friendship & Chat Invites)" aria-label="Notifications">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span class="unread-dot-badge hidden" id="navNotifBadge">0</span>
+          </button>
+          <div class="notif-dropdown hidden" id="notifDropdown">
+            <div class="notif-dropdown-header">
+              <strong>🔔 Notifications</strong>
+              <button type="button" class="notif-mark-read-btn" onclick="markAllNotificationsRead()">Mark all read</button>
+            </div>
+            <div class="notif-dropdown-list" id="notifDropdownList">
+              <div class="empty-state" style="padding:16px;">No notifications yet.</div>
+            </div>
+          </div>
+        </div>
         <button class="power-wallet-pill" id="topPowerWalletBtn" onclick="openIncomePolicyPage()" title="Your Admin-Approved POWER Balance (BDT)">
           <span class="power-bolt">⚡ POWER</span>
           <span class="power-amounts">
@@ -211,6 +229,7 @@
       <div class="mobile-quick-bar">
         <button class="pill" onclick="openPointsModal()">⭐ Points</button>
         <button class="pill" onclick="openChatModal()">💬 Messenger</button>
+        <button class="pill" onclick="toggleNotificationsPanel(event)">🔔 Alerts <span id="mobileNotifCount"></span></button>
         <button class="pill" onclick="openSettingsModal()">⚙ Settings</button>
         <button class="pill" onclick="openOthersCategory('Marketing')">📣 Marketing</button>
         <button class="pill" onclick="openOthersCategory('Business')">💼 Business</button>
