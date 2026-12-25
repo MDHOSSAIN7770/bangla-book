@@ -3322,7 +3322,11 @@ function isWithinActiveHours(hour, startHour, endHour) {
   return hour >= startHour || hour <= endHour;
 }
 
-function maybeRunAnwarScheduler() {
+let anwarSchedulerRunning = false;
+
+async function maybeRunAnwarScheduler() {
+  if (anwarSchedulerRunning) return;
+  anwarSchedulerRunning = true;
   try {
     const data = readData();
     const cfg = data.anwarSchedulerConfig || {};
@@ -3354,7 +3358,7 @@ function maybeRunAnwarScheduler() {
       return;
     }
 
-    // 2) Otherwise enforce interval (default 60 min = 1 SMS/post per hour)
+    // 2) Otherwise enforce interval (default 60 min = 1 post/SMS per hour)
     const intervalMs = Math.max(15, Number(cfg.intervalMinutes) || 60) * 60 * 1000;
     const lastMs = cfg.lastPostedAt ? new Date(cfg.lastPostedAt).getTime() : 0;
     if (lastMs && nowMs - lastMs < intervalMs) return;
@@ -3376,22 +3380,57 @@ function maybeRunAnwarScheduler() {
       return;
     }
 
-    // 3) If loopQueue is enabled and no pending items exist, rotate built-in or previously posted messages
+    // 3) FULL AUTHORITY: Visit https://www.massbd.org, collect up-to-date content, write fresh post & publish to FEED!
     if (cfg.loopQueue !== false) {
-      const idx = (Number(cfg.totalPosted) || 0) % ANWAR_DEFAULT_MESSAGES.length;
-      const pool = data.anwarSchedule.length > 0 ? data.anwarSchedule.map((i) => ({ text: i.text, type: i.type || 'sms' })) : null;
-      const chosen = pool
-        ? pool[(Number(cfg.totalPosted) || 0) % pool.length]
-        : { text: ANWAR_DEFAULT_MESSAGES[idx], type: 'sms' };
-      publishAnwarAiEntry(data, {
-        text: chosen.text,
-        type: chosen.type,
-        trigger: 'hourly-auto',
-      });
+      let publishedFromMassbd = false;
+      try {
+        const items = await fetchMassbdItems(10);
+        if (Array.isArray(items) && items.length > 0) {
+          const postedUrls = new Set(
+            (data.posts || [])
+              .filter((p) => p.isAnwarAiPost && p.sourceUrl)
+              .map((p) => String(p.sourceUrl).toLowerCase())
+          );
+          const fresh = items.find((it) => it.link && !postedUrls.has(String(it.link).toLowerCase()));
+          const chosenItem = fresh || items[(Number(cfg.totalPosted) || 0) % items.length];
+          const draftedText = formatBotPostText(chosenItem);
+          const newPost = publishAnwarAiEntry(data, {
+            text: draftedText,
+            type: 'post',
+            trigger: fresh ? 'massbd-auto-fresh' : 'massbd-auto-rotate',
+          });
+          if (newPost) {
+            newPost.sourceUrl = chosenItem.link || 'https://www.massbd.org';
+            newPost.sourceTitle = stripHtmlAndEntities(chosenItem.title || '');
+            data.anwarSchedulerConfig.lastStatus = `Published fresh post from www.massbd.org: ${newPost.sourceTitle || 'Update'}`;
+            publishedFromMassbd = true;
+          }
+        }
+      } catch (fetchErr) {
+        console.warn('[ANWAR AI] www.massbd.org fetch fallback to default tips:', fetchErr.message);
+      }
+
+      if (!publishedFromMassbd) {
+        const idx = (Number(cfg.totalPosted) || 0) % ANWAR_DEFAULT_MESSAGES.length;
+        const pool =
+          data.anwarSchedule.length > 0
+            ? data.anwarSchedule.map((i) => ({ text: i.text, type: i.type || 'sms' }))
+            : null;
+        const chosen = pool
+          ? pool[(Number(cfg.totalPosted) || 0) % pool.length]
+          : { text: ANWAR_DEFAULT_MESSAGES[idx], type: 'sms' };
+        publishAnwarAiEntry(data, {
+          text: chosen.text,
+          type: chosen.type,
+          trigger: 'hourly-auto-fallback',
+        });
+      }
       writeData(data);
     }
   } catch (err) {
     console.error('[ANWAR AI Scheduler] error:', err.message);
+  } finally {
+    anwarSchedulerRunning = false;
   }
 }
 
