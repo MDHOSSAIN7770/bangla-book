@@ -364,6 +364,9 @@ function normalizeRoleLevel(raw) {
 }
 
 function getUserDailyPostLimit(user) {
+  if (user && String(user.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
+    return 999; // Admin unlimited posting
+  }
   const lbl = normalizeRoleLevel(user && (user.roleLevel || user.level));
   return LEVEL_DAILY_POST_LIMITS[lbl] || 10;
 }
@@ -375,7 +378,13 @@ function getUserLevelLabel(levelOrRole) {
 function countUserPostsToday(data, userId) {
   const todayStr = new Date().toISOString().slice(0, 10);
   return (data.posts || []).filter(
-    (p) => p.authorId === userId && String(p.createdAt || '').slice(0, 10) === todayStr
+    (p) =>
+      p.authorId === userId &&
+      !p.isAnwarAiPost &&
+      !p.isBotPost &&
+      !p.isPowerPost &&
+      !p.isPromoPost &&
+      String(p.createdAt || '').slice(0, 10) === todayStr
   ).length;
 }
 
