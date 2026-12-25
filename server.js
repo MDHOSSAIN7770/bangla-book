@@ -3695,19 +3695,21 @@ app.post('/api/admin/power-posts', upload.array('files', 10), (req, res) => {
     return res.status(400).json({ error: 'Please add text, a link/URL, or attach a pic/video/audio/file.' });
   }
 
-  const media = files.map((f) => {
+  const media = files.map((f, idx) => {
     const mime = f.mimetype || '';
     let kind = 'file';
     if (mime.startsWith('image/')) kind = 'image';
     else if (mime.startsWith('video/')) kind = 'video';
     else if (mime.startsWith('audio/')) kind = 'audio';
     return {
+      id: `media-pwr-${Date.now()}-${idx}`,
       filename: f.filename,
       originalName: f.originalname,
       mimeType: mime,
       size: f.size,
       url: `/media/${f.filename}`,
       kind,
+      category: kind,
     };
   });
 
