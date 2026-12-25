@@ -1129,9 +1129,9 @@ function renderCommonFeed() {
   const connectedIds = new Set(appData.network.filter((n) => n.connected).map((n) => n.id));
   connectedIds.add(appData.profile.id);
 
-  // Strictly sort newest-first by timestamp (respect time frame)
+  // Strictly sort newest-first by timestamp (respect time frame & exclude personalOnly posts)
   let posts = appData.posts
-    .filter((p) => p.inFeed !== false)
+    .filter((p) => p.inFeed !== false && !p.personalOnly)
     .slice()
     .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
@@ -1302,6 +1302,10 @@ async function publishPost() {
     form.append('masterDriveMediaMeta', JSON.stringify(masterDriveMediaMeta));
     form.append('personalDriveMediaMeta', JSON.stringify(personalDriveMediaMeta));
     for (const file of pendingFiles) form.append('files', file);
+    const personalOnlyCb = document.getElementById('postPersonalOnlyCheckbox');
+    if (personalOnlyCb && personalOnlyCb.checked) {
+      form.append('personalOnly', 'true');
+    }
 
     const res = await apiFetch('/api/posts', { method: 'POST', body: form });
     const json = await res.json();
