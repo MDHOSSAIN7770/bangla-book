@@ -688,6 +688,46 @@ function renderSidebarAndProfile() {
     : '<p class="muted small">No connections yet.</p>';
 }
 
+function extractYouTubeIds(text) {
+  const src = String(text || '');
+  const regex = /(?:https?:\/\/)?(?:www\.|m\.)?(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^\s"'<>]*&)?v=|shorts\/|embed\/))([A-Za-z0-9_-]{11})/gi;
+  const ids = [];
+  let match;
+  while ((match = regex.exec(src)) !== null) {
+    if (match[1] && !ids.includes(match[1])) ids.push(match[1]);
+  }
+  return ids;
+}
+
+function buildYouTubeEmbedHtml(text) {
+  const ids = extractYouTubeIds(text);
+  if (!ids.length) return '';
+  return ids
+    .slice(0, 2)
+    .map(
+      (id) => `
+      <div class="yt-embed-wrap" style="position:relative;width:100%;padding-top:56.25%;margin-top:8px;border-radius:10px;overflow:hidden;background:#000;border:2px solid var(--bb-green);">
+        <iframe
+          src="https://www.youtube.com/embed/${escapeHtml(id)}"
+          title="YouTube video player"
+          style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowfullscreen
+          loading="lazy"
+        ></iframe>
+      </div>`
+    )
+    .join('');
+}
+
+function formatRichPostText(text) {
+  const escaped = escapeHtml(text || '');
+  return escaped.replace(
+    /(https?:\/\/[^\s<]+)/gi,
+    (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color:#1D4ED8;font-weight:600;text-decoration:underline;word-break:break-all;">${url}</a>`
+  );
+}
+
 function buildPostCardHtml(post) {
   const isMine = post.authorId === appData.profile.id;
   const isFriend = (appData.profile.connections || []).includes(post.authorId);
@@ -810,7 +850,8 @@ function buildPostCardHtml(post) {
         </div>
       </div>
 
-      ${post.content ? `<div class="post-body-text">${escapeHtml(post.content)}</div>` : ''}
+      ${post.content ? `<div class="post-body-text">${formatRichPostText(post.content)}</div>` : ''}
+      ${buildYouTubeEmbedHtml(post.content)}
       ${mediaHtml}
 
       <div class="post-stats-bar">
@@ -935,8 +976,9 @@ function renderPowerOfficialPosts() {
             <strong style="color:var(--bb-green);">⚡ ${escapeHtml(p.authorName || 'Admin (POWER)')}</strong>
             <span class="small muted">${new Date(p.createdAt).toLocaleString()}</span>
           </div>
-          ${p.text ? `<div style="white-space:pre-wrap;line-height:1.5;">${escapeHtml(p.text)}</div>` : ''}
+          ${p.text ? `<div style="white-space:pre-wrap;line-height:1.5;">${formatRichPostText(p.text)}</div>` : ''}
           ${p.link ? `<a href="${escapeHtml(p.link)}" target="_blank" rel="noopener" style="color:#1D4ED8;font-weight:700;word-break:break-all;">🔗 ${escapeHtml(p.link)}</a>` : ''}
+          ${buildYouTubeEmbedHtml(`${p.text || ''} ${p.link || ''}`)}
           ${mediaHtml ? `<div style="display:flex;flex-direction:column;gap:10px;">${mediaHtml}</div>` : ''}
           <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line-subtle);">
             ${p.text ? `<button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${copyTextOnly}')">📋 Copy Text</button>` : ''}
