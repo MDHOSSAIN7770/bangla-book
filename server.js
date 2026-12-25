@@ -3988,6 +3988,51 @@ app.post('/api/admin/power-posts', upload.array('files', 10), (req, res) => {
   });
 });
 
+// Edit POWER page post (author OR Admin — also updates mirrored FEED post!)
+app.put('/api/admin/power-posts/:id', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  const target = (data.powerPosts || []).find((p) => p.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'Post not found.' });
+
+  const adminTokenHdr = String(req.headers['x-admin-token'] || '').trim();
+  const expectedAdmin = createPersistentAdminToken();
+  const isAdmin =
+    Boolean(adminTokenHdr) &&
+    (activeAdminTokens.has(adminTokenHdr) ||
+      (adminTokenHdr.length === expectedAdmin.length &&
+        crypto.timingSafeEqual(Buffer.from(adminTokenHdr), Buffer.from(expectedAdmin))));
+  if (!isAdmin && target.authorId !== activeUser.id) {
+    return res.status(403).json({ error: 'Only Admin or the post author can edit this post.' });
+  }
+
+  const newText = String((req.body && req.body.text) ?? target.text ?? '').trim();
+  const newLink = String((req.body && req.body.link) ?? target.link ?? '').trim();
+  const safeLink = newLink && !/^https?:\/\//i.test(newLink) ? `https://${newLink}` : newLink;
+  if ((newText || safeLink) && !enforceAiModeration(data, activeUser, `${newText} ${safeLink}`, 'power-post-edit', null, res)) return;
+
+  target.text = newText;
+  target.link = safeLink;
+  target.editedAt = new Date().toISOString();
+
+  // Also update matching mirrored FEED post if found
+  const mirrored = (data.posts || []).find(
+    (p) => p.isPowerPost && p.authorId === target.authorId && p.createdAt === target.createdAt
+  );
+  if (mirrored) {
+    mirrored.content = [newText, safeLink].filter(Boolean).join('\n\n') || mirrored.content;
+    mirrored.editedAt = target.editedAt;
+  }
+
+  data.updatedAt = target.editedAt;
+  writeData(data, activeUser.id);
+  res.json({
+    success: true,
+    post: target,
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
 app.delete('/api/admin/power-posts/:id', (req, res) => {
   const data = readData();
   const activeUser = getActiveUser(req, data);
