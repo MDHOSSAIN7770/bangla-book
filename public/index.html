@@ -106,12 +106,6 @@
             <strong id="topPowerBdt">৳0 BDT</strong>
           </span>
         </button>
-        <button class="power-wallet-pill" id="topPointsPillBtn" onclick="openPointsModal()" title="Total Earned Points (Click to Redeem to TK)" style="background:linear-gradient(135deg,#B45309 0%,#D97706 100%);border-color:#FDE68A;">
-          <span class="power-bolt">⭐</span>
-          <span class="power-amounts">
-            <strong id="topPointsValue">0 Pts</strong>
-          </span>
-        </button>
         <button class="user-switch-pill" id="accountSwitchBtn" onclick="openAccountModal()" title="Switch User Account">
           <span class="mini-user-dot" id="topUserInitials">RI</span>
           <span id="topUserName">Rafiqul Islam</span>
@@ -159,6 +153,12 @@
 
       <!-- Left Sidebar Vertical Controls Card -->
       <div class="card border-red-green left-vertical-menu">
+        <button type="button" class="power-wallet-pill full-width" id="leftPointsPillBtn" onclick="openPointsModal()" title="Total Earned Points (Click to Redeem to TK)" style="background:linear-gradient(135deg,#B45309 0%,#D97706 100%);border:2px solid #FDE68A;justify-content:center;margin-bottom:10px;padding:9px 14px;width:100%;">
+          <span class="power-bolt">⭐</span>
+          <span class="power-amounts">
+            <strong id="topPointsValue">0 Pts</strong>
+          </span>
+        </button>
         <h4 style="color:var(--bb-green);margin-bottom:8px;">Controls & Menu</h4>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <button class="btn btn-green full-width" id="settingsBtn" onclick="openSettingsModal()">
@@ -274,7 +274,11 @@
         <!-- Content Composer (All Upload Options) -->
         <div class="card border-red-green composer-card" id="commonComposer">
           <div class="composer-top">
-            <div class="avatar" id="composerAvatar">RI</div>
+            <label title="Click to add / change your Profile Picture (Facebook style)" style="position:relative;display:inline-flex;cursor:pointer;flex-shrink:0;">
+              <div class="avatar" id="composerAvatar">RI</div>
+              <span style="position:absolute;bottom:-3px;right:-3px;width:20px;height:20px;border-radius:50%;background:var(--bb-green);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.25);">📷</span>
+              <input type="file" id="feedQuickAvatarInput" accept="image/*" hidden onchange="uploadQuickAvatarFromFeed(this)" />
+            </label>
             <textarea id="postContent" rows="3" placeholder="What's on your mind? Type in English or toggle বাংলা to type in Bangla..."></textarea>
           </div>
 

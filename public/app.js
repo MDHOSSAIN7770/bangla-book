@@ -4548,3 +4548,26 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 });
+
+// Quick Facebook-style Profile Picture upload right from the FEED Main Stream
+async function uploadQuickAvatarFromFeed(inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  try {
+    const fd = new FormData();
+    fd.append('avatar', file);
+    const res = await apiFetch('/api/profile', { method: 'PUT', body: fd });
+    const json = await res.json();
+    if (!res.ok) {
+      showToast(json.error || 'Could not update profile picture.');
+    } else {
+      if (json.data) appData = json.data;
+      renderAll();
+      showToast('Profile picture updated & resized to stamp size! 📷');
+    }
+  } catch (err) {
+    showToast('Error uploading profile picture.');
+  } finally {
+    inputEl.value = '';
+  }
+}
