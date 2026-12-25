@@ -1407,12 +1407,21 @@ app.post('/api/messages/:peerId', (req, res) => {
     });
   }
 
+  // Learn from real user questions & answers in Messenger (self-learning memory)
+  recordLearnedQaFromMessage(data, activeUser, peer, text);
+
   // Smart Auto-Reply using the peer's visible name (NO "ANWAR AI" label shown!)
   let botReplyMsg = null;
   if (data.botAutoReplyEnabled !== false) {
     const isAdminPeer = String(peer.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
     const isDemoPeer = /^user-|^demo50-/.test(String(peer.id || ''));
-    const replyText = generateBotSmartReply(text, activeUser.name, isAdminPeer || isDemoPeer, peer.name);
+    const replyText = generateBotSmartReply(
+      text,
+      activeUser.name,
+      isAdminPeer || isDemoPeer,
+      peer.name,
+      data.botLearnedQa || []
+    );
     if (replyText) {
       botReplyMsg = {
         id: `msg-bot-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
@@ -3648,7 +3657,137 @@ if (driveSync.isConfigured()) {
 // =====================================================================
 // BOT AUTO-REPLY, SLANG/BAD-WORD CLEANER & ADMIN-APPROVED PROMO SYSTEM
 // =====================================================================
-function generateBotSmartReply(userText, senderName = '', isDemoOrAdminPeer = false, peerName = '') {
+function inferGenderFromName(name = '') {
+  const tokens = String(name || '')
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const femaleNames = new Set([
+    'tasnim','nusrat','farhana','ayesha','fatema','fatima','sadia','mim','riya','jannat',
+    'tania','sabina','sumaiya','sumaya','sultana','akter','begum','khatun','lamia','sharmin',
+    'mitu','priya','nadia','rima','shila','maliha','mehjabin','afia','samira','sonia',
+    'rubina','rina','mona','tahmina','nishat','tisha','farzana','nasrin','parvin','yasmin',
+    'shirin','nazma','salma','rehana','hasina','khaleda','rokeya','shampa','mou','puja',
+    'bristi','tumpa','keya','dipa','nipa','ruma','sumi','poly','liza','eva','maria',
+    'sara','sarah','anna','nina','faria','meher','humayra','anika','fabiha','maysha',
+    'zara','elma','israt','jui','orpa','prity','rasha','shathi','suhana','tonni','urmi'
+  ]);
+  const maleNames = new Set([
+    'rafiqul','rafiq','arif','kamrul','arafat','hasan','hossain','hosain','karim','tariq',
+    'tanvir','sakib','rakib','mehedi','naim','anwar','rahim','salman','imran','fahim',
+    'ashik','sajib','sohel','mamun','rashed','mizan','nasir','jamal','kamal','shafiq',
+    'azad','babu','rubel','rony','tarek','faruk','monir','moshiur','shakil','siam','mahbub',
+    'jabed','javed','faisal','rasel','habib','nazrul','iqbal','ripon','shawon','shuvo',
+    'sagor','sajjad','shanto','tamim','towhid','wasim','yusuf','zahid','zafar','abdul',
+    'abdullah','md','mohammad','muhammad','aminul','azhar','delwar','emran','enamul',
+    'forhad','golam','harun','ismail','jahangir','khalil','liton','masud','milon','noman',
+    'omar','parvez','qasim','razzak','reza','saiful','salam','samir','sarwar','shamim',
+    'sharif','sujon','sumon','tohid','tusher','uzzal','wahid','zakir','zubair','admin'
+  ]);
+  // Check first name first, then remaining tokens
+  for (const t of tokens) {
+    if (femaleNames.has(t)) return 'female';
+    if (maleNames.has(t)) return 'male';
+  }
+  const first = tokens[0] || '';
+  if (/(a|i|ee|y)$/.test(first) && !['ali','rafi','roni','sami','tami','zaki','hadi','nabil'].includes(first)) {
+    return 'female';
+  }
+  return 'male';
+}
+
+function normalizeQaKey(text = '') {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isQuestionText(text = '') {
+  const s = String(text || '').trim();
+  if (!s || s.length < 3) return false;
+  if (s.includes('?')) return true;
+  return /^(what|who|where|when|why|how|can|could|is|are|do|does|did|will|would|may|should|have|has|tell me|কি|কী|কেন|কোথায়|কখন|কিভাবে|পারি|হবে|যাবে)\b/i.test(s);
+}
+
+function findLearnedAnswer(learnedQa = [], userText = '') {
+  const key = normalizeQaKey(userText);
+  if (!key || !Array.isArray(learnedQa) || !learnedQa.length) return null;
+  const exact = learnedQa.find((item) => item && item.answer && item.normalizedKey === key);
+  if (exact) return exact.answer;
+  const qWords = new Set(key.split(' ').filter((w) => w.length > 2));
+  if (!qWords.size) return null;
+  let best = null;
+  let bestScore = 0;
+  for (const item of learnedQa) {
+    if (!item || !item.answer || !item.normalizedKey) continue;
+    const words = item.normalizedKey.split(' ').filter((w) => w.length > 2);
+    if (!words.length) continue;
+    let overlap = 0;
+    for (const w of words) {
+      if (qWords.has(w)) overlap += 1;
+    }
+    const score = overlap / Math.max(qWords.size, words.length);
+    if (score >= 0.7 && score > bestScore) {
+      bestScore = score;
+      best = item;
+    }
+  }
+  return best ? best.answer : null;
+}
+
+function recordLearnedQaFromMessage(data, fromUser, peer, text) {
+  const clean = String(text || '').trim();
+  if (!clean || clean.length < 3) return;
+  data.botLearnedQa = Array.isArray(data.botLearnedQa) ? data.botLearnedQa : [];
+  const key = normalizeQaKey(clean);
+  if (!key) return;
+
+  if (isQuestionText(clean)) {
+    const existing = data.botLearnedQa.find((item) => item.normalizedKey === key);
+    if (existing) {
+      existing.askedCount = Number(existing.askedCount || 0) + 1;
+      existing.lastAskedAt = new Date().toISOString();
+    } else {
+      data.botLearnedQa.unshift({
+        id: `qa-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
+        question: clean.slice(0, 300),
+        normalizedKey: key,
+        answer: '',
+        askedBy: fromUser ? fromUser.name : 'User',
+        askedCount: 1,
+        source: 'user_question',
+        createdAt: new Date().toISOString(),
+        lastAskedAt: new Date().toISOString(),
+      });
+      if (data.botLearnedQa.length > 500) {
+        data.botLearnedQa = data.botLearnedQa.slice(0, 500);
+      }
+    }
+    return;
+  }
+
+  // If this non-question message is a direct reply to an unanswered question in the same thread, learn it!
+  if (fromUser && peer) {
+    const recentPeerMsgs = (data.messages || [])
+      .filter((m) => !m.isBotReply && m.fromUserId === peer.id && m.toUserId === fromUser.id)
+      .slice(-2);
+    const lastPeerQ = [...recentPeerMsgs].reverse().find((m) => isQuestionText(m.text));
+    if (lastPeerQ) {
+      const qKey = normalizeQaKey(lastPeerQ.text);
+      const entry = data.botLearnedQa.find((item) => item.normalizedKey === qKey);
+      if (entry && !entry.answer) {
+        entry.answer = clean.slice(0, 600);
+        entry.source = 'user_reply';
+        entry.learnedAt = new Date().toISOString();
+      }
+    }
+  }
+}
+
+function generateBotSmartReply(userText, senderName = '', isDemoOrAdminPeer = false, peerName = '', learnedQa = []) {
   const lower = String(userText || '').toLowerCase();
   const displayPeer = String(peerName || '').trim();
   const rawSender = String(senderName || '').trim();
@@ -3656,6 +3795,11 @@ function generateBotSmartReply(userText, senderName = '', isDemoOrAdminPeer = fa
   const hiPrefix = displayPeer
     ? `Hi${safeSender ? ` ${safeSender}` : ''}! This is ${displayPeer}.`
     : `Hello${safeSender ? ` ${safeSender}` : ''}!`;
+  const peerGender = inferGenderFromName(displayPeer);
+
+  const asksFemale = /\b(are|r|u|you)\b.{0,12}\b(female|girl|woman|lady|meye|mohila|nari)\b|\bfemale\s*\?|\bমেয়ে\b|\bমহিলা\b|\bনারী\b/.test(lower);
+  const asksMale = /\b(are|r|u|you)\b.{0,12}\b(male|boy|man|guy|chele|purush)\b|\bmale\s*\?|\bছেলে\b|\bপুরুষ\b/.test(lower);
+  const asksCanEarn = /\bcan\s+(i|we|anyone)\s+(earn|make\s*money|income)\b|\b(earn|make)\s+money\b|টাকা\s*আয়\s*করা\s*যাবে|ইনকাম\s*করা\s*যাবে/.test(lower);
   const asksGreeting = /\b(hi|hello|hey|salam|assalam|assalamu|hola|good\s*morning|good\s*evening|good\s*afternoon)\b|সালাম|হ্যালো|হাই|কেমন\s*আছ/.test(lower);
   const asksHowAreYou = /how\s*are\s*you|kemon\s*ach|what'?s\s*up|কেমন\s*আছেন|ভালো\s*আছেন/.test(lower);
   const asksBot = /@bot|@anwar|\bbot\b|\bhelp\b|সাহায্য/.test(lower);
@@ -3664,8 +3808,28 @@ function generateBotSmartReply(userText, senderName = '', isDemoOrAdminPeer = fa
   const asksBusiness = /\b(business|invest|shop|sell|market|asset|food|electronics|dress)\b|বিজনেস|ব্যবসা/.test(lower);
   const asksContact = /\b(contact|whatsapp|phone|number|call|email|login|admin)\b|যোগাযোগ|নাম্বার|হোয়াটসঅ্যাপ/.test(lower);
 
+  if (asksFemale) {
+    return peerGender === 'female'
+      ? `Yes of course! I am female. This is ${displayPeer || 'me'} 😊 How can I help you?`
+      : `No, I am male. This is ${displayPeer || 'me'} 😊 How can I help you?`;
+  }
+  if (asksMale) {
+    return peerGender === 'male'
+      ? `Yes of course! I am male. This is ${displayPeer || 'me'} 😊 How can I help you?`
+      : `No, I am female. This is ${displayPeer || 'me'} 😊 How can I help you?`;
+  }
+  if (asksCanEarn) {
+    return `Yes! ${displayPeer ? `This is ${displayPeer}. ` : ''}You can earn money on BANGLA BOOK: 1 Reel = 10 TK, 1 Picture = 5 TK, Bangla Content = 3 TK, Group Making = 250 TK, Affiliate Commission = 1,000 TK, plus Like/Comment/Share (10 Pts = 0.01 TK)! For details visit https://www.massbd.org or WhatsApp: +8801758871568`;
+  }
+
+  // Self-learned Q&A memory check (learned from user questions & answers or Admin training)
+  const learnedReply = findLearnedAnswer(learnedQa, userText);
+  if (learnedReply) {
+    return displayPeer ? `${learnedReply}` : learnedReply;
+  }
+
   if (asksIncome) {
-    return `${hiPrefix} To earn on BANGLA BOOK: Like, Comment & Share other users' posts to earn Points (10 Pts = 0.01 TK), then Redeem from POWER to BDT. For £ Pound training visit: https://mdhossain7770h.github.io/massbd-portal/index.html | WhatsApp: +8801758871568`;
+    return `Yes! ${hiPrefix} Earn on BANGLA BOOK: 1 Reel = 10 TK, 1 Picture = 5 TK, Bangla Content = 3 TK, Group Making = 250 TK, Affiliate Commission = 1,000 TK, plus Like/Comment/Share (10 Pts = 0.01 TK). For £ Pound training visit: https://mdhossain7770h.github.io/massbd-portal/index.html | WhatsApp: +8801758871568`;
   }
   if (asksCourse) {
     return `${hiPrefix} Explore HSC, O/A Level, IELTS, Phonetics, NU Chemistry & Online Training at https://www.massbd.org (or https://massbd.org/job-training/). Hotline/WhatsApp: +8801758871568`;
@@ -3687,6 +3851,53 @@ function generateBotSmartReply(userText, senderName = '', isDemoOrAdminPeer = fa
   }
   return null;
 }
+
+// Admin API: View, teach & manage self-learned Q&A memory
+app.get('/api/admin/bot/learned-qa', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  res.json({ learnedQa: data.botLearnedQa || [] });
+});
+
+app.post('/api/admin/bot/learn', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const question = String((req.body && req.body.question) || '').trim();
+  const answer = String((req.body && req.body.answer) || '').trim();
+  if (!question || !answer) {
+    return res.status(400).json({ error: 'Both question and answer are required.' });
+  }
+  const data = readData();
+  data.botLearnedQa = Array.isArray(data.botLearnedQa) ? data.botLearnedQa : [];
+  const key = normalizeQaKey(question);
+  const existing = data.botLearnedQa.find((item) => item.normalizedKey === key);
+  if (existing) {
+    existing.question = question;
+    existing.answer = answer;
+    existing.source = 'admin_trained';
+    existing.learnedAt = new Date().toISOString();
+  } else {
+    data.botLearnedQa.unshift({
+      id: `qa-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
+      question,
+      normalizedKey: key,
+      answer,
+      askedCount: 1,
+      source: 'admin_trained',
+      createdAt: new Date().toISOString(),
+      learnedAt: new Date().toISOString(),
+    });
+  }
+  writeData(data);
+  res.status(201).json({ ok: true, learnedQa: data.botLearnedQa });
+});
+
+app.delete('/api/admin/bot/learned-qa/:id', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.botLearnedQa = (data.botLearnedQa || []).filter((item) => item.id !== req.params.id);
+  writeData(data);
+  res.json({ ok: true, learnedQa: data.botLearnedQa });
+});
 
 const BOT_PROMO_TEMPLATES = [
   '🎉 স্পেশাল অফার! ঘরে বসে অনলাইনে শিখুন ও আয় করুন — HSC, O/A Level, IELTS ও স্কিল ট্রেনিং। ভিজিট করুন: https://www.massbd.org | WhatsApp: +8801758871568',
