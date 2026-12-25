@@ -1649,6 +1649,20 @@ function enforceAiModeration(data, activeUser, text, type, targetPostId, res) {
   return false;
 }
 
+function buildPersistentMediaUrl(file) {
+  try {
+    const mime = (file && file.mimetype) || '';
+    const isSmallPersistable =
+      (mime.startsWith('image/') || mime.startsWith('audio/')) &&
+      Number(file.size || 0) <= 2 * 1024 * 1024;
+    if (isSmallPersistable && file.path && fs.existsSync(file.path)) {
+      const b64 = fs.readFileSync(file.path).toString('base64');
+      return `data:${mime};base64,${b64}`;
+    }
+  } catch (_) {}
+  return `/media/${encodeURIComponent(file.filename)}`;
+}
+
 // Upload files + create post
 app.post('/api/posts', upload.array('files', 10), (req, res) => {
   const data = readData();
@@ -1693,7 +1707,7 @@ app.post('/api/posts', upload.array('files', 10), (req, res) => {
       mimeType: file.mimetype,
       size: file.size,
       category,
-      url: `/media/${encodeURIComponent(file.filename)}`,
+      url: buildPersistentMediaUrl(file),
       masterDriveWebViewLink: mMeta.driveWebViewLink || null,
       personalDriveWebViewLink: pMeta.driveWebViewLink || null,
     };
@@ -3795,7 +3809,7 @@ app.post('/api/admin/power-posts', upload.array('files', 10), (req, res) => {
       originalName: f.originalname,
       mimeType: mime,
       size: f.size,
-      url: `/media/${f.filename}`,
+      url: buildPersistentMediaUrl(f),
       kind,
       category: kind,
     };
