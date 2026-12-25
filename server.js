@@ -16,7 +16,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Z@rajshahi4512';
 const activeAdminTokens = new Set();
 
 const SESSIONS_PATH = path.join(__dirname, 'sessions.json');
-const ONLINE_TTL_MS = 60 * 1000; // 60 seconds heartbeat window
+const ONLINE_TTL_MS = 3 * 60 * 1000; // 3 minutes heartbeat window (stays Online across tab switches)
 const onlinePresence = {}; // { [userId]: timestampMs }
 
 function markUserOnline(userId) {
