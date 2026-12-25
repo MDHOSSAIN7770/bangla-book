@@ -1504,13 +1504,10 @@ app.post('/api/posts/:id/like', (req, res) => {
 
   post.likes.push(activeUser.id);
 
-  // Award +10 Points to post author ONLY if NOT own like (money is NOT added until user redeems points)
+  // Award +10 Points to the user who LIKES another user's content (NO points for liking own post)
   if (post.authorId !== activeUser.id) {
-    const author = data.users.find((u) => u.id === post.authorId);
-    if (author) {
-      author.powerWallet = author.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
-      author.powerWallet.points = Math.round((author.powerWallet.points || 0) + POINTS_PER_ACTION.like);
-    }
+    activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+    activeUser.powerWallet.points = Math.round((activeUser.powerWallet.points || 0) + POINTS_PER_ACTION.like);
   }
 
   writeData(data, activeUser.id);
@@ -1561,15 +1558,17 @@ app.post('/api/posts/:id/comments', (req, res) => {
 
   post.comments.push(comment);
 
-  // Award +10 Points to commenter (including own comment; money is NOT added until user redeems points)
-  activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
-  activeUser.powerWallet.points = Math.round((activeUser.powerWallet.points || 0) + POINTS_PER_ACTION.comment);
+  // Award +10 Points to the user who COMMENTS on another user's content (NO points for own post)
+  if (post.authorId !== activeUser.id) {
+    activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+    activeUser.powerWallet.points = Math.round((activeUser.powerWallet.points || 0) + POINTS_PER_ACTION.comment);
+  }
 
   writeData(data, activeUser.id);
   res.status(201).json({ comment, post, data: buildClientPayload(data, activeUser) });
 });
 
-// Share Post (+10 Points to sharer; money is NOT added until user redeems points)
+// Share Post (+10 Points to the user who SHARES another user's content; NO points for own post)
 app.post('/api/posts/:id/share', (req, res) => {
   const data = readData();
   const activeUser = getActiveUser(req, data);
@@ -1577,8 +1576,10 @@ app.post('/api/posts/:id/share', (req, res) => {
   if (!post) return res.status(404).json({ error: 'Post not found' });
 
   post.shares = (post.shares || 0) + 1;
-  activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
-  activeUser.powerWallet.points = Math.round((activeUser.powerWallet.points || 0) + POINTS_PER_ACTION.share);
+  if (post.authorId !== activeUser.id) {
+    activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+    activeUser.powerWallet.points = Math.round((activeUser.powerWallet.points || 0) + POINTS_PER_ACTION.share);
+  }
 
   if (req.body && req.body.repostToFeed) {
     const dailyLimit = getUserDailyPostLimit(activeUser);
