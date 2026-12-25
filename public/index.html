@@ -252,10 +252,16 @@
             <h2>FEED</h2>
             <p class="muted small">All community posts stored in Master Google Drive + each connected user's own Google Drive.</p>
           </div>
-          <div class="filter-pills">
+          <div class="filter-pills" style="align-items:center;flex-wrap:wrap;">
             <button class="pill active" data-filter="all" onclick="setFeedFilter('all')">All Posts</button>
             <button class="pill" data-filter="media" onclick="setFeedFilter('media')">Media & Files</button>
             <button class="pill" data-filter="network" onclick="setFeedFilter('network')">My Network</button>
+            <select id="feedTimeFrameSelect" class="text-input" style="width:auto;padding:5px 10px;font-size:0.82rem;border-radius:999px;" onchange="setFeedTimeFrame(this.value)" title="Filter FEED posts by time frame">
+              <option value="all">🕒 All (90 Days)</option>
+              <option value="today">🕒 Today (24h)</option>
+              <option value="7d">🕒 Last 7 Days</option>
+              <option value="30d">🕒 Last 30 Days</option>
+            </select>
           </div>
         </div>
 
@@ -647,6 +653,33 @@
               </ul>
             </div>
           </div>
+        </div>
+
+        <!-- POWER Page Official Admin Posts (Pic / Video / Audio / Link / URL + Copy & Share) -->
+        <div class="card border-green-red" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card-header-row" style="flex-wrap:wrap;gap:8px;">
+            <div>
+              <h3 class="section-heading" style="margin:0;">⚡ POWER Official Posts (Copy & Share)</h3>
+              <p class="small muted" style="margin:2px 0 0 0;">Admin can post updates with Photo, Video, Audio, Files, Links & URLs directly here. All users can copy & share!</p>
+            </div>
+            <button type="button" class="btn btn-outline-red small" id="powerAdminUnlockBtn" onclick="openAdminModal()">🛡 Admin Post</button>
+          </div>
+
+          <!-- Admin-Only Direct POWER Composer -->
+          <form id="powerAdminPostForm" onsubmit="submitPowerAdminPost(event)" class="storage-option-box border-red-green hidden" style="display:flex;flex-direction:column;gap:8px;">
+            <strong style="color:var(--bb-green);">⚡ Post Directly to POWER Page (Admin Only)</strong>
+            <textarea id="powerPostText" rows="3" class="text-input" placeholder="Write update in English or বাংলা..."></textarea>
+            <input type="url" id="powerPostLink" class="text-input" placeholder="Optional Link / URL (e.g. https://massbd.org/job-training/)" />
+            <label class="field-label">Attach Photo / Video / Audio / Document (multiple allowed)
+              <input type="file" id="powerPostFiles" class="text-input" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.zip" />
+            </label>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="submit" class="btn btn-green" id="powerPostSubmitBtn">⚡ Publish to POWER Page</button>
+            </div>
+          </form>
+
+          <!-- Public POWER Posts Feed -->
+          <div id="powerOfficialPostsList" class="feed-list" style="display:flex;flex-direction:column;gap:12px;"></div>
         </div>
       </section>
 

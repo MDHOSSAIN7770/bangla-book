@@ -369,6 +369,7 @@ function renderAll() {
   renderMarketingList();
   updateUnreadBadge(appData.unreadMessageCount || 0);
   renderNotifications();
+  renderPowerOfficialPosts();
   renderStorageInfo();
 }
 
@@ -855,12 +856,156 @@ function buildPostCardHtml(post) {
     </article>`;
 }
 
+let feedTimeFrame = 'all';
+
+function setFeedTimeFrame(tf) {
+  feedTimeFrame = tf || 'all';
+  renderCommonFeed();
+}
+
+function renderPowerOfficialPosts() {
+  const form = document.getElementById('powerAdminPostForm');
+  const unlockBtn = document.getElementById('powerAdminUnlockBtn');
+  const isAdmin = Boolean(adminToken);
+  if (form) form.classList.toggle('hidden', !isAdmin);
+  if (unlockBtn) unlockBtn.textContent = isAdmin ? '🛡 Admin Unlocked ✓' : '🛡 Admin Post';
+
+  const listEl = document.getElementById('powerOfficialPostsList');
+  if (!listEl) return;
+  const items = (appData && appData.powerPosts) || [];
+  if (!items.length) {
+    listEl.innerHTML = '<div class="empty-state">No official POWER posts yet. Admin can post updates, photos, videos, audio, links & URLs here!</div>';
+    return;
+  }
+
+  listEl.innerHTML = items
+    .map((p) => {
+      const copyPayload = `${p.text || ''}${p.link ? `\n${p.link}` : ''}`.trim();
+      const encCopy = encodeURIComponent(copyPayload);
+      const mediaHtml = (p.media || [])
+        .map((m) => {
+          if (m.kind === 'image') {
+            return `<img src="${escapeHtml(m.url)}" alt="${escapeHtml(m.originalName || 'Photo')}" style="max-width:100%;max-height:420px;border-radius:10px;object-fit:contain;background:#f4f7f5;" />`;
+          }
+          if (m.kind === 'video') {
+            return `<video src="${escapeHtml(m.url)}" controls style="max-width:100%;max-height:420px;border-radius:10px;background:#000;"></video>`;
+          }
+          if (m.kind === 'audio') {
+            return `<audio src="${escapeHtml(m.url)}" controls style="width:100%;"></audio>`;
+          }
+          return `<a class="btn btn-outline-green small" href="${escapeHtml(m.url)}" target="_blank" rel="noopener">📎 ${escapeHtml(m.originalName || 'Download File')}</a>`;
+        })
+        .join('');
+      return `
+        <div class="card border-green-red" style="display:flex;flex-direction:column;gap:8px;padding:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+            <strong style="color:var(--bb-green);">⚡ ${escapeHtml(p.authorName || 'Admin (POWER)')}</strong>
+            <span class="small muted">${new Date(p.createdAt).toLocaleString()}</span>
+          </div>
+          ${p.text ? `<div style="white-space:pre-wrap;line-height:1.5;">${escapeHtml(p.text)}</div>` : ''}
+          ${p.link ? `<a href="${escapeHtml(p.link)}" target="_blank" rel="noopener" style="color:#1D4ED8;font-weight:700;word-break:break-all;">🔗 ${escapeHtml(p.link)}</a>` : ''}
+          ${mediaHtml ? `<div style="display:flex;flex-direction:column;gap:8px;">${mediaHtml}</div>` : ''}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--line-subtle);">
+            <button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${encCopy}')">📋 Copy</button>
+            <button type="button" class="btn social-wa small" onclick="sharePowerPost('${encCopy}')">🔗 Share</button>
+            ${isAdmin ? `<button type="button" class="admin-mini-btn danger" style="margin-left:auto;" onclick="deletePowerAdminPost('${escapeHtml(p.id)}')">Delete</button>` : ''}
+          </div>
+        </div>`;
+    })
+    .join('');
+}
+
+async function copyPowerPost(encodedText) {
+  const txt = decodeURIComponent(encodedText || '');
+  try {
+    await navigator.clipboard.writeText(txt);
+    showToast('POWER post copied to clipboard! 📋');
+  } catch (_) {
+    showToast('Could not copy automatically — please copy text manually.');
+  }
+}
+
+async function sharePowerPost(encodedText) {
+  const txt = decodeURIComponent(encodedText || '');
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'BANGLA BOOK — POWER', text: txt });
+      return;
+    } catch (_) {}
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
+}
+
+async function submitPowerAdminPost(e) {
+  if (e) e.preventDefault();
+  if (!adminToken) {
+    openAdminModal();
+    return showToast('Please unlock Admin Panel first to post on POWER page.');
+  }
+  const text = (document.getElementById('powerPostText')?.value || '').trim();
+  const link = (document.getElementById('powerPostLink')?.value || '').trim();
+  const files = document.getElementById('powerPostFiles')?.files || [];
+  if (!text && !link && files.length === 0) {
+    return showToast('Add text, link/URL, or attach a file first.');
+  }
+  const fd = new FormData();
+  fd.append('text', text);
+  fd.append('link', link);
+  for (const f of files) fd.append('files', f);
+
+  const btn = document.getElementById('powerPostSubmitBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Publishing...'; }
+  try {
+    const res = await fetch('/api/admin/power-posts', {
+      method: 'POST',
+      headers: { 'x-admin-token': adminToken },
+      body: fd,
+    });
+    const json = await res.json();
+    if (!res.ok) return showToast(json.error || 'Failed to publish POWER post.');
+    document.getElementById('powerPostText').value = '';
+    document.getElementById('powerPostLink').value = '';
+    document.getElementById('powerPostFiles').value = '';
+    if (json.data) appData = json.data;
+    renderPowerOfficialPosts();
+    showToast('⚡ Published directly to POWER page!');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '⚡ Publish to POWER Page'; }
+  }
+}
+
+async function deletePowerAdminPost(postId) {
+  if (!adminToken) return;
+  const res = await fetch(`/api/admin/power-posts/${encodeURIComponent(postId)}`, {
+    method: 'DELETE',
+    headers: { 'x-admin-token': adminToken },
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Could not delete post.');
+  if (json.data) appData = json.data;
+  renderPowerOfficialPosts();
+  showToast('POWER post deleted.');
+}
+
 function renderCommonFeed() {
   const container = document.getElementById('commonFeed');
   const connectedIds = new Set(appData.network.filter((n) => n.connected).map((n) => n.id));
   connectedIds.add(appData.profile.id);
 
-  let posts = appData.posts.filter((p) => p.inFeed !== false);
+  // Strictly sort newest-first by timestamp (respect time frame)
+  let posts = appData.posts
+    .filter((p) => p.inFeed !== false)
+    .slice()
+    .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+
+  const nowMs = Date.now();
+  if (feedTimeFrame === 'today') {
+    posts = posts.filter((p) => nowMs - new Date(p.createdAt || 0).getTime() <= 24 * 60 * 60 * 1000);
+  } else if (feedTimeFrame === '7d') {
+    posts = posts.filter((p) => nowMs - new Date(p.createdAt || 0).getTime() <= 7 * 24 * 60 * 60 * 1000);
+  } else if (feedTimeFrame === '30d') {
+    posts = posts.filter((p) => nowMs - new Date(p.createdAt || 0).getTime() <= 30 * 24 * 60 * 60 * 1000);
+  }
   if (feedFilter === 'media') {
     posts = posts.filter((p) => p.media && p.media.length > 0);
   } else if (feedFilter === 'network') {
@@ -1606,6 +1751,7 @@ function openIncomePolicyPage() {
   updateIncomePolicyStats();
   renderPowerJobsGrid();
   renderPowerIncomeOptionsGrid();
+  renderPowerOfficialPosts();
   navigate('income');
   showToast('START WORKING AND INCOME DAILY — FOR DETAILS: WHATSAPP +8801758871568');
 }
