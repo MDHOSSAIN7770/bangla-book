@@ -11,6 +11,10 @@ const path = require('path');
 const TARGET_FOLDER_ID =
   process.env.MASTER_DRIVE_FOLDER_ID || '1_uqBvoGh7iSodBQX0x8x7woOicn4HqNi';
 
+const DRIVE_SCRIPT_URL =
+  process.env.DRIVE_SCRIPT_URL ||
+  'https://script.google.com/macros/s/AKfycbz6HHDxCwO8F_bNJZTbChnEWH7XFpsHiUxM0_Qt-9LENS9oBqgodk9PtstJzCPf4Viayw/exec';
+
 let cachedCreds = null;
 let cachedToken = null;
 let tokenExpiresAt = 0;
@@ -36,6 +40,7 @@ function loadServiceAccount() {
 }
 
 function isConfigured() {
+  if (DRIVE_SCRIPT_URL) return true;
   const creds = loadServiceAccount();
   return Boolean(creds && creds.client_email && creds.private_key);
 }
@@ -116,6 +121,23 @@ async function ensureMediaSubfolder(token) {
 }
 
 async function syncUserDataJson(dataObj) {
+  if (DRIVE_SCRIPT_URL) {
+    try {
+      const res = await fetch(DRIVE_SCRIPT_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(dataObj),
+      });
+      if (res.ok) {
+        return true;
+      }
+      console.error('[DriveSync] Apps Script POST failed HTTP', res.status);
+    } catch (err) {
+      console.error('[DriveSync] Apps Script sync error:', err.message);
+    }
+    return false;
+  }
   if (!isConfigured()) return false;
   try {
     const token = await getAccessToken();
@@ -208,6 +230,20 @@ async function uploadMediaFileToDrive(localFilePath, fileName, mimeType) {
 }
 
 async function restoreUserDataJson() {
+  if (DRIVE_SCRIPT_URL) {
+    try {
+      const res = await fetch(DRIVE_SCRIPT_URL, { redirect: 'follow' });
+      if (!res.ok) return null;
+      const json = await res.json();
+      if (json && Array.isArray(json.users) && Array.isArray(json.posts) && json.users.length > 0) {
+        console.log(`[DriveSync] Restored ${json.users.length} users & ${json.posts.length} posts from Google Drive (Apps Script).`);
+        return json;
+      }
+    } catch (err) {
+      console.error('[DriveSync] Apps Script restore error:', err.message);
+    }
+    return null;
+  }
   if (!isConfigured()) return null;
   try {
     const token = await getAccessToken();

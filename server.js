@@ -734,7 +734,8 @@ function readData() {
     return initial;
   }
   try {
-    const parsed = normalizeData(JSON.parse(fs.readFileSync(dataFile, 'utf8')));
+    const rawText = fs.readFileSync(dataFile, 'utf8').replace(/^\uFEFF/, '');
+    const parsed = normalizeData(JSON.parse(rawText));
     const postsPruned = pruneExpiredPosts(parsed);
     const powerPruned = pruneExpiredPowerPosts(parsed);
     const msgsPruned = pruneExpiredMessages(parsed);
@@ -743,7 +744,10 @@ function readData() {
     }
     return parsed;
   } catch (e) {
-    console.error('Failed to parse data file, resetting:', e.message);
+    console.error('Failed to parse data file, saving backup before reset:', e.message);
+    try {
+      fs.copyFileSync(dataFile, `${dataFile}.corrupt-${Date.now()}.bak`);
+    } catch (_) {}
     const initial = getInitialData();
     fs.writeFileSync(dataFile, JSON.stringify(initial, null, 2), 'utf8');
     return initial;
