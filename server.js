@@ -3512,82 +3512,94 @@ async function maybeRunAnwarScheduler() {
       return;
     }
 
-    // 3) FULL AUTHORITY: Visit https://www.massbd.org, collect UNIQUE fresh content ONLY (NO DUPLICATES!)
+    // 3) STRICT APPROVAL RULE: ANWAR AI writes a unique draft from www.massbd.org or the 14 niches,
+    //    and sends it to Admin Panel (botQueue) for APPROVAL — NEVER auto-publishes without Admin approval!
     if (cfg.loopQueue !== false) {
+      data.botQueue = Array.isArray(data.botQueue) ? data.botQueue : [];
       data.anwarPostedHistory = Array.isArray(data.anwarPostedHistory) ? data.anwarPostedHistory : [];
-      const postedUrls = new Set(data.anwarPostedHistory.map((h) => String(h.url || '').toLowerCase()).filter(Boolean));
-      const postedTitles = new Set(data.anwarPostedHistory.map((h) => String(h.title || '').toLowerCase().trim()).filter(Boolean));
+      const knownUrls = new Set([
+        ...data.anwarPostedHistory.map((h) => String(h.url || '').toLowerCase()),
+        ...data.botQueue.map((q) => String(q.sourceUrl || '').toLowerCase()),
+        ...(data.posts || []).map((p) => String(p.sourceUrl || '').toLowerCase()),
+      ].filter(Boolean));
+      const knownTitles = new Set([
+        ...data.anwarPostedHistory.map((h) => String(h.title || '').toLowerCase().trim()),
+        ...data.botQueue.map((q) => String(q.sourceTitle || '').toLowerCase().trim()),
+        ...(data.posts || []).map((p) => String(p.sourceTitle || '').toLowerCase().trim()),
+      ].filter(Boolean));
       for (const p of data.posts || []) {
-        if (p.sourceUrl) postedUrls.add(String(p.sourceUrl).toLowerCase());
-        if (p.sourceTitle) postedTitles.add(String(p.sourceTitle).toLowerCase().trim());
-        const c = String(p.content || '');
-        const mUrl = c.match(/https?:\/\/(?:www\.)?massbd\.org\/[^\s<]+/i);
-        if (mUrl) postedUrls.add(mUrl[0].toLowerCase());
+        const mUrl = String(p.content || '').match(/https?:\/\/(?:www\.)?massbd\.org\/[^\s<]+/i);
+        if (mUrl) knownUrls.add(mUrl[0].toLowerCase());
       }
 
-      let publishedFresh = false;
+      const nowIso = new Date().toISOString();
+      let draftTitle = '';
+      let draftUrl = '';
+      let draftText = '';
+
       try {
         const items = await fetchMassbdItems(60);
         const fresh = (items || []).find((it) => {
           const u = String(it.link || '').toLowerCase();
           const t = stripHtmlAndEntities(it.title || '').toLowerCase().trim();
-          return u && !postedUrls.has(u) && (!t || !postedTitles.has(t));
+          return u && !knownUrls.has(u) && (!t || !knownTitles.has(t));
         });
         if (fresh) {
-          const cleanTitle = stripHtmlAndEntities(fresh.title || '');
-          const draftedText = formatBotPostText(fresh);
-          const newPost = publishAnwarAiEntry(data, {
-            text: draftedText,
-            type: 'post',
-            trigger: 'massbd-auto-unique',
-          });
-          if (newPost) {
-            newPost.sourceUrl = fresh.link;
-            newPost.sourceTitle = cleanTitle;
-            data.anwarPostedHistory.push({
-              url: fresh.link,
-              title: cleanTitle,
-              postedAt: new Date().toISOString(),
-            });
-            data.anwarSchedulerConfig.lastStatus = `Published UNIQUE post from www.massbd.org: ${cleanTitle}`;
-            publishedFresh = true;
-          }
-        } else {
-          // Next, pick any unposted topic from our 6 core niches (Academic, Training, Business, Income, Teaching, Jobs)
-          const nichePick = ANWAR_DEFAULT_MESSAGES.find(
-            (n) => !postedUrls.has(String(n.key).toLowerCase()) && !postedTitles.has(String(n.title).toLowerCase())
-          );
-          if (nichePick) {
-            const newPost = publishAnwarAiEntry(data, {
-              text: nichePick.text,
-              type: 'post',
-              trigger: 'massbd-niche-unique',
-            });
-            if (newPost) {
-              newPost.sourceUrl = nichePick.key;
-              newPost.sourceTitle = nichePick.title;
-              data.anwarPostedHistory.push({
-                url: nichePick.key,
-                title: nichePick.title,
-                postedAt: new Date().toISOString(),
-              });
-              data.anwarSchedulerConfig.lastStatus = `Published UNIQUE niche post: ${nichePick.title}`;
-              publishedFresh = true;
-            }
-          } else {
-            data.anwarSchedulerConfig.lastStatus = 'All current www.massbd.org & core niche posts published — waiting for new content (no duplicates).';
-            data.anwarSchedulerConfig.lastPostedAt = new Date().toISOString();
-            writeData(data);
-            return;
-          }
+          draftTitle = stripHtmlAndEntities(fresh.title || '');
+          draftUrl = fresh.link;
+          draftText = formatBotPostText(fresh);
         }
       } catch (fetchErr) {
-        console.warn('[ANWAR AI] www.massbd.org fetch error:', fetchErr.message);
+        console.warn('[ANWAR AI] www.massbd.org fetch warning:', fetchErr.message);
       }
 
-      if (publishedFresh) {
-        writeData(data);
+      if (!draftText) {
+        const nichePick = ANWAR_DEFAULT_MESSAGES.find(
+          (n) => !knownUrls.has(String(n.key).toLowerCase()) && !knownTitles.has(String(n.title).toLowerCase())
+        );
+        if (nichePick) {
+          draftTitle = nichePick.title;
+          draftUrl = nichePick.key;
+          draftText = nichePick.text;
+        }
       }
+
+      if (draftText) {
+        data.botQueue.unshift({
+          id: `bot-anwar-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          sourceId: `anwar-${Date.now()}`,
+          sourceUrl: draftUrl,
+          sourceTitle: draftTitle,
+          generatedText: draftText,
+          status: 'pending', // Strictly waits for Admin Approval before publishing!
+          authorName: 'ANWAR AI (Waiting Approval)',
+          trigger: 'anwar-draft-for-approval',
+          createdAt: nowIso,
+        });
+        data.anwarPostedHistory.push({
+          url: draftUrl,
+          title: draftTitle,
+          draftedAt: nowIso,
+        });
+
+        const adminUser =
+          data.users.find((u) => String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) ||
+          data.users[0];
+        if (adminUser) {
+          addNotification(data, {
+            toUserId: adminUser.id,
+            fromUser: { id: 'anwar-ai', name: 'ANWAR AI', color: '#1D4ED8', avatar: '' },
+            type: 'chat_invite',
+            message: `🤖 ANWAR AI drafted a new post for your approval: "${draftTitle}" (Open Admin Panel → MASSBD Bot)`,
+          });
+        }
+        data.anwarSchedulerConfig.lastStatus = `Drafted for Admin Approval (NOT published yet): ${draftTitle}`;
+      } else {
+        data.anwarSchedulerConfig.lastStatus = 'All current www.massbd.org & 14 niche drafts already created — waiting for new content.';
+      }
+      data.anwarSchedulerConfig.lastPostedAt = nowIso;
+      data.updatedAt = nowIso;
+      writeData(data);
     }
   } catch (err) {
     console.error('[ANWAR AI Scheduler] error:', err.message);
