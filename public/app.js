@@ -776,7 +776,7 @@ function buildPostCardHtml(post) {
           if (m.category === 'video') {
             return `
               <div>
-                <video class="post-media-video" controls preload="metadata" playsinline src="${escapeHtml(m.url)}"></video>
+                <video class="post-media-video" controls preload="metadata" playsinline onerror="this.outerHTML='<div class=&quot;empty-state&quot; style=&quot;padding:18px;border:1.5px dashed var(--bb-green);border-radius:10px;&quot;>🎬 This video file is syncing to cloud storage. For instant global playback, paste a YouTube link (youtu.be/...).</div>'" src="${escapeHtml(m.url)}"></video>
                 ${driveLinksHtml}
               </div>`;
           }
@@ -1378,6 +1378,7 @@ async function publishPost() {
     );
   } catch (err) {
     showToast(err.message);
+    alert(`Could not publish post:\n\n${err.message}`);
   } finally {
     btn.disabled = false;
     btn.textContent = 'Publish Post';
