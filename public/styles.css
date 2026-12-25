@@ -1031,6 +1031,17 @@ body {
   border-color: var(--bb-green);
 }
 
+.btn-blue {
+  background: #1D4ED8;
+  color: #ffffff;
+  border-color: #1D4ED8;
+}
+
+.btn-blue:hover {
+  background: #1E40AF;
+  border-color: var(--bb-red);
+}
+
 .btn-outline-green {
   background: #ffffff;
   color: var(--bb-green);
