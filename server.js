@@ -532,6 +532,55 @@ function normalizeData(raw) {
   return initial;
 }
 
+function ensure50DemoUsers(data) {
+  if (!data || !Array.isArray(data.users)) return data;
+  const firstNames = ['Arafat','Nusrat','Mahmud','Tarek','Farjana','Sajib','Rina','Jubayer','Mitu','Rashed','Sonia','Naim','Tania','Mizan','Popy','Shuvo','Ripa','Belal','Shila','Kamal','Mousumi','Sojib','Roshni','Ashik','Nipa','Biplob','Joya','Polash','Reshma','Mamun','Keya','Tushar','Laboni','Ripon','Shimu','Forhad','Sathi','Riyad','Rupa','Suvo','Priya','Jahid','Bristy','Sumon','Nishi','Alamin','Kajol','Sajid','Tithi','Robiul'];
+  const lastNames = ['Islam','Rahman','Hossain','Ahmed','Khan','Chowdhury','Akter','Begum','Uddin','Sarkar','Miah','Hasan','Alam','Karim','Sheikh'];
+  const roles = ['Digital Marketer','Content Creator','Software Developer','Online Tutor','Entrepreneur','Graphic Designer','Video Editor','Student Consultant','Affiliate Marketer','English Teacher','Web Designer','IT Trainer','E-Book Author','Business Coach','Sales Lead'];
+  const cities = ['Dhaka','Chattogram','Rajshahi','Sylhet','Khulna','Barishal','Rangpur','Mymensingh','Cumilla','Gazipur'];
+  const colors = ['#006A4E','#DA291C','#047857','#B91C1C','#065F46'];
+  for (let i = 1; i <= 50; i++) {
+    const id = 'demo50-user-' + i;
+    const email = 'bduser' + i + '@banglabook.com';
+    if (data.users.some((u) => u.id === id || (u.email || '').toLowerCase() === email)) continue;
+    const fn = firstNames[(i - 1) % firstNames.length];
+    const ln = lastNames[(i * 3) % lastNames.length];
+    const name = fn + ' ' + ln;
+    const handle = (fn + i).toLowerCase();
+    const roleLevel = USER_LEVEL_OPTIONS[(i - 1) % USER_LEVEL_OPTIONS.length];
+    const role = roles[(i - 1) % roles.length];
+    const wa = '+8801812' + String(100000 + i).slice(-6);
+    data.users.push({
+      id,
+      name,
+      username: '@' + handle,
+      email,
+      whatsapp: wa,
+      telegram: handle + '_tg',
+      xHandle: handle + '_x',
+      instagramHandle: handle + '.ig',
+      facebookHandle: handle + '.fb',
+      status: 'active',
+      statusReason: '',
+      privacy: { showEmail: false, showMobile: false },
+      roleLevel,
+      level: roleLevel,
+      avatarLastChangedAt: '',
+      powerWallet: { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' },
+      headline: role + ' • ' + roleLevel,
+      bio: role + ' on BANGLA BOOK. Ready to connect and collaborate!',
+      location: cities[(i - 1) % cities.length] + ', Bangladesh',
+      joined: 'December 2026',
+      avatar: '',
+      cover: '',
+      color: colors[(i - 1) % colors.length],
+      connections: ['user-me'],
+      personalDrive: { connectedFolder: '', cloudConnected: false, cloudEmail: '', cloudFolderUrl: '' },
+    });
+  }
+  return data;
+}
+
 function readData() {
   const { dataFile } = getMasterStoragePaths();
   if (!fs.existsSync(dataFile)) {
@@ -542,13 +591,13 @@ function readData() {
     for (const legacyFile of legacyCandidates) {
       if (fs.existsSync(legacyFile)) {
         try {
-          const migrated = normalizeData(JSON.parse(fs.readFileSync(legacyFile, 'utf8')));
+          const migrated = ensure50DemoUsers(normalizeData(JSON.parse(fs.readFileSync(legacyFile, 'utf8'))));
           fs.writeFileSync(dataFile, JSON.stringify(migrated, null, 2), 'utf8');
           return migrated;
         } catch (_) {}
       }
     }
-    const initial = getInitialData();
+    const initial = ensure50DemoUsers(normalizeData(getInitialData()));
     fs.writeFileSync(dataFile, JSON.stringify(initial, null, 2), 'utf8');
     return initial;
   }
@@ -1655,10 +1704,16 @@ app.put(
   (req, res) => {
     const data = readData();
     const activeUser = getActiveUser(req, data);
-    const { name, username, headline, bio, location, whatsapp, telegram, xHandle, instagramHandle, facebookHandle, showEmail, showMobile } = req.body || {};
+    const { name, username, headline, bio, location, whatsapp, telegram, xHandle, instagramHandle, facebookHandle, showEmail, showMobile, roleLevel } = req.body || {};
 
     if (!enforceAiModeration(data, activeUser, `${name || ''} ${headline || ''} ${bio || ''}`, 'profile', null, res)) {
       return;
+    }
+
+    if (typeof roleLevel === 'string' && roleLevel.trim()) {
+      const resolvedLevel = normalizeRoleLevel(roleLevel);
+      activeUser.roleLevel = resolvedLevel;
+      activeUser.level = resolvedLevel;
     }
 
     if (name && name.trim()) activeUser.name = name.trim();
