@@ -2713,6 +2713,177 @@ app.post('/api/admin/bot/run', async (req, res) => {
   });
 });
 
+// Admin can ALWAYS generate a fresh unique AI draft at any time (never skipped as duplicate!)
+const ADMIN_AI_TOPICS = [
+  {
+    title: 'Online Income & Skills Opportunity',
+    text: '📢 ঘরে বসে অনলাইনে আয় করার সেরা সুযোগ!\n\nBANGLA BOOK-এ প্রতিদিন অন্যের পোস্টে Like, Comment ও Share করে পয়েন্ট আয় করুন এবং POWER থেকে সহজেই BDT-তে রিডিম করুন।\n\n🔗 বিস্তারিত জানুন: https://massbd.org/job-training/\n📞 Hotline / WhatsApp: +8801758871568\n#BanglaBook #MASSBD #EarnOnline #Skills',
+  },
+  {
+    title: 'Education & Online Courses (MASSBD)',
+    text: '📚 আপনার দক্ষতাই আপনাকে সফল করবে!\n\nHSC, O Level, A Level, English Version, NU Chemistry, IELTS, PTE এবং Phonetics কোর্স ও টিউটরিং সাপোর্ট এখন অনলাইনে।\n\n🌐 ভিজিট করুন: https://www.massbd.org\n📞 WhatsApp: +8801758871568 | 📧 massbd6666@gmail.com\n#Education #MASSBD #BanglaBook',
+  },
+  {
+    title: '48-Hour Full Online Business Setup',
+    text: '💼 মাত্র ৪৮ ঘণ্টায় আপনার নিজস্ব অনলাইন বিজনেস সেটআপ করুন!\n\nZero Investment বা With Investment — Virtual Asset, Computer Access, Food, Electronics, Book, Dress সহ মার্কেটিং ও আইটি ফুল সাপোর্ট।\n\n🔗 শুরু করুন: https://massbd.org/job-training/\n📞 কল / WhatsApp: +8801758871568\n#Business #MASSBD #BanglaBook',
+  },
+  {
+    title: 'Write Content & Earn Pound (£)',
+    text: '£ বিদেশী পাউন্ড (Pound) আয় করতে চান?\n\nআপনি যদি ভালো কনটেন্ট লিখতে চান এবং অনলাইনে আন্তর্জাতিকভাবে আয় করতে চান, তবে আমাদের ট্রেনিং পেজে আজই আবেদন করুন!\n\n🔗 Apply Now: https://mdhossain7770h.github.io/massbd-portal/index.html\n📞 WhatsApp: +8801758871568\n#EarnPound #ContentWriting #MASSBD',
+  },
+];
+
+app.post('/api/admin/bot/generate', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.botQueue = Array.isArray(data.botQueue) ? data.botQueue : [];
+  const topicInput = String((req.body && req.body.topic) || '').trim();
+  const addToSchedule = Boolean(req.body && req.body.addToSchedule);
+  const nowIso = new Date().toISOString();
+
+  let title = '';
+  let generatedText = '';
+  if (topicInput) {
+    title = topicInput;
+    generatedText = [
+      `📢 ${topicInput}`,
+      '',
+      `BANGLA BOOK ও MASSBD এর পক্ষ থেকে আজকের বিশেষ আপডেট: ${topicInput}।`,
+      'অনলাইনে শিখুন, নিজের দক্ষতা বাড়ান এবং প্রতিদিন এগিয়ে যান!',
+      '',
+      '🌐 ভিজিট করুন: https://www.massbd.org | https://massbd.org/job-training/',
+      '📞 Hotline / WhatsApp: +8801758871568',
+      '#BANGLABOOK #MASSBD #Update #OnlineSkills',
+    ].join('\n');
+  } else {
+    const pick = ADMIN_AI_TOPICS[Math.floor(Math.random() * ADMIN_AI_TOPICS.length)];
+    title = `${pick.title} (${new Date().toLocaleTimeString()})`;
+    generatedText = pick.text;
+  }
+
+  const draft = {
+    id: `bot-gen-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    sourceId: `gen-${Date.now()}`,
+    sourceUrl: 'https://massbd.org',
+    sourceTitle: title,
+    generatedText,
+    status: addToSchedule ? 'scheduled' : 'pending',
+    authorName: 'ANWAR AI Bot (Admin)',
+    trigger: 'admin-instant',
+    createdAt: nowIso,
+  };
+  data.botQueue.unshift(draft);
+
+  if (addToSchedule) {
+    data.anwarSchedule = Array.isArray(data.anwarSchedule) ? data.anwarSchedule : [];
+    data.anwarSchedule.unshift({
+      id: `anwar-sch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      text: generatedText,
+      type: 'post',
+      scheduledAt: '',
+      status: 'pending',
+      createdAt: nowIso,
+    });
+  }
+
+  data.updatedAt = nowIso;
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.status(201).json({
+    success: true,
+    draft,
+    addedToSchedule: addToSchedule,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Send any Bot draft directly into ANWAR AI Schedule Queue
+app.post('/api/admin/bot/:id/queue-schedule', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  data.botQueue = Array.isArray(data.botQueue) ? data.botQueue : [];
+  const item = data.botQueue.find((q) => q.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Bot draft not found.' });
+
+  const text = String((req.body && req.body.content) || item.generatedText || '').trim();
+  if (!text) return res.status(400).json({ error: 'Post content cannot be empty.' });
+
+  data.anwarSchedule = Array.isArray(data.anwarSchedule) ? data.anwarSchedule : [];
+  const nowIso = new Date().toISOString();
+  data.anwarSchedule.unshift({
+    id: `anwar-sch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    text,
+    type: 'post',
+    scheduledAt: '',
+    status: 'pending',
+    createdAt: nowIso,
+  });
+  item.status = 'scheduled';
+  item.generatedText = text;
+  data.updatedAt = nowIso;
+  writeData(data);
+
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
+// Admin send direct Notification to any specific user OR all users
+app.post('/api/admin/notify', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const targetUserId = String((req.body && req.body.userId) || '').trim();
+  const message = String((req.body && req.body.message) || '').trim();
+  if (!message) return res.status(400).json({ error: 'Notification message is required.' });
+
+  const adminUser =
+    data.users.find((u) => String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) ||
+    data.users[0];
+  const senderObj = {
+    id: adminUser ? adminUser.id : 'admin-notify',
+    name: 'Admin (BANGLA BOOK)',
+    color: '#DA291C',
+    avatar: (adminUser && adminUser.avatar) || '',
+  };
+
+  let sentCount = 0;
+  if (targetUserId === 'ALL') {
+    for (const u of data.users || []) {
+      addNotification(data, {
+        toUserId: u.id,
+        fromUser: senderObj,
+        type: 'chat_invite',
+        message: `🛡 Admin Notice: ${message}`,
+      });
+      sentCount += 1;
+    }
+  } else {
+    const target = data.users.find((u) => u.id === targetUserId);
+    if (!target) return res.status(404).json({ error: 'Selected user not found.' });
+    addNotification(data, {
+      toUserId: target.id,
+      fromUser: senderObj,
+      type: 'chat_invite',
+      message: `🛡 Admin Notice: ${message}`,
+    });
+    sentCount = 1;
+  }
+
+  data.updatedAt = new Date().toISOString();
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.status(201).json({
+    success: true,
+    sentCount,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
 app.post('/api/admin/bot/config', (req, res) => {
   if (!requireAdmin(req, res)) return;
   const data = readData();
