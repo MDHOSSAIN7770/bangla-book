@@ -1510,6 +1510,7 @@
               <button type="button" class="pill" id="adminTabBot" onclick="switchAdminTab('bot')">📰 MASSBD Bot (<span id="adminBotPendingCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabSchedule" onclick="switchAdminTab('schedule')">⏰ ANWAR AI Schedule (<span id="adminSchedulePendingCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabPromo" onclick="switchAdminTab('promo')">📣 Promo & Clean Bot (<span id="adminPromoPendingCount">0</span>)</button>
+              <button type="button" class="pill" id="adminTabNotify" onclick="switchAdminTab('notify')">🔔 Send Notification</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <a class="btn btn-outline-green small" href="/api/export" download="USER DATA.json">Export USER DATA</a>
@@ -1650,7 +1651,10 @@
                   <h4 style="color:var(--bb-green);margin:0;">📰 MASSBD.ORG Internal Admin Bot</h4>
                   <p class="small muted" style="margin:2px 0 0 0;">Automatically fetches content from <strong>https://massbd.org</strong>, writes a post draft, and sends it here for <strong>Admin Approval</strong> before publishing to FEED.</p>
                 </div>
-                <button type="button" class="btn btn-green" id="adminBotRunBtn" onclick="runMassbdBotNow()">⚡ Run Bot Now</button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-green" id="adminBotRunBtn" onclick="runMassbdBotNow()">⚡ Run Bot Now</button>
+                  <button type="button" class="btn" style="background:#1D4ED8;color:#fff;" onclick="generateInstantBotPost(false)">✨ Generate Post Anytime</button>
+                </div>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding-top:6px;border-top:1px solid var(--line-subtle);">
                 <label class="small" style="display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;">
@@ -1667,6 +1671,10 @@
                   </select>
                 </label>
                 <span class="small muted" id="adminBotStatusText">Not run yet</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--line-subtle);">
+                <input type="text" id="adminBotTopicInput" class="text-input" style="flex:1;min-width:220px;" placeholder="Optional topic/keyword to generate a fresh post anytime (or leave blank for auto)..." />
+                <button type="button" class="btn btn-outline-green small" onclick="generateInstantBotPost(true)">⏰ Generate & Add to AI Schedule</button>
               </div>
             </div>
 
@@ -1792,6 +1800,26 @@
               <h4 style="color:var(--bb-green);margin-bottom:6px;">Sent / Rejected Promo History</h4>
               <div id="adminPromoHistoryList" class="friend-directory-list"></div>
             </div>
+          </div>
+
+          <!-- Admin Direct Notification Panel (Notify Any User or ALL Users) -->
+          <div id="adminNotifySection" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <form id="adminNotifyForm" onsubmit="sendAdminUserNotification(event)" class="storage-option-box border-green-red" style="display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <h4 style="color:var(--bb-green);margin:0;">🔔 Send Notification to Any User (Admin Control)</h4>
+                <p class="small muted" style="margin:2px 0 0 0;">Send an instant Bell Notification (🔔) to any specific user or broadcast to ALL users right now.</p>
+              </div>
+              <label class="field-label">Select Recipient User
+                <select id="adminNotifyUserSelect" class="text-input" required></select>
+              </label>
+              <label class="field-label">Notification Message (English or বাংলা)
+                <textarea id="adminNotifyMessageInput" rows="3" class="text-input" placeholder="Write your notification message for the user..." required></textarea>
+              </label>
+              <div style="display:flex;justify-content:flex-end;gap:8px;">
+                <button type="submit" class="btn btn-green">🔔 Send Notification Now</button>
+              </div>
+              <div class="small" id="adminNotifyResultMsg" style="font-weight:600;color:var(--bb-green-dark);"></div>
+            </form>
           </div>
         </div>
       </div>

@@ -2049,6 +2049,8 @@ function switchAdminTab(tab) {
   if (schTabBtn) schTabBtn.classList.toggle('active', tab === 'schedule');
   const promoTabBtn = document.getElementById('adminTabPromo');
   if (promoTabBtn) promoTabBtn.classList.toggle('active', tab === 'promo');
+  const notifyTabBtn = document.getElementById('adminTabNotify');
+  if (notifyTabBtn) notifyTabBtn.classList.toggle('active', tab === 'notify');
   document.getElementById('adminUsersList').classList.toggle('hidden', tab !== 'users');
   document.getElementById('adminPostsList').classList.toggle('hidden', tab !== 'posts');
   document.getElementById('adminPaymentSection').classList.toggle('hidden', tab !== 'payment');
@@ -2059,6 +2061,9 @@ function switchAdminTab(tab) {
   if (schSection) schSection.classList.toggle('hidden', tab !== 'schedule');
   const promoSection = document.getElementById('adminPromoSection');
   if (promoSection) promoSection.classList.toggle('hidden', tab !== 'promo');
+  const notifySection = document.getElementById('adminNotifySection');
+  if (notifySection) notifySection.classList.toggle('hidden', tab !== 'notify');
+  if (tab === 'notify') populateAdminNotifyUsers();
   renderAdminDashboard();
 }
 
@@ -2486,6 +2491,7 @@ function renderAdminBotSection() {
             <textarea id="botDraftText_${escapeHtml(b.id)}" rows="6" class="text-input" style="width:100%;font-family:inherit;resize:vertical;">${escapeHtml(b.generatedText || '')}</textarea>
             <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
               <button type="button" class="admin-mini-btn danger" onclick="rejectBotDraft('${escapeHtml(b.id)}')">✖ Reject</button>
+              <button type="button" class="btn btn-outline-green small" onclick="queueBotDraftToSchedule('${escapeHtml(b.id)}')">⏰ Add to AI Schedule</button>
               <button type="button" class="btn btn-green small" onclick="approveBotDraft('${escapeHtml(b.id)}')">✅ Approve & Publish to FEED</button>
             </div>
           </div>`
@@ -2516,6 +2522,84 @@ function renderAdminBotSection() {
           .join('')
       : '<div class="empty-state">No approved or rejected bot posts yet.</div>';
   }
+}
+
+function populateAdminNotifyUsers() {
+  const sel = document.getElementById('adminNotifyUserSelect');
+  if (!sel) return;
+  const users = adminOverview.users || [];
+  const prev = sel.value;
+  sel.innerHTML =
+    `<option value="ALL">📢 ALL USERS (${users.length} users)</option>` +
+    users
+      .map(
+        (u) =>
+          `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} (${escapeHtml(u.email || u.username || u.id)})</option>`
+      )
+      .join('');
+  if (prev) sel.value = prev;
+}
+
+async function sendAdminUserNotification(e) {
+  if (e) e.preventDefault();
+  if (!adminToken) return;
+  const userId = document.getElementById('adminNotifyUserSelect')?.value || '';
+  const message = (document.getElementById('adminNotifyMessageInput')?.value || '').trim();
+  const resEl = document.getElementById('adminNotifyResultMsg');
+  if (!userId || !message) return showToast('Select a user and enter a message.');
+
+  const res = await fetch('/api/admin/notify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ userId, message }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    if (resEl) resEl.textContent = json.error || 'Failed to send notification.';
+    return showToast(json.error || 'Failed to send notification.');
+  }
+  document.getElementById('adminNotifyMessageInput').value = '';
+  const msg = `🔔 Notification sent to ${json.sentCount} user(s)!`;
+  if (resEl) resEl.textContent = msg;
+  if (json.data) {
+    appData = json.data;
+    renderNotifications();
+  }
+  showToast(msg);
+}
+
+async function generateInstantBotPost(addToSchedule = false) {
+  if (!adminToken) return;
+  const topic = (document.getElementById('adminBotTopicInput')?.value || '').trim();
+  const res = await fetch('/api/admin/bot/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ topic, addToSchedule }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Failed to generate post.');
+  if (topic) document.getElementById('adminBotTopicInput').value = '';
+  adminOverview.botQueue = json.botQueue || adminOverview.botQueue;
+  adminOverview.anwarSchedule = json.anwarSchedule || adminOverview.anwarSchedule;
+  renderAdminDashboard();
+  showToast(addToSchedule ? 'Fresh post generated & added to ANWAR AI Schedule! ⏰' : 'Fresh post draft generated for approval! ✨');
+}
+
+async function queueBotDraftToSchedule(draftId) {
+  if (!adminToken) return;
+  const textarea = document.getElementById(`botDraftText_${draftId}`);
+  const content = textarea ? textarea.value.trim() : '';
+  const res = await fetch(`/api/admin/bot/${encodeURIComponent(draftId)}/queue-schedule`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ content }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Failed to queue draft.');
+  adminOverview.botQueue = json.botQueue || adminOverview.botQueue;
+  adminOverview.anwarSchedule = json.anwarSchedule || adminOverview.anwarSchedule;
+  renderAdminDashboard();
+  showToast('Draft moved to ANWAR AI Hourly Schedule! ⏰');
 }
 
 async function runMassbdBotNow() {
