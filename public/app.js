@@ -2285,7 +2285,7 @@ function toggleMessengerVoiceToText() {
 
 async function toggleMessengerVoiceNote() {
   const btn = document.getElementById('messengerVoiceNoteBtn');
-  if (!activeChatPeerId) return showToast('Select a contact first to send a voice message.');
+  if (!activeMessengerPeerId) return showToast('Select a contact first to send a voice message.');
 
   if (msgMediaRecorder && msgMediaRecorder.state === 'recording') {
     msgMediaRecorder.stop();
@@ -2306,7 +2306,7 @@ async function toggleMessengerVoiceNote() {
       const reader = new FileReader();
       reader.onloadend = async () => {
         const audioUrl = String(reader.result || '');
-        const res = await apiFetch(`/api/messages/${encodeURIComponent(activeChatPeerId)}`, {
+        const res = await apiFetch(`/api/messages/${encodeURIComponent(activeMessengerPeerId)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: '🎙 Voice message', audioUrl }),
@@ -4679,7 +4679,7 @@ async function uploadQuickAvatarFromFeed(inputEl) {
 async function sendMessengerMedia(inputEl) {
   const file = inputEl && inputEl.files && inputEl.files[0];
   if (!file) return;
-  if (!activeChatPeerId) {
+  if (!activeMessengerPeerId) {
     inputEl.value = '';
     return showToast('Select a contact first to send a photo or video.');
   }
@@ -4698,7 +4698,7 @@ async function sendMessengerMedia(inputEl) {
     const reader = new FileReader();
     reader.onloadend = async () => {
       const mediaUrl = String(reader.result || '');
-      const res = await apiFetch(`/api/messages/${encodeURIComponent(activeChatPeerId)}`, {
+      const res = await apiFetch(`/api/messages/${encodeURIComponent(activeMessengerPeerId)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
