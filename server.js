@@ -904,13 +904,13 @@ function buildClientPayload(data, activeUser) {
 
   const nowMs = Date.now();
   const posts = data.posts
-    .filter((p) => p.approvalStatus !== 'pending' || p.authorId === activeUser.id)
+    .filter((p) => !p.personalOnly || p.authorId === activeUser.id)
     .map((p) => {
       const createdMs = new Date(p.createdAt || 0).getTime();
       const ageMs = createdMs > 0 ? nowMs - createdMs : 0;
       return {
         ...p,
-        inFeed: ageMs < FEED_RETENTION_MS,
+        inFeed: !p.personalOnly && ageMs < FEED_RETENTION_MS,
         dislikes: Array.isArray(p.dislikes) ? p.dislikes : [],
         likedByMe: Array.isArray(p.likes) && p.likes.includes(activeUser.id),
         dislikedByMe: Array.isArray(p.dislikes) && p.dislikes.includes(activeUser.id),
@@ -1697,6 +1697,7 @@ app.post('/api/posts', upload.array('files', 10), (req, res) => {
   const hasPersonalFolder = Boolean(activeUser.personalDrive && activeUser.personalDrive.connectedFolder);
   const hasPersonalCloud = req.body.savedToPersonalDrive === 'true';
 
+  const personalOnly = String(req.body.personalOnly || '').toLowerCase() === 'true';
   const newPost = {
     id: `post-${Date.now()}`,
     authorId: activeUser.id,
@@ -1711,7 +1712,8 @@ app.post('/api/posts', upload.array('files', 10), (req, res) => {
     shares: 0,
     comments: [],
     createdAt: new Date().toISOString(),
-    approvalStatus: 'pending',
+    personalOnly,
+    approvalStatus: 'approved',
     savedToMasterDrive: true,
     savedToPersonalDrive: hasPersonalFolder || hasPersonalCloud,
   };
@@ -1845,6 +1847,8 @@ app.post('/api/posts/:id/share', (req, res) => {
       shares: 0,
       comments: [],
       createdAt: new Date().toISOString(),
+      personalOnly: false,
+      approvalStatus: 'approved',
       savedToMasterDrive: true,
       savedToPersonalDrive: hasPersonal,
     };
