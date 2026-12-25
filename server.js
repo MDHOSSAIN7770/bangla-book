@@ -2437,6 +2437,70 @@ app.post('/api/admin/payment-urls/approve', (req, res) => {
 });
 
 // Admin ONLY: Approve & Publish a pending post with optional instant payment
+// Admin quick pay any post (from preset TK dropdown or manual custom TK amount)
+app.post('/api/admin/posts/:id/pay', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const post = data.posts.find((p) => p.id === req.params.id);
+  if (!post) return res.status(404).json({ error: 'Post not found.' });
+
+  const amountBdt = Number((req.body && req.body.amountBdt) || 0);
+  if (!Number.isFinite(amountBdt) || amountBdt < 0) {
+    return res.status(400).json({ error: 'Enter a valid TK amount (0 or higher).' });
+  }
+
+  const user = data.users.find((u) => u.id === post.authorId);
+  if (!user) return res.status(404).json({ error: 'Post author not found.' });
+
+  user.powerWallet = user.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+  user.powerWallet.bdt = Math.round(((user.powerWallet.bdt || 0) + amountBdt) * 100) / 100;
+  user.powerWallet.lastApprovedAt = new Date().toISOString();
+  user.powerWallet.note = `Approved post payment: +৳${amountBdt.toFixed(2)} BDT`;
+
+  post.approvalStatus = 'approved';
+  post.paidBdt = Math.round(((post.paidBdt || 0) + amountBdt) * 100) / 100;
+  post.approvedAt = new Date().toISOString();
+
+  data.paymentLedger = Array.isArray(data.paymentLedger) ? data.paymentLedger : [];
+  data.paymentLedger.unshift({
+    id: `pay-post-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    userId: user.id,
+    userName: user.name,
+    postId: post.id,
+    totalBdt: amountBdt,
+    totalUsd: 0,
+    totalPoints: 0,
+    note: `Post payment approved by Admin (+৳${amountBdt.toFixed(2)} BDT)`,
+    approvedAt: new Date().toISOString(),
+  });
+
+  // Notify the post author in their Bell Notifications
+  const adminUser =
+    data.users.find((u) => String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) ||
+    data.users[0];
+  addNotification(data, {
+    toUserId: user.id,
+    fromUser: {
+      id: adminUser ? adminUser.id : 'admin-master',
+      name: 'Admin (BANGLA BOOK)',
+      color: '#006A4E',
+      avatar: (adminUser && adminUser.avatar) || '',
+    },
+    type: 'chat_invite',
+    message: `💰 Admin approved your post & added +৳${amountBdt.toFixed(2)} BDT to your POWER wallet!`,
+  });
+
+  data.updatedAt = new Date().toISOString();
+  writeData(data);
+  const activeUser = getActiveUser(req, data);
+  res.json({
+    success: true,
+    amountBdt,
+    ...buildAdminOverview(data),
+    data: buildClientPayload(data, activeUser),
+  });
+});
+
 app.post('/api/admin/posts/:id/approve', (req, res) => {
   if (!requireAdmin(req, res)) return;
   const data = readData();
