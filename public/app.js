@@ -4497,3 +4497,52 @@ async function installBanglaBookApp() {
   if (hint) hint.textContent = msg;
   showToast(msg);
 }
+
+// =========================================================
+// Ctrl+V / Right-Click Paste Image Support (FEED, OWN & POWER)
+// =========================================================
+function extractPastedImages(clipboardEvent) {
+  const items = (clipboardEvent && clipboardEvent.clipboardData && clipboardEvent.clipboardData.items) || [];
+  const files = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item && item.kind === 'file' && item.type && item.type.startsWith('image/')) {
+      const blob = item.getAsFile();
+      if (blob) {
+        const ext = (item.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+        files.push(new File([blob], `pasted-image-${Date.now()}-${i}.${ext}`, { type: item.type }));
+      }
+    }
+  }
+  return files;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const mainComposer = document.getElementById('postContent');
+  if (mainComposer) {
+    mainComposer.addEventListener('paste', (e) => {
+      const imgs = extractPastedImages(e);
+      if (imgs.length > 0) {
+        e.preventDefault();
+        addPendingFiles(imgs);
+        showToast(`📋 ${imgs.length} picture(s) pasted & ready to post!`);
+      }
+    });
+  }
+
+  const powerComposer = document.getElementById('powerPostText');
+  const powerFilesInput = document.getElementById('powerPostFiles');
+  if (powerComposer && powerFilesInput && typeof DataTransfer !== 'undefined') {
+    powerComposer.addEventListener('paste', (e) => {
+      const imgs = extractPastedImages(e);
+      if (imgs.length > 0) {
+        e.preventDefault();
+        const dt = new DataTransfer();
+        for (const existing of powerFilesInput.files || []) dt.items.add(existing);
+        for (const f of imgs) dt.items.add(f);
+        powerFilesInput.files = dt.files;
+        showToast(`📋 ${imgs.length} picture(s) pasted into POWER form!`);
+      }
+    });
+  }
+});
