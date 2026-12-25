@@ -78,9 +78,11 @@ function logActivity(msg) {
 }
 
 function initials(name) {
-  return (name || 'BB')
+  const words = (name || 'BB')
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
     .split(/\s+/)
-    .filter(Boolean)
+    .filter(Boolean);
+  return (words.length ? words : ['B', 'B'])
     .slice(0, 2)
     .map((w) => w[0].toUpperCase())
     .join('');
@@ -628,6 +630,8 @@ function renderSidebarAndProfile() {
   document.getElementById('sideHeadline').textContent = profile.headline || '';
   document.getElementById('statPosts').textContent = myPosts.length;
   document.getElementById('statNetwork').textContent = connected.length;
+  const rightFriendsEl = document.getElementById('rightTotalFriendsCount');
+  if (rightFriendsEl) rightFriendsEl.textContent = connected.length.toLocaleString();
   document.getElementById('statLikes').textContent = totalLikes;
 
   const sideLevel = document.getElementById('sideLevelBadge');
