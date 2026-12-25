@@ -1403,7 +1403,7 @@ app.post('/api/messages/:peerId', (req, res) => {
   if (data.botAutoReplyEnabled !== false) {
     const isAdminPeer = String(peer.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
     const isDemoPeer = /^user-|^demo50-/.test(String(peer.id || ''));
-    const replyText = generateBotSmartReply(text, activeUser.name, isAdminPeer || isDemoPeer);
+    const replyText = generateBotSmartReply(text, activeUser.name, isAdminPeer || isDemoPeer, peer.name);
     if (replyText) {
       botReplyMsg = {
         id: `msg-bot-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
@@ -3630,8 +3630,14 @@ if (driveSync.isConfigured()) {
 // =====================================================================
 // BOT AUTO-REPLY, SLANG/BAD-WORD CLEANER & ADMIN-APPROVED PROMO SYSTEM
 // =====================================================================
-function generateBotSmartReply(userText, senderName = 'Friend', isDemoOrAdminPeer = false) {
+function generateBotSmartReply(userText, senderName = '', isDemoOrAdminPeer = false, peerName = '') {
   const lower = String(userText || '').toLowerCase();
+  const displayPeer = String(peerName || '').trim();
+  const rawSender = String(senderName || '').trim();
+  const safeSender = /admin/i.test(rawSender) ? '' : rawSender;
+  const hiPrefix = displayPeer
+    ? `Hi${safeSender ? ` ${safeSender}` : ''}! This is ${displayPeer}.`
+    : `Hello${safeSender ? ` ${safeSender}` : ''}!`;
   const asksGreeting = /\b(hi|hello|hey|salam|assalam|assalamu|hola|good\s*morning|good\s*evening|good\s*afternoon)\b|সালাম|হ্যালো|হাই|কেমন\s*আছ/.test(lower);
   const asksHowAreYou = /how\s*are\s*you|kemon\s*ach|what'?s\s*up|কেমন\s*আছেন|ভালো\s*আছেন/.test(lower);
   const asksBot = /@bot|@anwar|\bbot\b|\bhelp\b|সাহায্য/.test(lower);
@@ -3641,25 +3647,25 @@ function generateBotSmartReply(userText, senderName = 'Friend', isDemoOrAdminPee
   const asksContact = /\b(contact|whatsapp|phone|number|call|email|login|admin)\b|যোগাযোগ|নাম্বার|হোয়াটসঅ্যাপ/.test(lower);
 
   if (asksIncome) {
-    return `Hello ${senderName}! To earn on BANGLA BOOK: Like, Comment & Share other users' posts to earn Points (10 Pts = 0.01 TK), then Redeem from POWER to BDT. For £ Pound training visit: https://mdhossain7770h.github.io/massbd-portal/index.html | WhatsApp: +8801758871568`;
+    return `${hiPrefix} To earn on BANGLA BOOK: Like, Comment & Share other users' posts to earn Points (10 Pts = 0.01 TK), then Redeem from POWER to BDT. For £ Pound training visit: https://mdhossain7770h.github.io/massbd-portal/index.html | WhatsApp: +8801758871568`;
   }
   if (asksCourse) {
-    return `Hello ${senderName}! Explore HSC, O/A Level, IELTS, Phonetics, NU Chemistry & Online Training at https://www.massbd.org (or https://massbd.org/job-training/). Hotline/WhatsApp: +8801758871568`;
+    return `${hiPrefix} Explore HSC, O/A Level, IELTS, Phonetics, NU Chemistry & Online Training at https://www.massbd.org (or https://massbd.org/job-training/). Hotline/WhatsApp: +8801758871568`;
   }
   if (asksBusiness) {
-    return `Hello ${senderName}! Start Zero Investment or Full Setup Business in 48 hours (Virtual Asset, Computer Access, Food, Electronics, Book, Dress) at https://massbd.org/job-training/ | Login: https://jobs.massbd.org/job-login/ | Call/WA: +8801758871568`;
+    return `${hiPrefix} Start Zero Investment or Full Setup Business in 48 hours (Virtual Asset, Computer Access, Food, Electronics, Book, Dress) at https://massbd.org/job-training/ | Login: https://jobs.massbd.org/job-login/ | Call/WA: +8801758871568`;
   }
   if (asksContact) {
-    return `Contact BANGLA BOOK / MASSBD Support:\n📞 Call / WhatsApp: +8801758871568\n📧 Email: massbd6666@gmail.com\n🌐 Website: https://www.massbd.org`;
+    return `${hiPrefix} Contact BANGLA BOOK / MASSBD Support:\n📞 Call / WhatsApp: +8801758871568\n📧 Email: massbd6666@gmail.com\n🌐 Website: https://www.massbd.org`;
   }
   if (asksHowAreYou) {
-    return `Alhamdulillah, I'm doing great, ${senderName}! 😊 How are you? Anything I can help you with on BANGLA BOOK?`;
+    return `${hiPrefix} Alhamdulillah, I'm doing great! 😊 How are you? Anything I can help you with on BANGLA BOOK?`;
   }
   if (asksGreeting) {
-    return `Hello ${senderName}! 😊 Nice to hear from you. How can I help you today?`;
+    return `${hiPrefix} 😊 Nice to hear from you. How can I help you today?`;
   }
   if (asksBot || isDemoOrAdminPeer) {
-    return `Thanks for your message, ${senderName}! 😊 I'll get back to you shortly. Feel free to ask about income, courses, business, or contact details!`;
+    return `${hiPrefix} Thanks for your message! 😊 I'll get back to you shortly. Feel free to ask about income, courses, business, or contact details!`;
   }
   return null;
 }
