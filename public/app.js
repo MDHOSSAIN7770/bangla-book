@@ -2259,8 +2259,13 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
           : m.mediaUrl
           ? `<img src="${escapeHtml(m.mediaUrl)}" alt="Photo" style="max-width:240px;max-height:240px;border-radius:8px;margin-top:4px;display:block;object-fit:cover;" />`
           : '';
+      const senderLabel =
+        !mine && m.fromName
+          ? `<div style="font-size:11px;font-weight:700;color:#006A4E;margin-bottom:2px;padding-left:4px;">${escapeHtml(m.fromName)}</div>`
+          : '';
       return `
         <div class="msg-bubble-row ${mine ? 'mine' : 'theirs'}">
+          ${senderLabel}
           <div class="msg-bubble">${escapeHtml(m.text)}${audioHtml}${mediaHtml}</div>
           <div class="msg-time">${formatTime(m.createdAt)}</div>
         </div>`;
