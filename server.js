@@ -3838,10 +3838,20 @@ app.post('/api/notifications/read', (req, res) => {
   res.json({ success: true, data: buildClientPayload(data, activeUser) });
 });
 
-// Admin Direct POWER Page Posts (Text + Link/URL + Photo/Video/Audio/File)
+// POWER Page Posts — OPEN TO ALL USERS & ADMIN (Job updates, Text, Link/URL, Photo/Video/Audio/File)
 app.post('/api/admin/power-posts', upload.array('files', 10), (req, res) => {
-  if (!requireAdmin(req, res)) return;
   const data = readData();
+  const activeUser = getActiveUser(req, data);
+  if (!checkUserCanAct(activeUser, res)) return;
+
+  const adminTokenHdr = String(req.headers['x-admin-token'] || '').trim();
+  const expectedAdmin = createPersistentAdminToken();
+  const isAdmin =
+    Boolean(adminTokenHdr) &&
+    (activeAdminTokens.has(adminTokenHdr) ||
+      (adminTokenHdr.length === expectedAdmin.length &&
+        crypto.timingSafeEqual(Buffer.from(adminTokenHdr), Buffer.from(expectedAdmin))));
+
   data.powerPosts = Array.isArray(data.powerPosts) ? data.powerPosts : [];
   const text = String((req.body && req.body.text) || '').trim();
   const link = String((req.body && req.body.link) || '').trim();
@@ -3849,6 +3859,7 @@ app.post('/api/admin/power-posts', upload.array('files', 10), (req, res) => {
   if (!text && !link && files.length === 0) {
     return res.status(400).json({ error: 'Please add text, a link/URL, or attach a pic/video/audio/file.' });
   }
+  if ((text || link) && !enforceAiModeration(data, activeUser, `${text} ${link}`, 'power-post', null, res)) return;
 
   const media = files.map((f, idx) => {
     const mime = f.mimetype || '';
@@ -3870,9 +3881,12 @@ app.post('/api/admin/power-posts', upload.array('files', 10), (req, res) => {
 
   const safeLink = link && !/^https?:\/\//i.test(link) ? `https://${link}` : link;
   const nowIso = new Date().toISOString();
+  const authorDisplay = isAdmin ? 'Admin (POWER)' : activeUser.name;
   const post = {
     id: `pwr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    authorName: 'Admin (POWER)',
+    authorId: activeUser.id,
+    authorName: authorDisplay,
+    isAdminPost: isAdmin,
     text,
     link: safeLink,
     media,
@@ -3880,27 +3894,22 @@ app.post('/api/admin/power-posts', upload.array('files', 10), (req, res) => {
   };
   data.powerPosts.unshift(post);
 
-  // Also publish directly to FEED so users see it in both POWER and FEED immediately!
-  const adminUser =
-    data.users.find((u) => String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) ||
-    data.users[0];
-  const feedContent = [text, safeLink].filter(Boolean).join('\n\n') || '⚡ Official POWER Update';
+  // Also publish directly to FEED so all users see job posts in both POWER and FEED!
+  const feedContent = [text, safeLink].filter(Boolean).join('\n\n') || '⚡ Job / POWER Update';
   data.posts.unshift({
     id: `post-pwr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    authorId: adminUser ? adminUser.id : 'admin-master',
-    authorName: 'Admin (POWER)',
-    authorUsername: '@admin',
-    authorColor: '#006A4E',
-    authorAvatar: (adminUser && adminUser.avatar) || '',
+    authorId: activeUser.id,
+    authorName: authorDisplay,
+    authorUsername: isAdmin ? '@admin' : activeUser.username,
+    authorColor: isAdmin ? '#006A4E' : activeUser.color || '#1D4ED8',
+    authorAvatar: activeUser.avatar || '',
     content: feedContent,
     media,
-    likes: 0,
-    dislikes: 0,
-    likedBy: [],
-    dislikedBy: [],
+    likes: [],
+    dislikes: [],
     shares: 0,
-    sharedBy: [],
     comments: [],
+    personalOnly: false,
     approvalStatus: 'approved',
     isPowerPost: true,
     createdAt: nowIso,
@@ -3908,9 +3917,8 @@ app.post('/api/admin/power-posts', upload.array('files', 10), (req, res) => {
   });
 
   data.updatedAt = nowIso;
-  writeData(data);
+  writeData(data, activeUser.id);
 
-  const activeUser = getActiveUser(req, data);
   res.status(201).json({
     success: true,
     post,
@@ -3919,12 +3927,25 @@ app.post('/api/admin/power-posts', upload.array('files', 10), (req, res) => {
 });
 
 app.delete('/api/admin/power-posts/:id', (req, res) => {
-  if (!requireAdmin(req, res)) return;
   const data = readData();
+  const activeUser = getActiveUser(req, data);
+  const target = (data.powerPosts || []).find((p) => p.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'Post not found.' });
+
+  const adminTokenHdr = String(req.headers['x-admin-token'] || '').trim();
+  const expectedAdmin = createPersistentAdminToken();
+  const isAdmin =
+    Boolean(adminTokenHdr) &&
+    (activeAdminTokens.has(adminTokenHdr) ||
+      (adminTokenHdr.length === expectedAdmin.length &&
+        crypto.timingSafeEqual(Buffer.from(adminTokenHdr), Buffer.from(expectedAdmin))));
+  if (!isAdmin && target.authorId !== activeUser.id) {
+    return res.status(403).json({ error: 'Only Admin or the post author can delete this post.' });
+  }
+
   data.powerPosts = (data.powerPosts || []).filter((p) => p.id !== req.params.id);
   data.updatedAt = new Date().toISOString();
-  writeData(data);
-  const activeUser = getActiveUser(req, data);
+  writeData(data, activeUser.id);
   res.json({
     success: true,
     data: buildClientPayload(data, activeUser),
