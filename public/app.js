@@ -2527,8 +2527,8 @@ function renderAdminDashboard() {
             </div>
             <div class="admin-action-bar">
               <select class="admin-mini-btn" title="Set User Level" onchange="adminSetUserLevel('${escapeHtml(u.id)}', this.value)">
-                ${['SUSER', 'MEMBER', 'LEVEL 01', 'LEVEL 02', 'LEVEL 03', 'LEVEL 04', 'LEVEL 05', 'LEVEL 06', 'Director', 'Investor']
-                  .map((lvl) => `<option value="${lvl}" ${(u.roleLevel || u.level || 'SUSER') === lvl ? 'selected' : ''}>${lvl}</option>`)
+                ${['User', 'MEMBER', 'LEVEL 01', 'LEVEL 02', 'LEVEL 03', 'LEVEL 04', 'LEVEL 05', 'LEVEL 06', 'Director', 'Investor']
+                  .map((lvl) => `<option value="${lvl}" ${(u.roleLevel || u.level || 'User') === lvl ? 'selected' : ''}>${lvl}</option>`)
                   .join('')}
               </select>
               <button class="admin-mini-btn" onclick="openAdminWalletBox('${escapeHtml(u.id)}')">⚡ BDT / ⭐ Pts</button>
@@ -3173,7 +3173,7 @@ document.addEventListener('DOMContentLoaded', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: document.getElementById('signupName').value,
-          roleLevel: document.getElementById('signupLevel')?.value || 'SUSER',
+          roleLevel: document.getElementById('signupLevel')?.value || 'User',
           whatsapp: document.getElementById('signupWhatsapp').value,
           email: document.getElementById('signupEmail').value,
           password: document.getElementById('signupPassword').value,
@@ -3456,7 +3456,7 @@ document.addEventListener('DOMContentLoaded', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: document.getElementById('regName').value,
-        roleLevel: document.getElementById('regLevel')?.value || 'SUSER',
+        roleLevel: document.getElementById('regLevel')?.value || 'User',
         whatsapp: document.getElementById('regWhatsapp').value,
         email: document.getElementById('regEmail').value,
       }),
