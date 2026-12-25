@@ -3302,10 +3302,48 @@ setInterval(maybeRunScheduledBot, 60 * 60 * 1000);
 // ANWAR AI HOURLY AUTO-POST / SMS SCHEDULER (Admin Configurable)
 // =====================================================================
 const ANWAR_DEFAULT_MESSAGES = [
-  '📩 মনে রাখবেন, অনলাইন থেকে টাকা আয় করা একটি মাইন্ড গেম! প্রতিদিন শিখুন ও কাজ করুন।\n🌐 www.massbd.org | 📞 +8801758871568 #BanglaBook #AnwarAI',
-  '📚 ঘরে বসে আপনার দক্ষতা বাড়ান — HSC, O/A Level, IELTS, Phonetics ও অনলাইন কোর্স!\n🌐 www.massbd.org | 📞 +8801758871568 #MASSBD #Education',
-  '⚡ প্রতিদিন অন্যের পোস্টে Like, Comment ও Share করে পয়েন্ট আয় করুন এবং POWER থেকে BDT-তে রিডিম করুন!\n#BanglaBook #EarnOnline',
-  '💼 জিরো ইনভেস্টমেন্ট বা ইনভেস্টমেন্টসহ মাত্র ৪৮ ঘণ্টায় আপনার অনলাইন বিজনেস সেটআপ করুন!\n📞 WhatsApp: +8801758871568 #Business #MASSBD',
+  // 1) Academic Courses (MASSBD.ORG)
+  {
+    key: 'niche-academic-hsc',
+    title: 'HSC, SSC, O/A Level & English Version Academic Courses',
+    text: '📚 একাডেমিক সাফল্যের সেরা প্রস্তুতি — HSC, SSC, O Level, A Level, English Version এবং NU Chemistry!\nঘরে বসে অভিজ্ঞ শিক্ষকের সাথে অনলাইনে শিখুন ও পরীক্ষায় টপার হোন।\n\n🌐 বিস্তারিত: https://www.massbd.org\n📞 WhatsApp / Hotline: +8801758871568 | 📧 massbd6666@gmail.com\n#MASSBD #BanglaBook #HSC #SSC #OLevel #ALevel #EnglishVersion #NUChemistry #OnlineCourse #Education #Bangladesh #অনলাইনশিক্ষা',
+  },
+  // 2) Academic Courses (IELTS, PTE & Phonetics)
+  {
+    key: 'niche-academic-ielts',
+    title: 'IELTS, PTE & Phonetics Mastery Courses',
+    text: '🎯 IELTS, PTE এবং Phonetics-এ উচ্চ স্কোর চান?\nMASSBD-এর লাইভ অনলাইন একাডেমিক ক্লাস ও গাইডলাইনে আজই ভর্তি হয়ে ইংরেজিতে দক্ষ হোন!\n\n🌐 ভিজিট করুন: https://www.massbd.org\n📞 WhatsApp: +8801758871568\n#IELTS #PTE #Phonetics #SpokenEnglish #MASSBD #BanglaBook #LearnOnline #Education #Bangladesh #অনলাইনকোর্স',
+  },
+  // 3) Training Courses at MASSBD
+  {
+    key: 'niche-training-hub',
+    title: 'MASSBD Skill & Career Training Hub',
+    text: '🎓 নিজের দক্ষতাকে ক্যারিয়ারে রূপান্তর করুন — MASSBD ট্রেনিং কোর্স!\nপ্র্যাকটিক্যাল ট্রেনিং সম্পন্ন করে অনলাইন জব ও ইনকামের জন্য নিজেকে প্রস্তুত করুন।\n\n🔗 ট্রেনিং হাব: https://massbd.org/massbd-training-hub/\n📞 Hotline / WhatsApp: +8801758871568\n#MASSBD #TrainingCourse #SkillDevelopment #BanglaBook #CareerGrowth #DigitalSkills #Bangladesh #স্কিলডেভেলপমেন্ট',
+  },
+  // 4) Online Business (48-Hour Full Setup)
+  {
+    key: 'niche-online-business',
+    title: 'Online Business Setup in 48 Hours',
+    text: '💼 মাত্র ৪৮ ঘণ্টায় আপনার নিজস্ব অনলাইন বিজনেস সেটআপ করুন!\nZero Investment বা With Investment — Virtual Asset, Computer Access, Food, Electronics, Book, Dress সহ মার্কেটিং ও আইটি ফুল সাপোর্ট।\n\n🔗 শুরু করুন: https://massbd.org/job-training/\n📞 কল / WhatsApp: +8801758871568\n#OnlineBusiness #BusinessBD #Ecommerce #DigitalMarketing #MASSBD #BanglaBook #অনলাইনবিজনেস',
+  },
+  // 5) Online Income (BANGLA BOOK POWER + Earn Pound £)
+  {
+    key: 'niche-online-income',
+    title: 'Online Income & Earn Pound (£) Opportunity',
+    text: '£ অনলাইনে আয় করতে চান? মনে রাখবেন, অনলাইন ইনকাম একটি মাইন্ড গেম!\nকনটেন্ট রাইটিং করে পাউন্ড (£) আয় করুন অথবা BANGLA BOOK POWER-এ প্রতিদিন Like, Comment ও Share করে পয়েন্ট থেকে BDT আয় করুন।\n\n🔗 Apply Now: https://mdhossain7770h.github.io/massbd-portal/index.html\n📞 WhatsApp: +8801758871568\n#OnlineIncome #EarnOnline #EarnPound #BanglaBook #POWER #MASSBD #অনলাইনইনকাম',
+  },
+  // 6) Teaching & Tutoring Jobs / Become a Trainer
+  {
+    key: 'niche-teaching-tutoring',
+    title: 'Teaching, Tutoring Jobs & Become a Trainer',
+    text: '👨‍🏫 আপনি কি শিক্ষক, টিউটর বা ট্রেইনার হিসেবে কাজ করতে চান?\nঅনলাইন টিউটরিং জব, বই কেনা-বেচা, অডিও বুক এবং নিজের স্কিল সেল করার দারুণ সুযোগ MASSBD-এ!\n\n🌐 ভিজিট করুন: https://www.massbd.org\n📞 WhatsApp: +8801758871568 | 📧 massbd6666@gmail.com\n#Teaching #TutoringJobs #OnlineTutor #Trainer #Books #AudioBooks #MASSBD #BanglaBook #শিক্ষা',
+  },
+  // 7) Online Jobs Portal
+  {
+    key: 'niche-online-jobs',
+    title: 'Online Jobs & Remote Career Portal',
+    text: '🚀 ঘরে বসে অনলাইন জব খুঁজছেন?\nMASSBD Jobs Portal-এ লগইন করে জব, ফ্রিল্যান্সিং ও রিমোট কাজের সুযোগগুলো দেখে নিন এবং আজই আবেদন করুন!\n\n🔗 জবস পোর্টাল: https://jobs.massbd.org/job-login/?redirect_to=https%3A%2F%2Fjobs.massbd.org%2F\n📞 Hotline / WhatsApp: +8801758871568\n#OnlineJobs #JobsBD #RemoteJobs #Freelancing #MASSBD #BanglaBook #অনলাইনজব',
+  },
 ];
 
 function publishAnwarAiEntry(data, { text, type = 'sms', scheduleItem = null, trigger = 'scheduled' }) {
@@ -3473,10 +3511,33 @@ async function maybeRunAnwarScheduler() {
             publishedFresh = true;
           }
         } else {
-          data.anwarSchedulerConfig.lastStatus = 'All current www.massbd.org articles already posted — waiting for new content (no duplicates).';
-          data.anwarSchedulerConfig.lastPostedAt = new Date().toISOString();
-          writeData(data);
-          return;
+          // Next, pick any unposted topic from our 6 core niches (Academic, Training, Business, Income, Teaching, Jobs)
+          const nichePick = ANWAR_DEFAULT_MESSAGES.find(
+            (n) => !postedUrls.has(String(n.key).toLowerCase()) && !postedTitles.has(String(n.title).toLowerCase())
+          );
+          if (nichePick) {
+            const newPost = publishAnwarAiEntry(data, {
+              text: nichePick.text,
+              type: 'post',
+              trigger: 'massbd-niche-unique',
+            });
+            if (newPost) {
+              newPost.sourceUrl = nichePick.key;
+              newPost.sourceTitle = nichePick.title;
+              data.anwarPostedHistory.push({
+                url: nichePick.key,
+                title: nichePick.title,
+                postedAt: new Date().toISOString(),
+              });
+              data.anwarSchedulerConfig.lastStatus = `Published UNIQUE niche post: ${nichePick.title}`;
+              publishedFresh = true;
+            }
+          } else {
+            data.anwarSchedulerConfig.lastStatus = 'All current www.massbd.org & core niche posts published — waiting for new content (no duplicates).';
+            data.anwarSchedulerConfig.lastPostedAt = new Date().toISOString();
+            writeData(data);
+            return;
+          }
         }
       } catch (fetchErr) {
         console.warn('[ANWAR AI] www.massbd.org fetch error:', fetchErr.message);
