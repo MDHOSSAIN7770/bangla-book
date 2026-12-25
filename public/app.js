@@ -864,36 +864,69 @@ function setFeedTimeFrame(tf) {
 }
 
 function renderPowerOfficialPosts() {
-  const form = document.getElementById('powerAdminPostForm');
   const unlockBtn = document.getElementById('powerAdminUnlockBtn');
+  const statusBadge = document.getElementById('powerAdminStatusBadge');
   const isAdmin = Boolean(adminToken);
-  if (form) form.classList.toggle('hidden', !isAdmin);
-  if (unlockBtn) unlockBtn.textContent = isAdmin ? '🛡 Admin Unlocked ✓' : '🛡 Admin Post';
+  if (unlockBtn) unlockBtn.textContent = isAdmin ? '🛡 Admin Unlocked ✓' : '🛡 Unlock Admin to Publish';
+  if (statusBadge) {
+    statusBadge.textContent = isAdmin ? '✅ Admin Unlocked — Ready to Publish!' : '🔒 Admin Login Required to Publish';
+    statusBadge.style.color = isAdmin ? 'var(--bb-green)' : 'var(--bb-red)';
+  }
 
   const listEl = document.getElementById('powerOfficialPostsList');
   if (!listEl) return;
   const items = (appData && appData.powerPosts) || [];
   if (!items.length) {
-    listEl.innerHTML = '<div class="empty-state">No official POWER posts yet. Admin can post updates, photos, videos, audio, links & URLs here!</div>';
+    listEl.innerHTML = '<div class="empty-state">No official POWER posts yet. Use the Admin Direct Post Form above to publish text, links, photos, videos, audio & files!</div>';
     return;
   }
 
+  const origin = window.location.origin || '';
   listEl.innerHTML = items
     .map((p) => {
-      const copyPayload = `${p.text || ''}${p.link ? `\n${p.link}` : ''}`.trim();
-      const encCopy = encodeURIComponent(copyPayload);
+      const mediaUrls = (p.media || []).map((m) => (m.url && m.url.startsWith('http') ? m.url : `${origin}${m.url}`));
+      const copyTextOnly = encodeURIComponent(p.text || '');
+      const copyLinkOnly = encodeURIComponent(p.link || '');
+      const copyAllPayload = [p.text || '', p.link || '', ...mediaUrls].filter(Boolean).join('\n');
+      const encAll = encodeURIComponent(copyAllPayload);
       const mediaHtml = (p.media || [])
         .map((m) => {
+          const absUrl = m.url && m.url.startsWith('http') ? m.url : `${origin}${m.url}`;
           if (m.kind === 'image') {
-            return `<img src="${escapeHtml(m.url)}" alt="${escapeHtml(m.originalName || 'Photo')}" style="max-width:100%;max-height:420px;border-radius:10px;object-fit:contain;background:#f4f7f5;" />`;
+            return `
+              <div style="display:flex;flex-direction:column;gap:4px;">
+                <img src="${escapeHtml(m.url)}" alt="${escapeHtml(m.originalName || 'Photo')}" style="max-width:100%;max-height:420px;border-radius:10px;object-fit:contain;background:#f4f7f5;" />
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${encodeURIComponent(absUrl)}')">📋 Copy Image Link</button>
+                  <a class="btn btn-outline-green small" href="${escapeHtml(m.url)}" download="${escapeHtml(m.originalName || 'photo')}">⬇ Download Photo</a>
+                </div>
+              </div>`;
           }
           if (m.kind === 'video') {
-            return `<video src="${escapeHtml(m.url)}" controls style="max-width:100%;max-height:420px;border-radius:10px;background:#000;"></video>`;
+            return `
+              <div style="display:flex;flex-direction:column;gap:4px;">
+                <video src="${escapeHtml(m.url)}" controls style="max-width:100%;max-height:420px;border-radius:10px;background:#000;"></video>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${encodeURIComponent(absUrl)}')">📋 Copy Video Link</button>
+                  <a class="btn btn-outline-green small" href="${escapeHtml(m.url)}" download="${escapeHtml(m.originalName || 'video')}">⬇ Download Video</a>
+                </div>
+              </div>`;
           }
           if (m.kind === 'audio') {
-            return `<audio src="${escapeHtml(m.url)}" controls style="width:100%;"></audio>`;
+            return `
+              <div style="display:flex;flex-direction:column;gap:4px;">
+                <audio src="${escapeHtml(m.url)}" controls style="width:100%;"></audio>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${encodeURIComponent(absUrl)}')">📋 Copy Audio Link</button>
+                  <a class="btn btn-outline-green small" href="${escapeHtml(m.url)}" download="${escapeHtml(m.originalName || 'audio')}">⬇ Download Audio</a>
+                </div>
+              </div>`;
           }
-          return `<a class="btn btn-outline-green small" href="${escapeHtml(m.url)}" target="_blank" rel="noopener">📎 ${escapeHtml(m.originalName || 'Download File')}</a>`;
+          return `
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <a class="btn btn-outline-green small" href="${escapeHtml(m.url)}" download="${escapeHtml(m.originalName || 'file')}" target="_blank" rel="noopener">⬇ ${escapeHtml(m.originalName || 'Download File')}</a>
+              <button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${encodeURIComponent(absUrl)}')">📋 Copy File Link</button>
+            </div>`;
         })
         .join('');
       return `
@@ -904,10 +937,12 @@ function renderPowerOfficialPosts() {
           </div>
           ${p.text ? `<div style="white-space:pre-wrap;line-height:1.5;">${escapeHtml(p.text)}</div>` : ''}
           ${p.link ? `<a href="${escapeHtml(p.link)}" target="_blank" rel="noopener" style="color:#1D4ED8;font-weight:700;word-break:break-all;">🔗 ${escapeHtml(p.link)}</a>` : ''}
-          ${mediaHtml ? `<div style="display:flex;flex-direction:column;gap:8px;">${mediaHtml}</div>` : ''}
-          <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--line-subtle);">
-            <button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${encCopy}')">📋 Copy</button>
-            <button type="button" class="btn social-wa small" onclick="sharePowerPost('${encCopy}')">🔗 Share</button>
+          ${mediaHtml ? `<div style="display:flex;flex-direction:column;gap:10px;">${mediaHtml}</div>` : ''}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line-subtle);">
+            ${p.text ? `<button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${copyTextOnly}')">📋 Copy Text</button>` : ''}
+            ${p.link ? `<button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${copyLinkOnly}')">🔗 Copy Link</button>` : ''}
+            <button type="button" class="btn" style="background:#1D4ED8;color:#fff;font-size:0.82rem;padding:6px 12px;" onclick="copyPowerPost('${encAll}')">📋 Copy All</button>
+            <button type="button" class="btn social-wa small" onclick="sharePowerPost('${encAll}')">🔗 Share to Any</button>
             ${isAdmin ? `<button type="button" class="admin-mini-btn danger" style="margin-left:auto;" onclick="deletePowerAdminPost('${escapeHtml(p.id)}')">Delete</button>` : ''}
           </div>
         </div>`;
