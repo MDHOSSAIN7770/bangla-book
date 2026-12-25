@@ -2293,12 +2293,35 @@ app.post('/api/admin/redemptions/:id/decision', (req, res) => {
 
 // Admin Panel Login & Complete User + Content Management
 function buildAdminOverview(data) {
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const onlineIds = new Set(getOnlineUserIds());
+  const totalUsersAsOnToday = data.users.length;
+  const totalUsersActiveToday = data.users.filter(
+    (u) =>
+      onlineIds.has(u.id) ||
+      String(u.lastLoginAt || '').slice(0, 10) === todayStr ||
+      String(u.addedAt || u.createdAt || '').slice(0, 10) === todayStr
+  ).length;
+  const newUsersToday = data.users.filter(
+    (u) => String(u.addedAt || u.createdAt || '').slice(0, 10) === todayStr
+  ).length;
+  const newlyPostedToday = data.posts.filter(
+    (p) => String(p.createdAt || '').slice(0, 10) === todayStr
+  ).length;
+
   const usersSummary = data.users.map((u) => ({
     ...sanitizeUser(u),
     postsCount: data.posts.filter((p) => p.authorId === u.id).length,
     autoMetrics: computeUserAutoMetrics(data, u.id),
   }));
   return {
+    dailyReport: {
+      date: todayStr,
+      totalUsersToday: totalUsersActiveToday,
+      totalUsersAsOnToday,
+      newUsersToday,
+      newlyPostedToday,
+    },
     users: usersSummary,
     posts: data.posts,
     reviewQueue: Array.isArray(data.adminReviewQueue) ? data.adminReviewQueue : [],
