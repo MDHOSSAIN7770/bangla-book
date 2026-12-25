@@ -583,6 +583,23 @@ function ensure50DemoUsers(data) {
 
 const FEED_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const OWN_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+const CHAT_RETENTION_MS = 5 * 365 * 24 * 60 * 60 * 1000; // 5 years (1,825 days)
+
+function pruneExpiredMessages(data) {
+  if (!data || !Array.isArray(data.messages)) return false;
+  const now = Date.now();
+  const kept = data.messages.filter((m) => {
+    const createdMs = new Date(m && m.createdAt ? m.createdAt : 0).getTime();
+    if (!createdMs) return true;
+    return now - createdMs < CHAT_RETENTION_MS;
+  });
+  if (kept.length !== data.messages.length) {
+    data.messages = kept;
+    data.updatedAt = new Date().toISOString();
+    return true;
+  }
+  return false;
+}
 
 function pruneExpiredPosts(data) {
   if (!data || !Array.isArray(data.posts)) return false;
@@ -639,7 +656,9 @@ function readData() {
   }
   try {
     const parsed = normalizeData(JSON.parse(fs.readFileSync(dataFile, 'utf8')));
-    if (pruneExpiredPosts(parsed)) {
+    const postsPruned = pruneExpiredPosts(parsed);
+    const msgsPruned = pruneExpiredMessages(parsed);
+    if (postsPruned || msgsPruned) {
       fs.writeFileSync(dataFile, JSON.stringify(parsed, null, 2), 'utf8');
     }
     return parsed;
