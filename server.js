@@ -36,12 +36,25 @@ function getOnlineUserIds() {
   return ids;
 }
 let userSessions = {};
+let savedAdminTokens = [];
 try {
   if (fs.existsSync(SESSIONS_PATH)) {
-    userSessions = JSON.parse(fs.readFileSync(SESSIONS_PATH, 'utf8')) || {};
+    const parsedSess = JSON.parse(fs.readFileSync(SESSIONS_PATH, 'utf8')) || {};
+    userSessions = parsedSess.__adminTokens ? { ...parsedSess } : parsedSess;
+    savedAdminTokens = Array.isArray(parsedSess.__adminTokens) ? parsedSess.__adminTokens : [];
+    delete userSessions.__adminTokens;
   }
 } catch (_) {
   userSessions = {};
+  savedAdminTokens = [];
+}
+for (const t of savedAdminTokens) activeAdminTokens.add(t);
+
+function persistAdminTokens() {
+  try {
+    const payload = { ...userSessions, __adminTokens: Array.from(activeAdminTokens).slice(-50) };
+    fs.writeFileSync(SESSIONS_PATH, JSON.stringify(payload, null, 2), 'utf8');
+  } catch (_) {}
 }
 
 function persistSessions() {
@@ -1202,8 +1215,9 @@ app.post('/api/auth/login', (req, res) => {
     user.status = 'active';
     user.roleLevel = user.roleLevel || 'Director';
     user.level = user.roleLevel;
-    adminToken = `adm-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    adminToken = createPersistentAdminToken();
     activeAdminTokens.add(adminToken);
+    persistAdminTokens();
   } else if (isEmail) {
     const cleanEmail = rawInput.toLowerCase();
     user = data.users.find((u) => (u.email || '').toLowerCase() === cleanEmail);
@@ -2299,9 +2313,20 @@ function buildAdminOverview(data) {
   };
 }
 
+function createPersistentAdminToken() {
+  const sig = crypto.createHmac('sha256', ADMIN_PASSWORD).update(ADMIN_EMAIL).digest('hex').slice(0, 32);
+  return `adm-${sig}`;
+}
+
 function requireAdmin(req, res) {
-  const token = req.headers['x-admin-token'];
-  if (!token || !activeAdminTokens.has(token)) {
+  const token = String(req.headers['x-admin-token'] || '').trim();
+  const expected = createPersistentAdminToken();
+  const isValid =
+    token &&
+    (activeAdminTokens.has(token) ||
+      (token.length === expected.length &&
+        crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expected))));
+  if (!isValid) {
     res.status(403).json({ error: 'Admin authentication required.' });
     return false;
   }
@@ -2314,8 +2339,9 @@ app.post('/api/admin/login', (req, res) => {
   if (cleanEmail !== ADMIN_EMAIL.toLowerCase() || String(password || '') !== ADMIN_PASSWORD) {
     return res.status(401).json({ error: 'Invalid admin email or password.' });
   }
-  const token = crypto.randomBytes(24).toString('hex');
+  const token = createPersistentAdminToken();
   activeAdminTokens.add(token);
+  persistAdminTokens();
 
   const data = readData();
   res.json({ success: true, token, ...buildAdminOverview(data) });
