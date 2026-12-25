@@ -971,6 +971,103 @@ async function sharePowerPost(encodedText) {
   window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
 }
 
+let powerVoiceRec = null;
+let powerMediaRecorder = null;
+let powerAudioChunks = [];
+let powerRecordedBlob = null;
+
+function togglePowerVoiceToText() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const btn = document.getElementById('powerVoiceTextBtn');
+  const statusEl = document.getElementById('powerVoiceStatus');
+  if (!SR) {
+    return showToast('Voice-to-Text works best in Google Chrome or Microsoft Edge.');
+  }
+  if (powerVoiceRec) {
+    try { powerVoiceRec.stop(); } catch (_) {}
+    powerVoiceRec = null;
+    if (btn) btn.textContent = '🎤 Voice to Text (BN/EN)';
+    if (statusEl) statusEl.textContent = '';
+    return;
+  }
+  const rec = new SR();
+  rec.lang = document.getElementById('powerVoiceLang')?.value || 'bn-BD';
+  rec.interimResults = false;
+  rec.continuous = true;
+  powerVoiceRec = rec;
+  if (btn) btn.textContent = '⏹ Stop Voice Input';
+  if (statusEl) statusEl.textContent = 'Listening... speak now!';
+
+  rec.onresult = (event) => {
+    const ta = document.getElementById('powerPostText');
+    if (!ta) return;
+    let added = '';
+    for (let i = event.resultIndex; i < event.results.length; i += 1) {
+      if (event.results[i].isFinal) added += event.results[i][0].transcript + ' ';
+    }
+    if (added.trim()) {
+      ta.value = `${ta.value}${ta.value.trim() ? ' ' : ''}${added.trim()}`;
+    }
+  };
+  rec.onerror = (ev) => {
+    if (statusEl) statusEl.textContent = `Voice error: ${ev.error}`;
+  };
+  rec.onend = () => {
+    powerVoiceRec = null;
+    if (btn) btn.textContent = '🎤 Voice to Text (BN/EN)';
+    if (statusEl) statusEl.textContent = '';
+  };
+  rec.start();
+}
+
+async function togglePowerAudioRecord() {
+  const btn = document.getElementById('powerRecordAudioBtn');
+  const statusEl = document.getElementById('powerVoiceStatus');
+  const previewEl = document.getElementById('powerRecordedAudioPreview');
+
+  if (powerMediaRecorder && powerMediaRecorder.state === 'recording') {
+    powerMediaRecorder.stop();
+    if (btn) btn.textContent = '🎙 Record Voice Note';
+    if (statusEl) statusEl.textContent = 'Voice note attached ✓';
+    return;
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    powerAudioChunks = [];
+    const mr = new MediaRecorder(stream);
+    powerMediaRecorder = mr;
+    mr.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) powerAudioChunks.push(ev.data);
+    };
+    mr.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      powerRecordedBlob = new Blob(powerAudioChunks, { type: 'audio/webm' });
+      const url = URL.createObjectURL(powerRecordedBlob);
+      if (previewEl) {
+        previewEl.classList.remove('hidden');
+        previewEl.innerHTML = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><audio src="${url}" controls style="flex:1;min-width:200px;"></audio><button type="button" class="admin-mini-btn danger" onclick="clearPowerVoiceNote()">Remove</button></div>`;
+      }
+    };
+    mr.start();
+    if (btn) btn.textContent = '⏹ Stop Recording';
+    if (statusEl) statusEl.textContent = 'Recording voice note...';
+  } catch (err) {
+    showToast('Microphone permission denied or unavailable.');
+  }
+}
+
+function clearPowerVoiceNote() {
+  powerRecordedBlob = null;
+  const previewEl = document.getElementById('powerRecordedAudioPreview');
+  const statusEl = document.getElementById('powerVoiceStatus');
+  if (previewEl) {
+    previewEl.innerHTML = '';
+    previewEl.classList.add('hidden');
+  }
+  if (statusEl) statusEl.textContent = '';
+}
+
 async function submitPowerAdminPost(e) {
   if (e) e.preventDefault();
   if (!adminToken) {
@@ -980,13 +1077,16 @@ async function submitPowerAdminPost(e) {
   const text = (document.getElementById('powerPostText')?.value || '').trim();
   const link = (document.getElementById('powerPostLink')?.value || '').trim();
   const files = document.getElementById('powerPostFiles')?.files || [];
-  if (!text && !link && files.length === 0) {
-    return showToast('Add text, link/URL, or attach a file first.');
+  if (!text && !link && files.length === 0 && !powerRecordedBlob) {
+    return showToast('Add text, voice note, link/URL, or attach a file first.');
   }
   const fd = new FormData();
   fd.append('text', text);
   fd.append('link', link);
   for (const f of files) fd.append('files', f);
+  if (powerRecordedBlob) {
+    fd.append('files', powerRecordedBlob, `voice-note-${Date.now()}.webm`);
+  }
 
   const btn = document.getElementById('powerPostSubmitBtn');
   if (btn) { btn.disabled = true; btn.textContent = '⏳ Publishing...'; }
@@ -1001,11 +1101,13 @@ async function submitPowerAdminPost(e) {
     document.getElementById('powerPostText').value = '';
     document.getElementById('powerPostLink').value = '';
     document.getElementById('powerPostFiles').value = '';
+    clearPowerVoiceNote();
     if (json.data) appData = json.data;
     renderPowerOfficialPosts();
-    showToast('⚡ Published directly to POWER page!');
+    renderCommonFeed();
+    showToast('⚡ Published directly to POWER & FEED (365-day retention)!');
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '⚡ Publish to POWER Page'; }
+    if (btn) { btn.disabled = false; btn.textContent = '⚡ Publish to POWER & FEED'; }
   }
 }
 
