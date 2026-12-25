@@ -1566,12 +1566,14 @@
     </div>
   </div>
 
-  <!-- Facebook-Style Messenger Modal (Built-In Live Chat + WhatsApp, Telegram, Facebook, X, Instagram) -->
-  <div class="modal-backdrop hidden" id="chatModal" role="dialog" aria-modal="true">
-    <div class="modal-card messenger-modal-card border-green-red">
-      <div class="modal-header" style="background:#005A3C;border-bottom:3px solid var(--bb-red);">
-        <h3 style="color:#ffffff;">💬 BANGLA BOOK Messenger</h3>
-        <button class="icon-close" onclick="closeChatModal()">&times;</button>
+  <!-- Facebook-Style Full-Page Messenger (Built-In Live Chat + WhatsApp, Telegram, Facebook, X, Instagram) -->
+  <div class="modal-backdrop messenger-fullpage-backdrop hidden" id="chatModal" role="dialog" aria-modal="true">
+    <div class="modal-card messenger-modal-card">
+      <div class="modal-header messenger-fullpage-header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <h3 style="color:#ffffff;">💬 BANGLA BOOK Messenger</h3>
+        </div>
+        <button class="btn btn-red" onclick="closeChatModal()">← Back to FEED</button>
       </div>
       <div class="messenger-layout">
         <!-- Left Contacts Sidebar -->
