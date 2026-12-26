@@ -638,11 +638,12 @@ function renderSidebarAndProfile() {
   const sideDaily = document.getElementById('sideDailyLimitBadge');
   const profileLevel = document.getElementById('profileLevelTag');
   const lvlLabel = profile.levelLabel || 'USER';
-  const limitNum = profile.dailyPostLimit || 10;
+  const limitNum = profile.dailyPostLimit || 999999;
   const todayNum = profile.postsToday || 0;
+  const isUnlimited = limitNum >= 999;
   if (sideLevel) sideLevel.textContent = lvlLabel;
-  if (sideDaily) sideDaily.textContent = `${todayNum} / ${limitNum} Today`;
-  if (profileLevel) profileLevel.textContent = `${lvlLabel} (${limitNum} posts/day • Unlimited Friends)`;
+  if (sideDaily) sideDaily.textContent = isUnlimited ? `${todayNum} Posted • Unlimited` : `${todayNum} / ${limitNum} Today`;
+  if (profileLevel) profileLevel.textContent = isUnlimited ? `${lvlLabel} (Unlimited Posts & Shares • Unlimited Friends)` : `${lvlLabel} (${limitNum} posts/day • Unlimited Friends)`;
 
   // Personal page hero
   const profileAvatar = document.getElementById('profileAvatar');
