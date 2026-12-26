@@ -887,6 +887,10 @@ function buildPostCardHtml(post) {
           <span>Comment</span>
         </button>
 
+        <button class="action-btn" onclick="copyPostContentQuick('${escapeHtml(post.id)}')" title="Copy full post text & link to share anywhere">
+          <span>📋 Copy</span>
+        </button>
+
         <button class="action-btn" onclick="openShareModal('${escapeHtml(post.id)}')">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="18" cy="5" r="3"></circle>
@@ -1621,6 +1625,119 @@ async function sharePostToTikTok() {
   await recordExternalShare();
   closeShareModal();
   showToast('Post link copied! Opened TikTok — paste to share.');
+}
+
+async function sharePostToTwitter() {
+  const { text, url } = getShareTargetPayload();
+  window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
+  await recordExternalShare();
+  closeShareModal();
+  showToast('Opened 𝕏 / Twitter share!');
+}
+
+async function sharePostToAnyApp() {
+  const { text, url } = getShareTargetPayload();
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'BANGLA BOOK', text: text || '', url });
+      await recordExternalShare();
+      closeShareModal();
+      showToast('Shared successfully! 📲');
+      return;
+    } catch (_) {}
+  }
+  try {
+    await navigator.clipboard.writeText(`${text || ''}\n${url}`.trim());
+    showToast('Post text & link copied! Paste into any social app.');
+  } catch (_) {
+    showToast('Copy manually or pick a social button above.');
+  }
+  await recordExternalShare();
+}
+
+async function copyShareFullText() {
+  const { text, url } = getShareTargetPayload();
+  const full = `${text || ''}\n\n🔗 ${url}`.trim();
+  try {
+    await navigator.clipboard.writeText(full);
+    showToast('Full post text & link copied! Paste anywhere 📋');
+  } catch (_) {
+    showToast('Could not copy automatically — please select & copy.');
+  }
+}
+
+async function copyPostContentQuick(postId) {
+  const post = (appData && appData.posts || []).find((p) => p.id === postId);
+  if (!post) return;
+  const url = `${window.location.origin}/?post=${encodeURIComponent(post.id)}`;
+  const body = `${post.content || ''}\n\nShared from BANGLA BOOK: ${url}`.trim();
+  try {
+    await navigator.clipboard.writeText(body);
+    showToast('Post content & link copied! Ready to paste anywhere 📋');
+  } catch (_) {
+    showToast('Could not copy automatically — open Share to copy.');
+  }
+}
+
+async function copyInviteJoinLink() {
+  const url = window.location.origin || 'https://bangla-book.onrender.com';
+  const inviteText = `Join BANGLA BOOK — Bangladesh's Social Media! Connect, share, chat in English & বাংলা, and earn daily (1 Reel = 10 TK, 1 Picture = 5 TK, Affiliate = 1,000 TK)!\n👉 Join now: ${url}`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: "Join BANGLA BOOK", text: inviteText, url });
+      showToast('Invite link shared! 🎉');
+      return;
+    } catch (_) {}
+  }
+  try {
+    await navigator.clipboard.writeText(inviteText);
+    showToast('Invite link copied! Paste in WhatsApp, Facebook or Telegram to invite anyone 🎉');
+  } catch (_) {
+    showToast(`Share this link: ${url}`);
+  }
+}
+
+let feedVoiceRec = null;
+function toggleFeedVoiceToText() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const btn = document.getElementById('feedVoicePostBtn');
+  if (!SR) {
+    return showToast('Voice-to-Text works best in Google Chrome or Microsoft Edge.');
+  }
+  if (feedVoiceRec) {
+    try { feedVoiceRec.stop(); } catch (_) {}
+    feedVoiceRec = null;
+    if (btn) btn.innerHTML = '<span>🎤 Voice</span>';
+    return;
+  }
+  const rec = new SR();
+  rec.lang = (typeof banglaTypingEnabled !== 'undefined' && banglaTypingEnabled) ? 'bn-BD' : 'en-US';
+  rec.interimResults = false;
+  rec.continuous = true;
+  feedVoiceRec = rec;
+  if (btn) btn.innerHTML = '<span>⏹ Listening...</span>';
+  rec.onresult = (event) => {
+    const ta = document.getElementById('postContent');
+    if (!ta) return;
+    let added = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      if (event.results[i].isFinal) added += event.results[i][0].transcript + ' ';
+    }
+    if (added) {
+      ta.value = `${ta.value}${ta.value && !ta.value.endsWith(' ') ? ' ' : ''}${added.trim()}`;
+      ta.focus();
+    }
+  };
+  rec.onend = () => {
+    feedVoiceRec = null;
+    if (btn) btn.innerHTML = '<span>🎤 Voice</span>';
+  };
+  rec.onerror = () => {
+    feedVoiceRec = null;
+    if (btn) btn.innerHTML = '<span>🎤 Voice</span>';
+    showToast('Microphone permission needed for Voice typing.');
+  };
+  rec.start();
 }
 
 function shareProfileToWhatsApp() {
