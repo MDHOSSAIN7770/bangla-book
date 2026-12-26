@@ -2117,8 +2117,113 @@ function openIncomePolicyPage() {
   renderPowerJobsGrid();
   renderPowerIncomeOptionsGrid();
   renderPowerOfficialPosts();
+  renderPowerReferralAndWithdraw();
   navigate('income');
   showToast('START WORKING AND INCOME DAILY — FOR DETAILS: WHATSAPP +8801758871568');
+}
+
+// Capture ?ref=USER_ID from URL so anyone joining via a referral link is auto-credited
+(function captureReferralFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get('ref');
+    if (ref && ref.trim()) {
+      localStorage.setItem('bb_ref_user_id', ref.trim());
+    }
+  } catch (_) {}
+})();
+
+async function renderPowerReferralAndWithdraw() {
+  const profile = appData && appData.profile;
+  if (!profile) return;
+  const origin = window.location.origin || 'https://bangla-book.onrender.com';
+  const refUrl = `${origin}/?ref=${encodeURIComponent(profile.id)}`;
+  const inp = document.getElementById('powerReferralLinkInput');
+  const qrImg = document.getElementById('powerReferralQrImg');
+  const qrDl = document.getElementById('powerReferralQrDownload');
+  const balBadge = document.getElementById('powerWithdrawBalanceBadge');
+  if (inp) inp.value = refUrl;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(refUrl)}`;
+  if (qrImg) qrImg.src = qrUrl;
+  if (qrDl) qrDl.href = qrUrl;
+  const localBal = Number((profile.powerWallet && profile.powerWallet.bdt) || 0);
+  if (balBadge) balBadge.textContent = `Available: ৳${localBal.toFixed(2)} BDT`;
+
+  try {
+    const res = await apiFetch('/api/withdraw/my');
+    if (!res.ok) return;
+    const json = await res.json();
+    const countBadge = document.getElementById('powerReferralCountBadge');
+    if (countBadge) countBadge.textContent = `👥 ${Number(json.referralCount || 0)} Members Joined`;
+    if (balBadge) balBadge.textContent = `Available: ৳${Number(json.balanceBdt || 0).toFixed(2)} BDT`;
+    const listEl = document.getElementById('powerWithdrawHistoryList');
+    if (listEl) {
+      const items = json.requests || [];
+      listEl.innerHTML = items.length
+        ? items
+            .map(
+              (w) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px;border:1.5px solid var(--line-subtle);border-radius:10px;background:var(--bg-canvas);">
+              <div class="small">
+                <strong>${escapeHtml(w.method)}</strong> • ${escapeHtml(w.accountNumber)} • <strong style="color:var(--bb-green);">৳${Number(w.amountBdt).toFixed(2)}</strong>
+                <div class="muted" style="font-size:0.74rem;">${new Date(w.createdAt).toLocaleString()}</div>
+              </div>
+              <span class="${w.status === 'paid' ? 'status-badge-active' : w.status === 'rejected' ? 'status-badge-restricted' : 'tag-green'}">
+                ${w.status === 'paid' ? '✅ PAID' : w.status === 'rejected' ? '❌ REFUNDED' : '⏳ PENDING'}
+              </span>
+            </div>`
+            )
+            .join('')
+        : '<div class="small muted">No withdrawal requests yet.</div>';
+    }
+  } catch (_) {}
+}
+
+async function copyReferralLink() {
+  const inp = document.getElementById('powerReferralLinkInput');
+  const url = inp ? inp.value : window.location.origin;
+  const text = `Join BANGLA BOOK — Bangladesh's Social Media! Earn daily (1 Reel = 10 TK, 1 Picture = 5 TK, Affiliate = 1,000 TK)!\n👉 ${url}`;
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('Referral link copied! Share to earn 5 TK/member & 1,000 TK affiliate! 🎉');
+  } catch (_) {
+    showToast(`Copy your link: ${url}`);
+  }
+}
+
+async function shareReferralLink() {
+  const inp = document.getElementById('powerReferralLinkInput');
+  const url = inp ? inp.value : window.location.origin;
+  const text = `Join BANGLA BOOK using my referral link & start earning daily!`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Join BANGLA BOOK', text, url });
+      return;
+    } catch (_) {}
+  }
+  copyReferralLink();
+}
+
+async function submitWithdrawRequest(e) {
+  e.preventDefault();
+  const method = document.getElementById('wdMethod').value;
+  const accountNumber = document.getElementById('wdAccountNumber').value.trim();
+  const amountBdt = Number(document.getElementById('wdAmountBdt').value || 0);
+  const note = document.getElementById('wdNote').value.trim();
+  const res = await apiFetch('/api/withdraw/request', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ method, accountNumber, amountBdt, note }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Could not submit withdrawal request.');
+  if (json.data) {
+    appData = json.data;
+    renderAll();
+  }
+  document.getElementById('powerWithdrawForm').reset();
+  renderPowerReferralAndWithdraw();
+  showToast(`✅ ${method} withdraw request for ৳${amountBdt.toFixed(2)} submitted!`);
 }
 
 function openSkillsPage() {
@@ -2715,6 +2820,10 @@ function switchAdminTab(tab) {
   if (promoTabBtn) promoTabBtn.classList.toggle('active', tab === 'promo');
   const notifyTabBtn = document.getElementById('adminTabNotify');
   if (notifyTabBtn) notifyTabBtn.classList.toggle('active', tab === 'notify');
+  const aiTrainTabBtn = document.getElementById('adminTabAiTrain');
+  if (aiTrainTabBtn) aiTrainTabBtn.classList.toggle('active', tab === 'aitrain');
+  const withdrawTabBtn = document.getElementById('adminTabWithdraw');
+  if (withdrawTabBtn) withdrawTabBtn.classList.toggle('active', tab === 'withdraw');
   document.getElementById('adminUsersList').classList.toggle('hidden', tab !== 'users');
   document.getElementById('adminPostsList').classList.toggle('hidden', tab !== 'posts');
   document.getElementById('adminPaymentSection').classList.toggle('hidden', tab !== 'payment');
@@ -2727,8 +2836,125 @@ function switchAdminTab(tab) {
   if (promoSection) promoSection.classList.toggle('hidden', tab !== 'promo');
   const notifySection = document.getElementById('adminNotifySection');
   if (notifySection) notifySection.classList.toggle('hidden', tab !== 'notify');
+  const aiTrainSection = document.getElementById('adminAiTrainSection');
+  if (aiTrainSection) aiTrainSection.classList.toggle('hidden', tab !== 'aitrain');
+  const withdrawSection = document.getElementById('adminWithdrawSection');
+  if (withdrawSection) withdrawSection.classList.toggle('hidden', tab !== 'withdraw');
   if (tab === 'notify') populateAdminNotifyUsers();
+  if (tab === 'aitrain') loadAdminAiTraining();
+  if (tab === 'withdraw') loadAdminWithdrawals();
   renderAdminDashboard();
+}
+
+async function loadAdminAiTraining() {
+  const listEl = document.getElementById('adminAiLearnedList');
+  if (!listEl || !adminToken) return;
+  const res = await apiFetch('/api/admin/bot/learned-qa', { headers: { 'x-admin-token': adminToken } });
+  const json = await res.json();
+  if (!res.ok) return;
+  const items = json.learnedQa || [];
+  listEl.innerHTML = items.length
+    ? items
+        .map(
+          (qa) => `
+        <div class="friend-row" style="flex-wrap:wrap;gap:8px;">
+          <div style="flex:1;min-width:220px;">
+            <div style="font-weight:700;color:var(--bb-green);">❓ ${escapeHtml(qa.question)}</div>
+            <div class="small" style="margin-top:2px;">${qa.answer ? `✅ ${escapeHtml(qa.answer)}` : '<span style="color:var(--bb-red);font-weight:600;">⏳ Needs Answer — click Teach</span>'}</div>
+            <div class="muted" style="font-size:0.74rem;">Asked ${Number(qa.askedCount || 1)}× • Source: ${escapeHtml(qa.source || 'user')}</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline-green small" onclick="prefillAdminAiTrain('${escapeHtml(qa.question).replace(/'/g, '&#39;')}', '${escapeHtml(qa.answer || '').replace(/'/g, '&#39;')}')">✏ Teach / Edit</button>
+            <button type="button" class="admin-mini-btn danger" onclick="deleteAdminAiQa('${escapeHtml(qa.id)}')">Delete</button>
+          </div>
+        </div>`
+        )
+        .join('')
+    : '<div class="empty-state">No learned Q&As yet. Add your first Q&A above!</div>';
+}
+
+function prefillAdminAiTrain(q, a) {
+  const qEl = document.getElementById('adminAiTrainQuestion');
+  const aEl = document.getElementById('adminAiTrainAnswer');
+  if (qEl) qEl.value = q || '';
+  if (aEl) {
+    aEl.value = a || '';
+    aEl.focus();
+  }
+}
+
+async function submitAdminAiTrain(e) {
+  e.preventDefault();
+  if (!adminToken) return showToast('Unlock Admin Panel first.');
+  const question = document.getElementById('adminAiTrainQuestion').value.trim();
+  const answer = document.getElementById('adminAiTrainAnswer').value.trim();
+  const res = await apiFetch('/api/admin/bot/learn', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ question, answer }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Could not save Q&A.');
+  document.getElementById('adminAiTrainQuestion').value = '';
+  document.getElementById('adminAiTrainAnswer').value = '';
+  loadAdminAiTraining();
+  showToast('🧠 AI learned the new answer permanently!');
+}
+
+async function deleteAdminAiQa(id) {
+  if (!adminToken) return;
+  const res = await apiFetch(`/api/admin/bot/learned-qa/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { 'x-admin-token': adminToken },
+  });
+  if (res.ok) {
+    loadAdminAiTraining();
+    showToast('Deleted Q&A entry.');
+  }
+}
+
+async function loadAdminWithdrawals() {
+  const listEl = document.getElementById('adminWithdrawalsList');
+  if (!listEl || !adminToken) return;
+  const res = await apiFetch('/api/admin/withdrawals', { headers: { 'x-admin-token': adminToken } });
+  const json = await res.json();
+  if (!res.ok) return;
+  const items = json.withdrawals || [];
+  listEl.innerHTML = items.length
+    ? items
+        .map(
+          (w) => `
+        <div class="friend-row" style="flex-wrap:wrap;gap:8px;">
+          <div style="flex:1;min-width:220px;">
+            <div style="font-weight:700;">${escapeHtml(w.userName)} — <span style="color:var(--bb-green);">৳${Number(w.amountBdt).toFixed(2)}</span> via <strong>${escapeHtml(w.method)}</strong></div>
+            <div class="small">Account: <strong>${escapeHtml(w.accountNumber)}</strong>${w.note ? ` • ${escapeHtml(w.note)}` : ''}</div>
+            <div class="muted" style="font-size:0.74rem;">${new Date(w.createdAt).toLocaleString()}</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            ${
+              w.status === 'pending'
+                ? `<button type="button" class="btn btn-green small" onclick="decideAdminWithdrawal('${escapeHtml(w.id)}', 'paid')">✅ Mark Paid</button>
+                   <button type="button" class="admin-mini-btn danger" onclick="decideAdminWithdrawal('${escapeHtml(w.id)}', 'rejected')">❌ Reject & Refund</button>`
+                : `<span class="${w.status === 'paid' ? 'status-badge-active' : 'status-badge-restricted'}">${w.status === 'paid' ? '✅ PAID' : '❌ REFUNDED'}</span>`
+            }
+          </div>
+        </div>`
+        )
+        .join('')
+    : '<div class="empty-state">No withdrawal requests yet.</div>';
+}
+
+async function decideAdminWithdrawal(id, decision) {
+  if (!adminToken) return;
+  const res = await apiFetch(`/api/admin/withdrawals/${encodeURIComponent(id)}/decision`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ decision }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Could not update withdrawal.');
+  loadAdminWithdrawals();
+  showToast(decision === 'paid' ? '✅ Marked as PAID & notified user!' : '❌ Rejected & refunded to user POWER wallet!');
 }
 
 function prefillPaymentCalculatorForUser() {
@@ -4308,6 +4534,7 @@ document.addEventListener('DOMContentLoaded', () => {
           whatsapp: document.getElementById('signupWhatsapp').value,
           email: document.getElementById('signupEmail').value,
           password: document.getElementById('signupPassword').value,
+          refUserId: localStorage.getItem('bb_ref_user_id') || '',
         }),
       });
       const json = await res.json();

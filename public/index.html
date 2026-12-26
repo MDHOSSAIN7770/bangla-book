@@ -506,6 +506,61 @@
           </a>
         </div>
 
+        <!-- Referral Link & QR Code Card -->
+        <div class="card border-green-red" id="powerReferralCard" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card-header-row" style="flex-wrap:wrap;gap:8px;">
+            <div>
+              <h3 class="section-heading" style="margin:0;color:var(--bb-green);">🔗 Your Personal Referral Link & QR Code</h3>
+              <p class="small muted" style="margin:2px 0 0 0;">Share your link or QR Code! Earn <strong>5 TK</strong> per Member Added & <strong>1,000 TK</strong> Affiliate Commission.</p>
+            </div>
+            <span class="badge-green" id="powerReferralCountBadge">👥 0 Members Joined</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;">
+            <img id="powerReferralQrImg" alt="Referral QR Code" style="width:136px;height:136px;border-radius:10px;border:2px solid var(--bb-green);background:#fff;padding:4px;" />
+            <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:8px;">
+              <input type="text" id="powerReferralLinkInput" class="text-input" readonly />
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-green small" onclick="copyReferralLink()">📋 Copy Referral Link</button>
+                <button type="button" class="btn social-wa small" onclick="shareReferralLink()">📲 Share Invite</button>
+                <a id="powerReferralQrDownload" class="btn btn-outline-green small" href="#" download="BANGLA-BOOK-QR.png" target="_blank" rel="noopener">⬇ Download QR</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- bKash / Nagad / Rocket Withdraw Request Form -->
+        <div class="card border-red-green" id="powerWithdrawCard" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card-header-row" style="flex-wrap:wrap;gap:8px;">
+            <div>
+              <h3 class="section-heading" style="margin:0;color:var(--bb-red);">💸 Withdraw Request (bKash / Nagad / Rocket)</h3>
+              <p class="small muted" style="margin:2px 0 0 0;">Minimum withdrawal: <strong>10 TK</strong>. Admin approves & pays directly to your mobile wallet.</p>
+            </div>
+            <span class="badge-green" id="powerWithdrawBalanceBadge">Available: ৳0.00 BDT</span>
+          </div>
+          <form id="powerWithdrawForm" onsubmit="submitWithdrawRequest(event)" class="admin-responsive-grid-3" style="gap:10px;">
+            <label class="field-label">Payment Method
+              <select id="wdMethod" class="text-input" required>
+                <option value="bKash">bKash (বিকাশ)</option>
+                <option value="Nagad">Nagad (নগদ)</option>
+                <option value="Rocket">Rocket (রকেট)</option>
+              </select>
+            </label>
+            <label class="field-label">Account Number (11-digit)
+              <input type="tel" id="wdAccountNumber" class="text-input" placeholder="017XXXXXXXX" required />
+            </label>
+            <label class="field-label">Amount (BDT ৳)
+              <input type="number" step="0.01" min="10" id="wdAmountBdt" class="text-input" placeholder="e.g. 100" required />
+            </label>
+            <label class="field-label" style="grid-column:1 / -1;">Optional Note
+              <input type="text" id="wdNote" class="text-input" placeholder="Personal / Agent number or note..." />
+            </label>
+            <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
+              <button type="submit" class="btn btn-red">💸 Submit Withdraw Request</button>
+            </div>
+          </form>
+          <div id="powerWithdrawHistoryList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+
         <!-- POWER Page Official Admin Posts & ALWAYS-VISIBLE Posting Form -->
         <div class="card border-green-red" id="powerOfficialPostsCard" style="display:flex;flex-direction:column;gap:12px;border-top:4px solid #1D4ED8;">
           <div class="card-header-row" style="flex-wrap:wrap;gap:8px;">
@@ -1648,6 +1703,8 @@
               <button type="button" class="pill" id="adminTabSchedule" onclick="switchAdminTab('schedule')">⏰ ANWAR AI Schedule (<span id="adminSchedulePendingCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabPromo" onclick="switchAdminTab('promo')">📣 Promo & Clean Bot (<span id="adminPromoPendingCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabNotify" onclick="switchAdminTab('notify')">🔔 Send Notification</button>
+              <button type="button" class="pill" id="adminTabAiTrain" onclick="switchAdminTab('aitrain')">🧠 AI Training</button>
+              <button type="button" class="pill" id="adminTabWithdraw" onclick="switchAdminTab('withdraw')">💸 Withdrawals</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <a class="btn btn-outline-green small" href="/api/export" download="USER DATA.json">Export USER DATA</a>
@@ -1963,6 +2020,35 @@
               </div>
               <div class="small" id="adminNotifyResultMsg" style="font-weight:600;color:var(--bb-green-dark);"></div>
             </form>
+          </div>
+
+          <!-- Admin AI Training Tab (Self-Learned Q&A Manager) -->
+          <div id="adminAiTrainSection" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <form onsubmit="submitAdminAiTrain(event)" class="storage-option-box border-green-red" style="display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <h4 style="color:var(--bb-green);margin:0;">🧠 AI Training — Teach Answers (Self-Learning Q&A Memory)</h4>
+                <p class="small muted" style="margin:2px 0 0 0;">Teach any question & answer below — Messenger auto-reply will instantly remember and answer it for all users!</p>
+              </div>
+              <label class="field-label">Question (English or বাংলা)
+                <input type="text" id="adminAiTrainQuestion" class="text-input" placeholder="e.g. How can I withdraw my money?" required />
+              </label>
+              <label class="field-label">Answer
+                <textarea id="adminAiTrainAnswer" rows="2" class="text-input" placeholder="e.g. Go to POWER page, fill in your bKash/Nagad/Rocket number and click Submit!" required></textarea>
+              </label>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="submit" class="btn btn-green">🧠 Save & Train AI</button>
+              </div>
+            </form>
+            <div id="adminAiLearnedList" class="friend-directory-list"></div>
+          </div>
+
+          <!-- Admin Withdrawals Tab (bKash / Nagad / Rocket) -->
+          <div id="adminWithdrawSection" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="storage-option-box border-red-green">
+              <h4 style="color:var(--bb-red);margin:0;">💸 bKash / Nagad / Rocket Withdrawal Requests</h4>
+              <p class="small muted" style="margin:2px 0 0 0;">Click <strong>Mark Paid</strong> after sending money, or <strong>Reject & Refund</strong> to return the amount to the user's POWER wallet.</p>
+            </div>
+            <div id="adminWithdrawalsList" class="friend-directory-list"></div>
           </div>
         </div>
       </div>
