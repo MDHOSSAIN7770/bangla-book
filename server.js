@@ -377,11 +377,7 @@ function normalizeRoleLevel(raw) {
 }
 
 function getUserDailyPostLimit(user) {
-  if (user && String(user.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
-    return 999; // Admin unlimited posting
-  }
-  const lbl = normalizeRoleLevel(user && (user.roleLevel || user.level));
-  return LEVEL_DAILY_POST_LIMITS[lbl] || 10;
+  return 999999; // Unlimited posting & sharing for all users and Admin (no restriction)
 }
 
 function getUserLevelLabel(levelOrRole) {
@@ -397,6 +393,7 @@ function countUserPostsToday(data, userId) {
       !p.isBotPost &&
       !p.isPowerPost &&
       !p.isPromoPost &&
+      !p.isSharedRepost &&
       String(p.createdAt || '').slice(0, 10) === todayStr
   ).length;
 }
@@ -1911,20 +1908,14 @@ app.post('/api/posts/:id/share', (req, res) => {
   }
 
   if (req.body && req.body.repostToFeed) {
-    const dailyLimit = getUserDailyPostLimit(activeUser);
-    const postsToday = countUserPostsToday(data, activeUser.id);
-    if (postsToday >= dailyLimit) {
-      return res.status(429).json({
-        error: `Daily posting limit reached! Your level (${getUserLevelLabel(activeUser.level)}) allows ${dailyLimit} posts per day.`,
-      });
-    }
+    // NO restriction / NO daily limit on sharing own or others' posts to FEED or any social media!
     const note = (req.body.note || '').trim();
     const hasPersonal = Boolean(
       activeUser.personalDrive &&
         (activeUser.personalDrive.connectedFolder || activeUser.personalDrive.cloudConnected)
     );
     const repost = {
-      id: `post-${Date.now()}`,
+      id: `post-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
       authorId: activeUser.id,
       authorName: activeUser.name,
       authorUsername: activeUser.username,
@@ -1940,6 +1931,8 @@ app.post('/api/posts/:id/share', (req, res) => {
       createdAt: new Date().toISOString(),
       personalOnly: false,
       approvalStatus: 'approved',
+      isSharedRepost: true,
+      sharedFromPostId: post.id,
       savedToMasterDrive: true,
       savedToPersonalDrive: hasPersonal,
     };
