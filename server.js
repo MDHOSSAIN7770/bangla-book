@@ -1495,7 +1495,7 @@ app.post('/api/auth/logout', (req, res) => {
 // Sign Up: Name, Select Level, and EITHER Email Address OR 11-digit Mobile No (verified against database)
 app.post('/api/users/register', (req, res) => {
   const data = readData();
-  const { name, whatsapp, email, password, roleLevel, headline, location } = req.body || {};
+  const { name, whatsapp, email, password, roleLevel, headline, location, refUserId } = req.body || {};
   if (!name || !name.trim()) {
     return res.status(400).json({ error: 'Full Name is required.' });
   }
@@ -1531,6 +1531,8 @@ app.post('/api/users/register', (req, res) => {
   const rawHandle = cleanName.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'user';
   const resolvedLevel = normalizeRoleLevel(roleLevel || 'User');
   const hashedPassword = password && String(password).trim() ? hashPassword(String(password).trim()) : '';
+  const cleanRefId = String(refUserId || '').trim();
+  const referrer = cleanRefId ? data.users.find((u) => u.id === cleanRefId) : null;
   const newUser = {
     id: `user-${Date.now()}`,
     name: cleanName,
@@ -1542,6 +1544,8 @@ app.post('/api/users/register', (req, res) => {
     statusReason: '',
     roleLevel: resolvedLevel,
     level: resolvedLevel,
+    addedByUserId: referrer ? referrer.id : '',
+    addedAt: new Date().toISOString(),
     powerWallet: { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' },
     headline: (headline || `${resolvedLevel} on BANGLA BOOK`).trim(),
     bio: `${resolvedLevel} member of BANGLA BOOK.`,
@@ -1558,6 +1562,14 @@ app.post('/api/users/register', (req, res) => {
       cloudFolderUrl: '',
     },
   };
+  if (referrer && typeof addNotification === 'function') {
+    addNotification(data, {
+      toUserId: referrer.id,
+      fromUser: newUser,
+      type: 'referral_join',
+      message: `${newUser.name} joined BANGLA BOOK using your referral link! (+1 Member Added)`,
+    });
+  }
   data.users.push(newUser);
   writeData(data);
   const authToken = createSessionToken(newUser.id);
@@ -2218,6 +2230,14 @@ app.post('/api/network/add', (req, res) => {
       cloudFolderUrl: '',
     },
   };
+  if (referrer && typeof addNotification === 'function') {
+    addNotification(data, {
+      toUserId: referrer.id,
+      fromUser: newUser,
+      type: 'referral_join',
+      message: `${newUser.name} joined BANGLA BOOK using your referral link! (+1 Member Added)`,
+    });
+  }
   data.users.push(newUser);
   activeUser.connections = activeUser.connections || [];
   activeUser.connections.push(newUser.id);
@@ -3851,6 +3871,104 @@ function generateBotSmartReply(userText, senderName = '', isDemoOrAdminPeer = fa
   }
   return null;
 }
+
+// =====================================================================
+// bKash / Nagad / Rocket WITHDRAW REQUEST SYSTEM
+// =====================================================================
+app.get('/api/withdraw/my', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  const requests = (data.withdrawRequests || []).filter((w) => w.userId === activeUser.id);
+  const referralCount = (data.users || []).filter((u) => u.addedByUserId === activeUser.id).length;
+  res.json({ requests, referralCount, balanceBdt: Number((activeUser.powerWallet && activeUser.powerWallet.bdt) || 0) });
+});
+
+app.post('/api/withdraw/request', (req, res) => {
+  const data = readData();
+  const activeUser = getActiveUser(req, data);
+  const method = String((req.body && req.body.method) || '').trim();
+  const accountNumber = String((req.body && req.body.accountNumber) || '').trim();
+  const amountBdt = Number((req.body && req.body.amountBdt) || 0);
+  const note = String((req.body && req.body.note) || '').trim();
+
+  if (!['bKash', 'Nagad', 'Rocket'].includes(method)) {
+    return res.status(400).json({ error: 'Please select bKash, Nagad, or Rocket.' });
+  }
+  const cleanNum = accountNumber.replace(/\D/g, '');
+  if (cleanNum.length < 11) {
+    return res.status(400).json({ error: 'Please enter a valid 11-digit bKash / Nagad / Rocket number.' });
+  }
+  if (!Number.isFinite(amountBdt) || amountBdt < 10) {
+    return res.status(400).json({ error: 'Minimum withdrawal amount is 10 TK.' });
+  }
+  activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+  const bal = Number(activeUser.powerWallet.bdt || 0);
+  if (amountBdt > bal) {
+    return res.status(400).json({ error: `Insufficient POWER balance (Available: ৳${bal.toFixed(2)} BDT).` });
+  }
+
+  activeUser.powerWallet.bdt = Number((bal - amountBdt).toFixed(2));
+  data.withdrawRequests = Array.isArray(data.withdrawRequests) ? data.withdrawRequests : [];
+  const reqItem = {
+    id: `wd-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
+    userId: activeUser.id,
+    userName: activeUser.name,
+    method,
+    accountNumber,
+    amountBdt: Number(amountBdt.toFixed(2)),
+    note,
+    status: 'pending',
+    adminNote: '',
+    createdAt: new Date().toISOString(),
+  };
+  data.withdrawRequests.unshift(reqItem);
+  writeData(data, activeUser.id);
+  const requests = data.withdrawRequests.filter((w) => w.userId === activeUser.id);
+  res.status(201).json({ ok: true, request: reqItem, requests, balanceBdt: activeUser.powerWallet.bdt, data: buildClientPayload(data, activeUser) });
+});
+
+app.get('/api/admin/withdrawals', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  res.json({ withdrawals: data.withdrawRequests || [] });
+});
+
+app.post('/api/admin/withdrawals/:id/decision', (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const data = readData();
+  const item = (data.withdrawRequests || []).find((w) => w.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Withdrawal request not found.' });
+  const decision = String((req.body && req.body.decision) || '').toLowerCase();
+  const adminNote = String((req.body && req.body.note) || '').trim();
+  if (decision !== 'paid' && decision !== 'rejected') {
+    return res.status(400).json({ error: 'Decision must be paid or rejected.' });
+  }
+  if (item.status !== 'pending') {
+    return res.status(400).json({ error: `Already marked as ${item.status.toUpperCase()}.` });
+  }
+  item.status = decision;
+  item.adminNote = adminNote;
+  item.decidedAt = new Date().toISOString();
+
+  const user = data.users.find((u) => u.id === item.userId);
+  if (user && decision === 'rejected') {
+    user.powerWallet = user.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+    user.powerWallet.bdt = Number(((user.powerWallet.bdt || 0) + Number(item.amountBdt || 0)).toFixed(2));
+  }
+  if (user && typeof addNotification === 'function') {
+    addNotification(data, {
+      toUserId: user.id,
+      fromUser: { id: 'admin-master', name: 'Admin (BANGLA BOOK)', avatar: '', color: '#DA291C' },
+      type: 'withdraw_update',
+      message:
+        decision === 'paid'
+          ? `✅ Your ${item.method} withdrawal of ৳${Number(item.amountBdt).toFixed(2)} to ${item.accountNumber} has been PAID!`
+          : `❌ Your ${item.method} withdrawal of ৳${Number(item.amountBdt).toFixed(2)} was rejected & refunded to your POWER wallet.`,
+    });
+  }
+  writeData(data, user ? user.id : undefined);
+  res.json({ ok: true, withdrawals: data.withdrawRequests || [] });
+});
 
 // Admin API: View, teach & manage self-learned Q&A memory
 app.get('/api/admin/bot/learned-qa', (req, res) => {
