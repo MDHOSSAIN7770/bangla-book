@@ -2063,7 +2063,10 @@
           <h3 style="color:#ffffff;">💬 BANGLA BOOK Messenger</h3>
           <span style="font-size:12px;background:rgba(255,255,255,0.16);color:#e6fffa;padding:3px 10px;border-radius:999px;font-weight:600;">Chat history preserved up to 5 years</span>
         </div>
-        <button class="btn btn-red" onclick="closeChatModal()">← Back to FEED</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="btn btn-outline-green small" id="messengerSoundToggleBtn" onclick="toggleMessengerSound()" style="background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.45);" title="Toggle chat sounds">🔊 Sound ON</button>
+          <button class="btn btn-red" onclick="closeChatModal()">← Back to FEED</button>
+        </div>
       </div>
       <div class="messenger-layout">
         <!-- Left Contacts Sidebar -->
@@ -2073,15 +2076,18 @@
         </div>
 
         <!-- Right Conversation Pane -->
-        <div class="messenger-thread-pane">
+        <div class="messenger-thread-pane" style="position:relative;overflow:hidden;">
+          <div id="messengerCelebrationLayer" class="messenger-celebration-layer" aria-hidden="true"></div>
           <div id="messengerThreadHeader" class="messenger-thread-header">
             <span class="muted small">Select a person on the left to start chatting in BANGLA BOOK Messenger!</span>
           </div>
           <div id="messengerMessagesBox" class="messenger-messages-box">
             <div class="empty-state">Choose any user to send real-time messages inside BANGLA BOOK or via WhatsApp / Telegram / Facebook / X / Instagram.</div>
           </div>
+          <div id="messengerEmojiTray" class="messenger-emoji-tray hidden"></div>
           <form id="messengerSendForm" class="messenger-input-bar hidden">
             <button type="button" class="comment-bangla-btn" id="messengerBanglaBtn" onclick="toggleBanglaTyping()">EN</button>
+            <button type="button" class="comment-bangla-btn" id="messengerEmojiBtn" onclick="toggleMessengerEmojiTray()" title="Insert Emoji 😊">😊</button>
             <button type="button" class="comment-bangla-btn" id="messengerVoiceTextBtn" onclick="toggleMessengerVoiceToText()" title="Voice to Text (English or বাংলা)">🎤</button>
             <button type="button" class="comment-bangla-btn" id="messengerVoiceNoteBtn" onclick="toggleMessengerVoiceNote()" title="Record & Send Voice Message">🎙</button>
             <label class="comment-bangla-btn" title="Send Photo or Video" style="cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin:0;">

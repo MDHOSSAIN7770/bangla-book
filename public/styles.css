@@ -2661,3 +2661,108 @@ body {
     width: auto;
   }
 }
+
+/* =========================================================
+   Messenger Emoji Picker, Auto-Reactions & Celebration Burst
+   ========================================================= */
+.messenger-emoji-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #ffffff;
+  border-top: 2px solid var(--bb-green);
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.messenger-emoji-tray.hidden {
+  display: none;
+}
+
+.emoji-pick-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--line-subtle);
+  background: #f8fafc;
+  font-size: 1.2rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.emoji-pick-btn:hover {
+  transform: scale(1.22);
+  background: var(--bb-green-soft);
+}
+
+.msg-react-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  flex-wrap: wrap;
+}
+
+.msg-auto-react-pill {
+  font-size: 0.78rem;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 999px;
+  padding: 1px 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.msg-quick-react-btn {
+  font-size: 0.76rem;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.55;
+  padding: 1px 3px;
+  border-radius: 6px;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.msg-quick-react-btn:hover {
+  opacity: 1;
+  transform: scale(1.25);
+  background: rgba(0, 106, 78, 0.08);
+}
+
+.messenger-celebration-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 25;
+}
+
+.chat-float-emoji {
+  position: absolute;
+  bottom: 48px;
+  font-size: 1.7rem;
+  animation: chatFloatBurst 1.6s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes chatFloatBurst {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(0.7) rotate(0deg);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-290px) scale(1.35) rotate(24deg);
+  }
+}

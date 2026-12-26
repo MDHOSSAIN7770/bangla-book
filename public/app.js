@@ -2540,6 +2540,146 @@ async function loadMessengerThread(peerId, scrollToBottom = true) {
   renderMessengerMessages(json.messages || [], scrollToBottom);
 }
 
+const MESSENGER_EMOJIS = ['😊','😂','😍','❤️','🔥','👏','🎉','👍','🙏','💯','🥰','😎','🥳','🤝','⭐','💰','🇧🇩','💪','✨','😢','🤗','👋','🎊','🏆'];
+let messengerSoundEnabled = localStorage.getItem('bb_chat_sound') !== 'off';
+let msgManualReactions = JSON.parse(localStorage.getItem('bb_msg_reactions') || '{}');
+
+function toggleMessengerSound() {
+  messengerSoundEnabled = !messengerSoundEnabled;
+  localStorage.setItem('bb_chat_sound', messengerSoundEnabled ? 'on' : 'off');
+  const btn = document.getElementById('messengerSoundToggleBtn');
+  if (btn) btn.textContent = messengerSoundEnabled ? '🔊 Sound ON' : '🔇 Muted';
+  if (messengerSoundEnabled) playChatSound('pop');
+}
+
+function playChatSound(type = 'send') {
+  if (!messengerSoundEnabled) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    const now = ctx.currentTime;
+    if (type === 'celebrate') {
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(freq, now + i * 0.08);
+        g.gain.setValueAtTime(0.11, now + i * 0.08);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.28);
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start(now + i * 0.08);
+        o.stop(now + i * 0.08 + 0.3);
+      });
+      return;
+    }
+    if (type === 'receive') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.11);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.start(now);
+      osc.stop(now + 0.23);
+    } else if (type === 'pop') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.06);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.09);
+    } else {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(640, now + 0.09);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    }
+  } catch (_) {}
+}
+
+function detectChatEmotion(text = '') {
+  const s = String(text || '').toLowerCase();
+  if (/(congrat|win\b|won\b|success|paid|approved|awesome|amazing|alhamdulillah|mashallah|অভিনন্দন|সফল|খুশি|🎉|🥳|🎊|🏆|💰)/.test(s)) {
+    return { emoji: '🎉', label: 'Celebrate', celebrate: true, burst: ['🎉', '🥳', '✨', '🎊', '💰', '🏆'] };
+  }
+  if (/(love|miss you|thank|thanks|sweet|best\b|ভালোবাসি|ধন্যবাদ|প্রিয়|❤️|😍|🥰|💕)/.test(s)) {
+    return { emoji: '❤️', label: 'Love', celebrate: true, burst: ['❤️', '😍', '🥰', '💕', '✨'] };
+  }
+  if (/(haha|lol|lmao|funny|হাসি|মজা|😂|🤣)/.test(s)) {
+    return { emoji: '😂', label: 'Funny', celebrate: false, burst: ['😂', '🤣'] };
+  }
+  if (/(power|let'?s go|fire|strong|motivat|earn|income|পারবো|হবে|🔥|💪|💯)/.test(s)) {
+    return { emoji: '🔥', label: 'Motivated', celebrate: true, burst: ['🔥', '💪', '💯', '⭐', '🚀'] };
+  }
+  if (/(sad|sorry|cry|problem|dukhito|দুঃখিত|মন খারাপ|😢|😭)/.test(s)) {
+    return { emoji: '🤗', label: 'Care', celebrate: false, burst: ['🤗', '❤️'] };
+  }
+  if (/(\bhi\b|\bhello\b|\bhey\b|salam|assalam|সালাম|হ্যালো|হাই|👋|😊)/.test(s)) {
+    return { emoji: '👋', label: 'Friendly', celebrate: false, burst: ['👋', '😊'] };
+  }
+  return null;
+}
+
+function triggerChatCelebration(burstEmojis = ['🎉', '✨', '❤️'], count = 14) {
+  const layer = document.getElementById('messengerCelebrationLayer');
+  if (!layer) return;
+  for (let i = 0; i < count; i++) {
+    const span = document.createElement('span');
+    span.className = 'chat-float-emoji';
+    span.textContent = burstEmojis[i % burstEmojis.length];
+    span.style.left = `${8 + Math.random() * 82}%`;
+    span.style.animationDelay = `${Math.random() * 0.35}s`;
+    span.style.fontSize = `${1.25 + Math.random() * 1.1}rem`;
+    layer.appendChild(span);
+    setTimeout(() => span.remove(), 2100);
+  }
+}
+
+function toggleMessengerEmojiTray() {
+  const tray = document.getElementById('messengerEmojiTray');
+  if (!tray) return;
+  if (!tray.dataset.rendered) {
+    tray.innerHTML = MESSENGER_EMOJIS.map(
+      (em) => `<button type="button" class="emoji-pick-btn" onclick="insertMessengerEmoji('${em}')">${em}</button>`
+    ).join('');
+    tray.dataset.rendered = 'true';
+  }
+  tray.classList.toggle('hidden');
+  playChatSound('pop');
+}
+
+function insertMessengerEmoji(emoji) {
+  const input = document.getElementById('messengerTextInput');
+  if (!input) return;
+  const start = input.selectionStart || input.value.length;
+  const end = input.selectionEnd || input.value.length;
+  input.value = input.value.slice(0, start) + emoji + input.value.slice(end);
+  input.focus();
+  playChatSound('pop');
+}
+
+function toggleMsgManualReaction(msgId, emoji) {
+  if (!msgId) return;
+  msgManualReactions[msgId] = msgManualReactions[msgId] === emoji ? '' : emoji;
+  try { localStorage.setItem('bb_msg_reactions', JSON.stringify(msgManualReactions)); } catch (_) {}
+  playChatSound('pop');
+  if (emoji === '🎉' || emoji === '❤️' || emoji === '🔥') {
+    triggerChatCelebration([emoji, '✨'], 8);
+  }
+  if (activeMessengerPeerId && typeof loadMessengerThread === 'function') {
+    loadMessengerThread(activeMessengerPeerId, false);
+  }
+}
+
 function renderMessengerMessages(messages, scrollToBottom = true) {
   const box = document.getElementById('messengerMessagesBox');
   if (!box) return;
@@ -2547,6 +2687,8 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
     box.innerHTML = '<div class="empty-state">No messages yet. Say Assalamu Alaikum or Hello below!</div>';
     return;
   }
+  const soundBtn = document.getElementById('messengerSoundToggleBtn');
+  if (soundBtn) soundBtn.textContent = messengerSoundEnabled ? '🔊 Sound ON' : '🔇 Muted';
   box.innerHTML = messages
     .map((m) => {
       const mine = m.fromUserId === appData.profile.id;
@@ -2564,10 +2706,26 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
         !mine && m.fromName
           ? `<div style="font-size:11px;font-weight:700;color:#006A4E;margin-bottom:2px;padding-left:4px;">${escapeHtml(m.fromName)}</div>`
           : '';
+      const emotion = detectChatEmotion(m.text);
+      const customEmoji = msgManualReactions[m.id] || '';
+      const activeBadge = customEmoji || (emotion ? emotion.emoji : '');
+      const autoPill = activeBadge
+        ? `<span class="msg-auto-react-pill" title="${emotion ? emotion.label : 'Reaction'}" onclick="triggerChatCelebration(['${activeBadge}','✨'], 9); playChatSound('pop');">${activeBadge}${emotion && !customEmoji ? ` <span style="font-size:0.65rem;color:#9a3412;">${emotion.label}</span>` : ''}</span>`
+        : '';
+      const quickBar = `
+        <div class="msg-react-row">
+          ${autoPill}
+          <button type="button" class="msg-quick-react-btn" onclick="toggleMsgManualReaction('${escapeHtml(m.id)}','❤️')" title="Love">❤️</button>
+          <button type="button" class="msg-quick-react-btn" onclick="toggleMsgManualReaction('${escapeHtml(m.id)}','👍')" title="Like">👍</button>
+          <button type="button" class="msg-quick-react-btn" onclick="toggleMsgManualReaction('${escapeHtml(m.id)}','😂')" title="Laugh">😂</button>
+          <button type="button" class="msg-quick-react-btn" onclick="toggleMsgManualReaction('${escapeHtml(m.id)}','🎉')" title="Celebrate">🎉</button>
+          <button type="button" class="msg-quick-react-btn" onclick="toggleMsgManualReaction('${escapeHtml(m.id)}','🔥')" title="Fire">🔥</button>
+        </div>`;
       return `
         <div class="msg-bubble-row ${mine ? 'mine' : 'theirs'}">
           ${senderLabel}
           <div class="msg-bubble">${escapeHtml(m.text)}${audioHtml}${mediaHtml}</div>
+          ${quickBar}
           <div class="msg-time">${formatTime(m.createdAt)}</div>
         </div>`;
     })
@@ -4630,7 +4788,18 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       const json = await res.json();
       if (res.ok) {
+        const sentEmotion = detectChatEmotion(text);
+        const replyEmotion = json.botReply ? detectChatEmotion(json.botReply.text) : null;
+        if ((sentEmotion && sentEmotion.celebrate) || (replyEmotion && replyEmotion.celebrate)) {
+          playChatSound('celebrate');
+          triggerChatCelebration((sentEmotion && sentEmotion.celebrate ? sentEmotion : replyEmotion).burst, 16);
+        } else {
+          playChatSound('send');
+          if (json.botReply) setTimeout(() => playChatSound('receive'), 260);
+        }
         input.value = '';
+        const tray = document.getElementById('messengerEmojiTray');
+        if (tray) tray.classList.add('hidden');
         renderMessengerMessages(json.messages || [], true);
         await autoSyncCloudDrives();
       } else if (!handleAiBlockResponse(json)) {
