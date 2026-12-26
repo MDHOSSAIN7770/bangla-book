@@ -2132,6 +2132,49 @@ function renderEducationOptionsGrid() {
   grid.dataset.rendered = 'true';
 }
 
+const SOFTWARE_SOLUTIONS_LIST = [
+  { icon: '🏢', name: 'ERP Software', desc: 'Complete Enterprise Resource Planning — HR, Inventory, Accounts & Billing.' },
+  { icon: '✍️', name: 'Content Writing Software', desc: 'AI-powered article, blog, SEO & Bangla/English content generation tool.' },
+  { icon: '🩺', name: 'Doctor AI Software', desc: 'Smart AI assistant for symptom check, prescriptions & clinical support.' },
+  { icon: '🏥', name: 'e_Doctor Software', desc: 'Online doctor appointment, telemedicine & digital patient management.' },
+  { icon: '📝', name: 'e_Proshnobank Software', desc: 'Digital question bank, MCQ exam system & instant result analytics.' },
+  { icon: '🏪', name: 'Retail Software', desc: 'POS billing, barcode, stock tracking & daily sales reporting.' },
+  { icon: '🤖', name: 'Personal AI Agent', desc: 'Smart personal assistant for chat, scheduling, tasks & daily automation.' },
+  { icon: '🏛️', name: 'Company AI Agent', desc: '24/7 customer support, lead handling & internal workflow AI agent.' },
+  { icon: '⚙️', name: 'Company Automation', desc: 'End-to-end business process, CRM, SMS/email & report automation.' },
+  { icon: '🎓', name: 'AI Tutor Software', desc: 'Personalized 24/7 AI tutoring for HSC, O/A Level, IELTS & skills.' },
+  { icon: '🎧', name: 'Audio Book Selling Software', desc: 'Complete platform to upload, stream & sell audiobooks online.' },
+  { icon: '🎬', name: 'Video Book Selling Software', desc: 'Secure video course & video book marketplace with payment integration.' },
+  { icon: '💼', name: 'Any Business Software', desc: 'Custom-built web, desktop & mobile software tailored for your business.' },
+];
+
+function renderSoftwareSolutionsGrid() {
+  const grid = document.getElementById('softwareSolutionsGrid');
+  if (!grid || grid.dataset.rendered === 'true') return;
+  grid.innerHTML = SOFTWARE_SOLUTIONS_LIST.map((sw) => {
+    const msg = encodeURIComponent(
+      `Hello, I am interested in "${sw.name}" from BANGLA BOOK Software page.`
+    );
+    return `
+      <div class="job-cat-card" style="flex-direction:column;align-items:flex-start;gap:8px;padding:14px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:1.35rem;">${sw.icon}</span>
+          <span class="job-cat-title" style="font-size:0.98rem;">${escapeHtml(sw.name)}</span>
+        </div>
+        <p class="small muted" style="margin:0;line-height:1.4;">${escapeHtml(sw.desc)}</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;width:100%;margin-top:auto;">
+          <a class="job-apply-btn" href="https://wa.me/8801758871568?text=${msg}" target="_blank" rel="noopener">
+            Order / Demo
+          </a>
+          <a class="btn btn-outline-green small" style="padding:5px 10px;font-size:0.78rem;" href="https://massbd.org/job-training/" target="_blank" rel="noopener">
+            Details →
+          </a>
+        </div>
+      </div>`;
+  }).join('');
+  grid.dataset.rendered = 'true';
+}
+
 function openOthersCategory(category) {
   if (category === 'Marketing') {
     renderMarketingList();
@@ -2147,11 +2190,17 @@ function openOthersCategory(category) {
     navigate('business');
     return;
   }
+  if (category === 'Software') {
+    renderSoftwareSolutionsGrid();
+    navigate('software');
+    return;
+  }
   const icons = {
     Marketing: '📣',
     Education: '📚',
     Training: '🎯',
     Business: '💼',
+    Software: '💻',
   };
   const icon = icons[category] || '📂';
   const titleEl = document.getElementById('othersPageTitle');
