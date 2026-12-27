@@ -658,8 +658,8 @@ function ensure50DemoUsers(data) {
   return data;
 }
 
-const FEED_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
-const OWN_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+const FEED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days for FEED posts
+const OWN_RETENTION_MS = 90 * 24 * 60 * 60 * 1000; // 90 days for OWN posts
 const POWER_RETENTION_MS = 365 * 24 * 60 * 60 * 1000; // 365 days for POWER posts
 const CHAT_RETENTION_MS = 5 * 365 * 24 * 60 * 60 * 1000; // 5 years (1,825 days)
 
@@ -718,7 +718,12 @@ function pruneExpiredPosts(data) {
   for (const post of data.posts) {
     const createdMs = new Date(post.createdAt || 0).getTime();
     const ageMs = now - createdMs;
-    if (createdMs > 0 && ageMs >= OWN_RETENTION_MS) {
+    const maxAgeMs = post.isPowerPost
+      ? POWER_RETENTION_MS
+      : post.personalOnly
+      ? OWN_RETENTION_MS
+      : FEED_RETENTION_MS;
+    if (createdMs > 0 && ageMs >= maxAgeMs) {
       removedAny = true;
       // Delete only posting media files (pic, video, audio, file) — NEVER touch user profile/account/wallet
       for (const m of post.media || []) {
