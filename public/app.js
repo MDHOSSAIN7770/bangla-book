@@ -1355,7 +1355,7 @@ async function publishPost() {
 
   const btn = document.getElementById('publishPostBtn');
   btn.disabled = true;
-  btn.textContent = 'Saving to Drive...';
+  btn.textContent = 'Saving...';
 
   try {
     const masterDriveMediaMeta = [];
