@@ -2518,7 +2518,7 @@ async function selectMessengerPeer(peerId) {
       </div>
       <div>
         <strong>${escapeHtml(peer.name)}</strong>
-        <div class="small muted">${peer.isOnline ? '🟢 Online Now' : 'Offline'} • ${escapeHtml(peer.username || '')}</div>
+        <div class="small muted">${peer.isOnline ? '<span style="color:#16A34A;font-weight:700;">🟢 Live</span>' : '<span style="color:#6B7280;font-weight:600;">⚪ Offline</span>'} • ${escapeHtml(peer.username || '')}</div>
       </div>
     </div>
     <div class="admin-action-bar">
@@ -2933,7 +2933,7 @@ function renderChatUsersList() {
             </div>
             <div style="min-width:0;">
               <div class="post-author-name small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(m.name)}</div>
-              <div class="muted" style="font-size:0.72rem;">${m.isOnline ? '🟢 Online' : escapeHtml(m.username || '')}</div>
+              <div class="muted" style="font-size:0.72rem;">${m.isOnline ? '<span style="color:#16A34A;font-weight:700;">🟢 Live</span>' : '<span style="color:#6B7280;">⚪ Offline</span>'} • ${escapeHtml(m.username || '')}</div>
             </div>
           </div>
           ${unread > 0 ? `<span class="unread-dot-badge">${unread}</span>` : ''}
