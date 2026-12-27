@@ -3161,9 +3161,7 @@ app.post('/api/admin/bot/:id/queue-schedule', (req, res) => {
   const data = readData();
   data.botQueue = Array.isArray(data.botQueue) ? data.botQueue : [];
   const item = data.botQueue.find((q) => q.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Bot draft not found.' });
-
-  const text = String((req.body && req.body.content) || item.generatedText || '').trim();
+  const text = String((req.body && req.body.content) || (item && item.generatedText) || '').trim();
   if (!text) return res.status(400).json({ error: 'Post content cannot be empty.' });
 
   data.anwarSchedule = Array.isArray(data.anwarSchedule) ? data.anwarSchedule : [];
@@ -3176,8 +3174,10 @@ app.post('/api/admin/bot/:id/queue-schedule', (req, res) => {
     status: 'pending',
     createdAt: nowIso,
   });
-  item.status = 'scheduled';
-  item.generatedText = text;
+  if (item) {
+    item.status = 'scheduled';
+    item.generatedText = text;
+  }
   data.updatedAt = nowIso;
   writeData(data);
 
