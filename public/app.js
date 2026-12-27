@@ -2981,6 +2981,8 @@ async function loadAdminUsers() {
 function switchAdminTab(tab) {
   adminActiveTab = tab;
   document.getElementById('adminTabUsers').classList.toggle('active', tab === 'users');
+  const newUsersTabBtn = document.getElementById('adminTabNewUsers');
+  if (newUsersTabBtn) newUsersTabBtn.classList.toggle('active', tab === 'newusers');
   document.getElementById('adminTabPosts').classList.toggle('active', tab === 'posts');
   document.getElementById('adminTabPayment').classList.toggle('active', tab === 'payment');
   document.getElementById('adminTabAi').classList.toggle('active', tab === 'ai');
@@ -2997,6 +2999,8 @@ function switchAdminTab(tab) {
   const withdrawTabBtn = document.getElementById('adminTabWithdraw');
   if (withdrawTabBtn) withdrawTabBtn.classList.toggle('active', tab === 'withdraw');
   document.getElementById('adminUsersList').classList.toggle('hidden', tab !== 'users');
+  const newUsersListEl = document.getElementById('adminNewUsersList');
+  if (newUsersListEl) newUsersListEl.classList.toggle('hidden', tab !== 'newusers');
   document.getElementById('adminPostsList').classList.toggle('hidden', tab !== 'posts');
   document.getElementById('adminPaymentSection').classList.toggle('hidden', tab !== 'payment');
   document.getElementById('adminAiList').classList.toggle('hidden', tab !== 'ai');
@@ -3838,6 +3842,19 @@ function renderAdminDashboard() {
   if (rDate) rDate.textContent = `🔒 Admin-Only Daily Report • As on ${rpt.date || todayStr}`;
 
   document.getElementById('adminUsersCount').textContent = users.length;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const getJoinTs = (u) => {
+    if (u.addedAt) return new Date(u.addedAt).getTime() || 0;
+    if (u.createdAt) return new Date(u.createdAt).getTime() || 0;
+    const m = String(u.id || '').match(/^user-(\d{10,})/);
+    return m ? Number(m[1]) : 0;
+  };
+  const newUsersSorted = users
+    .filter((u) => !String(u.id || '').startsWith('demo50-'))
+    .slice()
+    .sort((a, b) => getJoinTs(b) - getJoinTs(a));
+  const newUsersCountEl = document.getElementById('adminNewUsersCount');
+  if (newUsersCountEl) newUsersCountEl.textContent = newUsersSorted.length;
   document.getElementById('adminPostsCount').textContent = posts.length;
   const pendingPostsCountEl = document.getElementById('adminPendingPostsCount');
   if (pendingPostsCountEl) pendingPostsCountEl.textContent = pendingPosts.length;
@@ -3998,6 +4015,59 @@ function renderAdminDashboard() {
         })
         .join('')
     : '<div class="empty-state">No matching users found.</div>';
+
+  // Render New Users List (newest first, real users excluding demo50-*)
+  const adminNewUsersEl = document.getElementById('adminNewUsersList');
+  if (adminNewUsersEl) {
+    const filteredNewUsers = q
+      ? newUsersSorted.filter(
+          (u) =>
+            (u.name || '').toLowerCase().includes(q) ||
+            (u.email || '').toLowerCase().includes(q) ||
+            (u.whatsapp || '').toLowerCase().includes(q)
+        )
+      : newUsersSorted;
+    adminNewUsersEl.innerHTML = filteredNewUsers.length
+      ? filteredNewUsers
+          .map((u) => {
+            const st = u.status || 'active';
+            const ts = getJoinTs(u);
+            const joinedDateStr = ts ? new Date(ts).toISOString().slice(0, 10) : '';
+            const isToday = joinedDateStr === todayIso;
+            const joinedLabel = ts ? new Date(ts).toLocaleString() : (u.joined || 'Registered Member');
+            const referrer = u.addedByUserId ? users.find((x) => x.id === u.addedByUserId) : null;
+            return `
+            <div class="friend-dir-row" style="flex-wrap:wrap;${isToday ? 'border:2px solid #D97706;background:#FFFBEB;' : ''}">
+              <div class="friend-dir-info">
+                ${renderAvatarHtml(u.avatar, u.name, u.color)}
+                <div class="friend-dir-meta">
+                  <span class="friend-dir-name">
+                    ${escapeHtml(u.name)}
+                    ${isToday ? '<span style="background:#D97706;color:#fff;font-size:0.68rem;padding:2px 7px;border-radius:999px;font-weight:800;margin-left:4px;">🆕 TODAY</span>' : ''}
+                    <span class="status-badge-${escapeHtml(st)}">${escapeHtml(st.toUpperCase())}</span>
+                  </span>
+                  <span class="muted small">
+                    ${escapeHtml(u.email || u.username)}${u.whatsapp ? ` • 📱 ${escapeHtml(u.whatsapp)}` : ''} • ${escapeHtml(u.roleLevel || u.level || 'User')}
+                  </span>
+                  <span class="muted" style="font-size:0.74rem;">
+                    🕒 Joined: <strong>${escapeHtml(joinedLabel)}</strong>${referrer ? ` • Referred by: <strong>${escapeHtml(referrer.name)}</strong>` : ''} •
+                    <strong style="color:var(--bb-green);">৳${Number((u.powerWallet && u.powerWallet.bdt) || 0).toLocaleString()}</strong> /
+                    <strong style="color:#B45309;">⭐ ${Number((u.powerWallet && u.powerWallet.points) || 0).toLocaleString()} Pts</strong>
+                  </span>
+                </div>
+              </div>
+              <div class="admin-action-bar">
+                <button class="admin-mini-btn" onclick="openAdminWalletBox('${escapeHtml(u.id)}')">⚡ BDT / ⭐ Pts</button>
+                <button class="admin-mini-btn" onclick="openAdminEditUser('${escapeHtml(u.id)}')">Edit</button>
+                ${st !== 'active' ? `<button class="admin-mini-btn" onclick="adminSetUserStatus('${escapeHtml(u.id)}', 'active')">Activate</button>` : ''}
+                ${st !== 'blocked' ? `<button class="admin-mini-btn danger" onclick="adminSetUserStatus('${escapeHtml(u.id)}', 'blocked')">Block</button>` : ''}
+                <button class="admin-mini-btn danger" onclick="adminRemoveUser('${escapeHtml(u.id)}', '${escapeHtml(u.name)}')">Delete</button>
+              </div>
+            </div>`;
+          })
+          .join('')
+      : '<div class="empty-state">No new users found.</div>';
+  }
 
   // Render All Posts List
   const filteredPosts = q
