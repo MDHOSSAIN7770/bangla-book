@@ -3997,6 +3997,7 @@ function renderAdminDashboard() {
               </div>
             </div>
             <div class="admin-action-bar">
+              <button class="admin-mini-btn" style="background:#E0F2FE;color:#0369A1;border-color:#7DD3FC;font-weight:700;" onclick="openAdminUserProfile('${escapeHtml(u.id)}')">👁 View Profile</button>
               <select class="admin-mini-btn" title="Set User Level" onchange="adminSetUserLevel('${escapeHtml(u.id)}', this.value)">
                 ${['User', 'MEMBER', 'LEVEL 01', 'LEVEL 02', 'LEVEL 03', 'LEVEL 04', 'LEVEL 05', 'LEVEL 06', 'Director', 'Investor']
                   .map((lvl) => `<option value="${lvl}" ${(u.roleLevel || u.level || 'User') === lvl ? 'selected' : ''}>${lvl}</option>`)
@@ -4057,6 +4058,7 @@ function renderAdminDashboard() {
                 </div>
               </div>
               <div class="admin-action-bar">
+                <button class="admin-mini-btn" style="background:#E0F2FE;color:#0369A1;border-color:#7DD3FC;font-weight:700;" onclick="openAdminUserProfile('${escapeHtml(u.id)}')">👁 View Profile</button>
                 <button class="admin-mini-btn" onclick="openAdminWalletBox('${escapeHtml(u.id)}')">⚡ BDT / ⭐ Pts</button>
                 <button class="admin-mini-btn" onclick="openAdminEditUser('${escapeHtml(u.id)}')">Edit</button>
                 ${st !== 'active' ? `<button class="admin-mini-btn" onclick="adminSetUserStatus('${escapeHtml(u.id)}', 'active')">Activate</button>` : ''}
@@ -4199,6 +4201,93 @@ function openAdminWalletBox(userId) {
 
 function closeAdminWalletBox() {
   document.getElementById('adminWalletBox').classList.add('hidden');
+}
+
+function openAdminUserProfile(userId) {
+  const users = (adminOverview && adminOverview.users) || [];
+  const posts = (adminOverview && adminOverview.posts) || [];
+  const u = users.find((x) => x.id === userId);
+  const modal = document.getElementById('adminUserProfileModal');
+  const body = document.getElementById('adminUserProfileBody');
+  if (!u || !modal || !body) return;
+
+  const st = u.status || 'active';
+  const referrer = u.addedByUserId ? users.find((x) => x.id === u.addedByUserId) : null;
+  const userPosts = posts.filter((p) => p.authorId === u.id);
+  const joinedStr = u.addedAt
+    ? new Date(u.addedAt).toLocaleString()
+    : u.createdAt
+    ? new Date(u.createdAt).toLocaleString()
+    : u.joined || 'Registered Member';
+  const bdt = Number((u.powerWallet && u.powerWallet.bdt) || 0);
+  const pts = Number((u.powerWallet && u.powerWallet.points) || 0);
+  const friendsCount = Array.isArray(u.connections) ? u.connections.length : 0;
+
+  body.innerHTML = `
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1.5px solid var(--line-subtle);">
+      <div style="width:72px;height:72px;border-radius:50%;overflow:hidden;border:3px solid var(--bb-green);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+        ${renderAvatarHtml(u.avatar, u.name, u.color)}
+      </div>
+      <div style="flex:1;min-width:200px;">
+        <div style="font-size:1.25rem;font-weight:800;color:var(--bb-green);">
+          ${escapeHtml(u.name)}
+          <span class="status-badge-${escapeHtml(st)}" style="margin-left:6px;">${escapeHtml(st.toUpperCase())}</span>
+        </div>
+        <div class="small muted">${escapeHtml(u.username || '')} • ${escapeHtml(u.roleLevel || u.level || 'User')}</div>
+        <div class="small" style="margin-top:2px;">${escapeHtml(u.headline || '')}</div>
+      </div>
+    </div>
+
+    <div class="admin-responsive-grid-2" style="gap:10px;margin-top:12px;">
+      <div class="policy-card border-green-red" style="gap:4px;">
+        <div class="small"><strong>📧 Email:</strong> ${escapeHtml(u.email || 'Not provided')}</div>
+        <div class="small"><strong>📱 Mobile / WA:</strong> ${escapeHtml(u.whatsapp || 'Not provided')}</div>
+        <div class="small"><strong>📍 Location:</strong> ${escapeHtml(u.location || 'Bangladesh')}</div>
+        <div class="small"><strong>🕒 Joined:</strong> ${escapeHtml(joinedStr)}</div>
+        ${referrer ? `<div class="small"><strong>🔗 Referred By:</strong> ${escapeHtml(referrer.name)}</div>` : ''}
+      </div>
+      <div class="policy-card border-red-green" style="gap:4px;">
+        <div class="small"><strong>💰 POWER Balance:</strong> <span style="color:var(--bb-green);font-weight:800;">৳${bdt.toLocaleString()} BDT</span></div>
+        <div class="small"><strong>⭐ Total Points:</strong> <span style="color:#B45309;font-weight:800;">${pts.toLocaleString()} Pts</span></div>
+        <div class="small"><strong>📝 Total Posts:</strong> ${userPosts.length}</div>
+        <div class="small"><strong>👥 Connections:</strong> ${friendsCount}</div>
+      </div>
+    </div>
+
+    ${u.bio ? `<div class="policy-card" style="margin-top:10px;background:var(--bg-canvas);"><strong class="small">Bio:</strong><div class="small">${escapeHtml(u.bio)}</div></div>` : ''}
+
+    <div style="margin-top:12px;">
+      <h4 style="color:var(--bb-green);margin-bottom:6px;">Recent Posts (${userPosts.length})</h4>
+      <div style="display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;">
+        ${
+          userPosts.length
+            ? userPosts
+                .slice(0, 10)
+                .map(
+                  (p) => `
+                <div style="padding:8px 10px;border:1px solid var(--line-subtle);border-radius:8px;background:#fff;">
+                  <div class="small">${escapeHtml((p.content || '[Media Post]').slice(0, 220))}</div>
+                  <div class="muted" style="font-size:0.72rem;margin-top:3px;">${new Date(p.createdAt).toLocaleString()} • ${(p.likes || []).length} Likes • ${(p.comments || []).length} Comments</div>
+                </div>`
+                )
+                .join('')
+            : '<div class="small muted">No posts published by this user yet.</div>'
+        }
+      </div>
+    </div>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px;padding-top:10px;border-top:1px solid var(--line-subtle);">
+      <button type="button" class="btn btn-green small" onclick="closeAdminUserProfileModal(); openAdminWalletBox('${escapeHtml(u.id)}');">⚡ BDT / ⭐ Pts</button>
+      <button type="button" class="btn btn-outline-green small" onclick="closeAdminUserProfileModal(); openAdminEditUser('${escapeHtml(u.id)}');">✏ Edit User</button>
+      <button type="button" class="btn btn-outline-red small" onclick="closeAdminUserProfileModal();">Close</button>
+    </div>
+  `;
+  modal.classList.remove('hidden');
+}
+
+function closeAdminUserProfileModal() {
+  const modal = document.getElementById('adminUserProfileModal');
+  if (modal) modal.classList.add('hidden');
 }
 
 function openAdminEditUser(userId) {
