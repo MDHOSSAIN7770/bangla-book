@@ -1669,6 +1669,8 @@ const AI_SLANG_PATTERNS = [
   { label: 'Banglish Slang', regex: /\b(madarchod|maderchod|chodna|choda|chudi|chudbo|khanki|magi|haramjada|haramzada|kutta|kuttar\s*baccha|shuorer\s*baccha|suorer\s*baccha|bokachoda|boka\s*choda|baler|baaler|bara|chagol|sala|shala|harami|beyadob|gadha|pagol\s*choda|randi|bessa|besha)\b/i },
   // Unicode Bangla slang / abusive terms
   { label: 'Bangla Slang', regex: /(মাদারচোদ|চোদনা|চোদা|খানকি|মাগী|হারামজাদা|কুত্তার\s*বাচ্চা|শুয়োরের\s*বাচ্চা|বাল|বালের|বোকাচোদা|হারামি|বেয়াদব|রান্ডি|বেশ্যা|শালা)/i },
+  // Harmful / violent / unwanted content (English & Bangla)
+  { label: 'Harmful / Unwanted Content', regex: /\b(kill\s*yourself|self[\s-]*harm|suicide|terrorist|bomb\s*making|porn|porno|xxx|nude|naked|sex\s*video|escort|casino|gambling|betting\s*site|phishing|malware|hack\s*account)\b|(আত্মহত্যা|বোমা|খুন\s*করবো|জুয়া|পর্ন|নগ্ন|অশ্লীল)/i },
 ];
 
 function runAiModerationAgent(text) {
@@ -1910,6 +1912,7 @@ app.post('/api/posts/:id/share', (req, res) => {
   if (req.body && req.body.repostToFeed) {
     // NO restriction / NO daily limit on sharing own or others' posts to FEED or any social media!
     const note = (req.body.note || '').trim();
+    if (note && !enforceAiModeration(data, activeUser, note, 'share-repost', post.id, res)) return;
     const hasPersonal = Boolean(
       activeUser.personalDrive &&
         (activeUser.personalDrive.connectedFolder || activeUser.personalDrive.cloudConnected)
