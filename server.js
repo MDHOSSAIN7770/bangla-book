@@ -3568,19 +3568,18 @@ async function maybeRunAnwarScheduler() {
       return;
     }
 
-    // 3) STRICT APPROVAL RULE: ANWAR AI writes a unique draft from www.massbd.org or the 14 niches,
-    //    and sends it to Admin Panel (botQueue) for APPROVAL — NEVER auto-publishes without Admin approval!
+    // 3) STRICT 3-SOURCE HOURLY RULE: ANWAR AI may ONLY publish from:
+    //    (a) Scheduled Queue (handled above)
+    //    (b) Fresh content fetched directly from www.massbd.org
+    //    (c) A clean remixed post taken from the existing FEED
     if (cfg.loopQueue !== false) {
-      data.botQueue = Array.isArray(data.botQueue) ? data.botQueue : [];
       data.anwarPostedHistory = Array.isArray(data.anwarPostedHistory) ? data.anwarPostedHistory : [];
       const knownUrls = new Set([
         ...data.anwarPostedHistory.map((h) => String(h.url || '').toLowerCase()),
-        ...data.botQueue.map((q) => String(q.sourceUrl || '').toLowerCase()),
         ...(data.posts || []).map((p) => String(p.sourceUrl || '').toLowerCase()),
       ].filter(Boolean));
       const knownTitles = new Set([
         ...data.anwarPostedHistory.map((h) => String(h.title || '').toLowerCase().trim()),
-        ...data.botQueue.map((q) => String(q.sourceTitle || '').toLowerCase().trim()),
         ...(data.posts || []).map((p) => String(p.sourceTitle || '').toLowerCase().trim()),
       ].filter(Boolean));
       for (const p of data.posts || []) {
@@ -3589,10 +3588,12 @@ async function maybeRunAnwarScheduler() {
       }
 
       const nowIso = new Date().toISOString();
-      let draftTitle = '';
-      let draftUrl = '';
-      let draftText = '';
+      let postText = '';
+      let postSource = '';
+      let postTitle = '';
+      let postUrl = '';
 
+      // Source (b): Fresh content from www.massbd.org
       try {
         const items = await fetchMassbdItems(60);
         const fresh = (items || []).find((it) => {
@@ -3601,57 +3602,62 @@ async function maybeRunAnwarScheduler() {
           return u && !knownUrls.has(u) && (!t || !knownTitles.has(t));
         });
         if (fresh) {
-          draftTitle = stripHtmlAndEntities(fresh.title || '');
-          draftUrl = fresh.link;
-          draftText = formatBotPostText(fresh);
+          postTitle = stripHtmlAndEntities(fresh.title || '');
+          postUrl = fresh.link;
+          postText = formatBotPostText(fresh);
+          postSource = 'massbd.org';
         }
       } catch (fetchErr) {
         console.warn('[ANWAR AI] www.massbd.org fetch warning:', fetchErr.message);
       }
 
-      if (!draftText) {
-        const nichePick = ANWAR_DEFAULT_MESSAGES.find(
-          (n) => !knownUrls.has(String(n.key).toLowerCase()) && !knownTitles.has(String(n.title).toLowerCase())
+      // Source (c): Remix a clean existing post from FEED
+      if (!postText) {
+        const remixedIds = new Set(
+          data.anwarPostedHistory.map((h) => String(h.remixedFromPostId || '')).filter(Boolean)
         );
-        if (nichePick) {
-          draftTitle = nichePick.title;
-          draftUrl = nichePick.key;
-          draftText = nichePick.text;
+        const feedCandidates = (data.posts || []).filter((p) => {
+          const body = String(p.content || '').trim();
+          if (body.length < 20) return false;
+          if (p.personalOnly || p.approvalStatus === 'pending') return false;
+          if (p.isAnwarAiPost || p.isBotPost || p.isPromoPost) return false;
+          if (remixedIds.has(p.id)) return false;
+          if (runAiModerationAgent(body).flagged) return false;
+          return true;
+        });
+        const picked = feedCandidates[0];
+        if (picked) {
+          const snippet = String(picked.content || '').trim().slice(0, 320);
+          postTitle = `FEED Remix: ${snippet.slice(0, 50)}`;
+          postUrl = `feed-remix:${picked.id}`;
+          postSource = 'feed-remix';
+          postText = `✨ Community Highlight Remix (from ${picked.authorName || 'BANGLA BOOK'}):\n\n"${snippet}"\n\n🚀 শিখুন, শেয়ার করুন ও প্রতিদিন আয় করুন — ভিজিট করুন: https://www.massbd.org\n#BanglaBook #MASSBD #CommunityHighlight #Bangladesh #LearnAndEarn`;
+          data.anwarPostedHistory.push({
+            url: postUrl,
+            title: postTitle,
+            remixedFromPostId: picked.id,
+            postedAt: nowIso,
+          });
         }
       }
 
-      if (draftText) {
-        data.botQueue.unshift({
-          id: `bot-anwar-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          sourceId: `anwar-${Date.now()}`,
-          sourceUrl: draftUrl,
-          sourceTitle: draftTitle,
-          generatedText: draftText,
-          status: 'pending', // Strictly waits for Admin Approval before publishing!
-          authorName: 'ANWAR AI (Waiting Approval)',
-          trigger: 'anwar-draft-for-approval',
-          createdAt: nowIso,
+      // Final publish strictly from one of the 3 allowed sources
+      if (postText && (postSource === 'massbd.org' || postSource === 'feed-remix')) {
+        publishAnwarAiEntry(data, {
+          text: postText,
+          type: 'post',
+          trigger: postSource,
         });
-        data.anwarPostedHistory.push({
-          url: draftUrl,
-          title: draftTitle,
-          draftedAt: nowIso,
-        });
-
-        const adminUser =
-          data.users.find((u) => String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) ||
-          data.users[0];
-        if (adminUser) {
-          addNotification(data, {
-            toUserId: adminUser.id,
-            fromUser: { id: 'anwar-ai', name: 'ANWAR AI', color: '#1D4ED8', avatar: '' },
-            type: 'chat_invite',
-            message: `🤖 ANWAR AI drafted a new post for your approval: "${draftTitle}" (Open Admin Panel → MASSBD Bot)`,
+        if (postSource === 'massbd.org') {
+          data.anwarPostedHistory.push({
+            url: postUrl,
+            title: postTitle,
+            postedAt: nowIso,
           });
         }
-        data.anwarSchedulerConfig.lastStatus = `Drafted for Admin Approval (NOT published yet): ${draftTitle}`;
+        data.anwarSchedulerConfig.lastStatus = `Published hourly post from ${postSource}: ${postTitle}`;
       } else {
-        data.anwarSchedulerConfig.lastStatus = 'All current www.massbd.org & 14 niche drafts already created — waiting for new content.';
+        data.anwarSchedulerConfig.lastStatus = 'Waiting for next scheduled post, new www.massbd.org article, or clean FEED post to remix.';
       }
       data.anwarSchedulerConfig.lastPostedAt = nowIso;
       data.updatedAt = nowIso;
