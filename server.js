@@ -2925,8 +2925,8 @@ function formatBotPostText(item) {
   lines.push(
     '',
     '📚 ঘরে বসে অনলাইনে শিখুন ও দক্ষতা বাড়ান — Learn Online with MASSBD!',
-    `🔗 বিস্তারিত পড়ুন: ${link}`,
-    '📞 Hotline / WhatsApp: +8801758871568 | 🌐 www.massbd.org',
+    '🔗 বিস্তারিত পড়ুন: https://massbd.org/',
+    '📞 Hotline / WhatsApp: +8801758871568 | 🌐 https://massbd.org/',
     hashtags
   );
   return lines.join('\n');
@@ -3467,9 +3467,15 @@ function publishAnwarAiEntry(data, { text, type = 'sms', scheduleItem = null, tr
   const nowIso = new Date().toISOString();
   const postId = `post-anwar-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const prefix = type === 'sms' ? '📩 ANWAR AI SMS\n\n' : '🤖 ANWAR AI POST\n\n';
-  const finalContent = cleanText.startsWith('📩 ANWAR AI') || cleanText.startsWith('🤖 ANWAR AI')
-    ? cleanText
-    : `${prefix}${cleanText}`;
+  const normalizedText = cleanText
+    .replace(/https?:\/\/(?:www\.)?massbd\.org(?:\/[^\s<]*)?/gi, 'https://massbd.org/')
+    .replace(/\bwww\.massbd\.org\b/gi, 'https://massbd.org/');
+  const withLink = /https:\/\/massbd\.org\//i.test(normalizedText)
+    ? normalizedText
+    : `${normalizedText}\n\n🔗 বিস্তারিত: https://massbd.org/`;
+  const finalContent = withLink.startsWith('📩 ANWAR AI') || withLink.startsWith('🤖 ANWAR AI')
+    ? withLink
+    : `${prefix}${withLink}`;
 
   const newPost = {
     id: postId,
@@ -3644,7 +3650,7 @@ async function maybeRunAnwarScheduler() {
           postTitle = `FEED Remix: ${snippet.slice(0, 50)}`;
           postUrl = `feed-remix:${picked.id}`;
           postSource = 'feed-remix';
-          postText = `✨ Community Highlight Remix (from ${picked.authorName || 'BANGLA BOOK'}):\n\n"${snippet}"\n\n🚀 শিখুন, শেয়ার করুন ও প্রতিদিন আয় করুন — ভিজিট করুন: https://www.massbd.org\n#BanglaBook #MASSBD #CommunityHighlight #Bangladesh #LearnAndEarn`;
+          postText = `✨ Community Highlight Remix (from ${picked.authorName || 'BANGLA BOOK'}):\n\n"${snippet}"\n\n🚀 শিখুন, শেয়ার করুন ও প্রতিদিন আয় করুন — ভিজিট করুন: https://massbd.org/\n#BanglaBook #MASSBD #CommunityHighlight #Bangladesh #LearnAndEarn`;
           data.anwarPostedHistory.push({
             url: postUrl,
             title: postTitle,
