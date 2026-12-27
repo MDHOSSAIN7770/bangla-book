@@ -1566,7 +1566,8 @@
 
   <!-- Persistent Login & Sign Up Screen Overlay (Wide 2-Column Responsive Layout) -->
   <div class="login-overlay hidden" id="loginOverlay" role="dialog" aria-modal="true">
-    <div class="login-card border-green-red">
+    <div class="login-card border-green-red" style="position:relative;">
+      <button type="button" class="icon-close" onclick="closeLoginOverlay()" title="Close Login Window" aria-label="Close Login Window" style="position:absolute;top:12px;right:12px;z-index:10;background:#FEE2E2;color:#DC2626;border:1.5px solid #FCA5A5;width:34px;height:34px;border-radius:50%;font-size:1.3rem;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;">&times;</button>
       <div class="login-header-block">
         <div class="login-brand">
           <span class="bd-flag-animated" aria-label="Bangladesh Flag">

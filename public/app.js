@@ -181,6 +181,11 @@ async function loadInitial() {
   updateAuthUI();
 }
 
+function closeLoginOverlay() {
+  const overlay = document.getElementById('loginOverlay');
+  if (overlay) overlay.classList.add('hidden');
+}
+
 function updateAuthUI() {
   const overlay = document.getElementById('loginOverlay');
   const authBtn = document.getElementById('authActionBtn');
@@ -1454,6 +1459,11 @@ function toggleComments(postId) {
   else openCommentsSet.add(postId);
   renderAll();
   updateAuthUI();
+}
+
+function closeLoginOverlay() {
+  const overlay = document.getElementById('loginOverlay');
+  if (overlay) overlay.classList.add('hidden');
 }
 
 function updateAuthUI() {
