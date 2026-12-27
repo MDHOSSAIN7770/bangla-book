@@ -2713,10 +2713,13 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
           : m.mediaUrl
           ? `<img src="${escapeHtml(m.mediaUrl)}" alt="Photo" style="max-width:240px;max-height:240px;border-radius:8px;margin-top:4px;display:block;object-fit:cover;" />`
           : '';
-      const senderLabel =
-        !mine && m.fromName
-          ? `<div style="font-size:11px;font-weight:700;color:#006A4E;margin-bottom:2px;padding-left:4px;">${escapeHtml(m.fromName)}</div>`
+      const safeSenderName =
+        !mine && m.fromName && !/admin|anwar[\s_]*ai|\bbot\b/i.test(String(m.fromName))
+          ? m.fromName
           : '';
+      const senderLabel = safeSenderName
+        ? `<div style="font-size:11px;font-weight:700;color:#006A4E;margin-bottom:2px;padding-left:4px;">${escapeHtml(safeSenderName)}</div>`
+        : '';
       const emotion = detectChatEmotion(m.text);
       const customEmoji = msgManualReactions[m.id] || '';
       const activeBadge = customEmoji || (emotion ? emotion.emoji : '');
