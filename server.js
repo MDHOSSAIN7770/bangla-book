@@ -3267,12 +3267,11 @@ app.post('/api/admin/bot/:id/approve', (req, res) => {
   const data = readData();
   data.botQueue = Array.isArray(data.botQueue) ? data.botQueue : [];
   const item = data.botQueue.find((q) => q.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Bot draft not found.' });
-  if (item.status === 'approved') {
+  if (item && item.status === 'approved') {
     return res.status(409).json({ error: 'This bot draft is already approved and published.' });
   }
 
-  const finalContent = String((req.body && req.body.content) || item.generatedText || '').trim();
+  const finalContent = String((req.body && req.body.content) || (item && item.generatedText) || '').trim();
   if (!finalContent) return res.status(400).json({ error: 'Post content cannot be empty.' });
 
   const adminUser =
@@ -3298,15 +3297,17 @@ app.post('/api/admin/bot/:id/approve', (req, res) => {
     comments: [],
     approvalStatus: 'approved',
     isBotPost: true,
-    sourceUrl: item.sourceUrl || 'https://massbd.org',
+    sourceUrl: (item && item.sourceUrl) || 'https://massbd.org',
     createdAt: nowIso,
     approvedAt: nowIso,
   };
   data.posts.unshift(newPost);
-  item.generatedText = finalContent;
-  item.status = 'approved';
-  item.publishedPostId = postId;
-  item.approvedAt = nowIso;
+  if (item) {
+    item.generatedText = finalContent;
+    item.status = 'approved';
+    item.publishedPostId = postId;
+    item.approvedAt = nowIso;
+  }
   data.updatedAt = nowIso;
   writeData(data);
 
@@ -3324,10 +3325,11 @@ app.post('/api/admin/bot/:id/reject', (req, res) => {
   const data = readData();
   data.botQueue = Array.isArray(data.botQueue) ? data.botQueue : [];
   const item = data.botQueue.find((q) => q.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Bot draft not found.' });
-  item.status = 'rejected';
-  item.rejectedAt = new Date().toISOString();
-  writeData(data);
+  if (item) {
+    item.status = 'rejected';
+    item.rejectedAt = new Date().toISOString();
+    writeData(data);
+  }
   const activeUser = getActiveUser(req, data);
   res.json({
     success: true,
