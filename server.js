@@ -1661,16 +1661,28 @@ function checkUserCanAct(activeUser, res) {
   return true;
 }
 
-// Built-in AI Moderation Agent: detects English, Banglish, and Bangla slang/abusive/toxic language
+// Built-in AI Moderation Agent: detects English, Banglish, and Bangla harmful, religious-hate, slang, bullying & scam language
 const AI_SLANG_PATTERNS = [
-  // English profanity / abuse / harassment
-  { label: 'Profanity', regex: /\b(f+[\W_]*u+[\W_]*c+[\W_]*k+|f\*ck|fck|fuk|sh+[\W_]*i+[\W_]*t+|sh1t|b+[\W_]*i+[\W_]*t+[\W_]*c+[\W_]*h+|b1tch|a+[\W_]*s+[\W_]*s+[\W_]*h+[\W_]*o+[\W_]*l+[\W_]*e+|b+[\W_]*a+[\W_]*s+[\W_]*t+[\W_]*a+[\W_]*r+[\W_]*d+|d+[\W_]*i+[\W_]*c+[\W_]*k+|c+[\W_]*u+[\W_]*n+[\W_]*t+|w+[\W_]*h+[\W_]*o+[\W_]*r+[\W_]*e+|s+[\W_]*l+[\W_]*u+[\W_]*t+|m+o+t+h+e+r+f+u+c+k+e*r*|mf|wtf|stfu|idiot|stupid|moron|loser|scammer|fraud|kill\s+you|die\s+soon)\b/i },
-  // Banglish slang / abusive terms
-  { label: 'Banglish Slang', regex: /\b(madarchod|maderchod|chodna|choda|chudi|chudbo|khanki|magi|haramjada|haramzada|kutta|kuttar\s*baccha|shuorer\s*baccha|suorer\s*baccha|bokachoda|boka\s*choda|baler|baaler|bara|chagol|sala|shala|harami|beyadob|gadha|pagol\s*choda|randi|bessa|besha)\b/i },
-  // Unicode Bangla slang / abusive terms
-  { label: 'Bangla Slang', regex: /(মাদারচোদ|চোদনা|চোদা|খানকি|মাগী|হারামজাদা|কুত্তার\s*বাচ্চা|শুয়োরের\s*বাচ্চা|বাল|বালের|বোকাচোদা|হারামি|বেয়াদব|রান্ডি|বেশ্যা|শালা)/i },
-  // Harmful / violent / unwanted content (English & Bangla)
-  { label: 'Harmful / Unwanted Content', regex: /\b(kill\s*yourself|self[\s-]*harm|suicide|terrorist|bomb\s*making|porn|porno|xxx|nude|naked|sex\s*video|escort|casino|gambling|betting\s*site|phishing|malware|hack\s*account)\b|(আত্মহত্যা|বোমা|খুন\s*করবো|জুয়া|পর্ন|নগ্ন|অশ্লীল)/i },
+  // 1. Religious Hate & Incitement (English, Bangla, Banglish)
+  {
+    label: 'Religious Hate / Incitement',
+    regex: /\b(kafir|murtad|infidel|blasphemy|goddamn|holy\s+shit|religious\s+terrorist|fake\s+religion|destroy\s+islam|destroy\s+hindu|destroy\s+christian|allah\s+is\s+fake|jesus\s+is\s+fake|nastik|malaun|jongi|dhormo\s+bebsayi|bidhormi)\b|(কাফের|মুরতাদ|নাস্তিক|ধর্ম\s*ব্যবসায়ী|জঙ্গি|ধর্মীয়\s*উস্কানি|ইসলাম\s*নিপাত\s*যাক|হিন্দু\s*নিপাত\s*যাক|বিধর্মী|মালাউন)/i,
+  },
+  // 2. Severe Profanity & Vulgarity (English, Bangla, Banglish)
+  {
+    label: 'Severe Profanity / Vulgarity',
+    regex: /\b(f+[\W_]*u+[\W_]*c+[\W_]*k+|f\*ck|fck|fuk|fucking|fucker|motherfucker|b+[\W_]*i+[\W_]*t+[\W_]*c+[\W_]*h+|b1tch|bastard|asshole|dick|pussy|cock|cunt|slut|whore|sh+[\W_]*i+[\W_]*t+|sh1t|bullshit|suck\s+my|mf|wtf|stfu|magi|beshya|bessa|besha|khanki|chud|choda|chod|chodna|chudi|chudbo|motherchod|madarchod|maderchod|bainchod|bokachoda|boka\s*choda|baler|baaler|bal|bara|harami|haramjada|haramzada|kutta|kuttar\s*baccha|shuyor|shuorer\s*baccha|suorer\s*baccha|jaroj|lucca|putki|vodai|gud|dhon|randi|sala|shala|bc|mc)\b|(মাগী|বেশ্যা|খানকি|চোদ|চোদা|চোদনা|মাদারচোদ|বাইনচোদ|বোকাচোদা|হুদা|বালের|বাল|হারামি|হারামজাদা|কুত্তার\s*বাচ্চা|শুয়োরের\s*বাচ্চা|জারজ|নটি|লুচ্চা|শালী|শালা|পুটকি|নুনু|ভোদাই|গুদ|ধোন|রান্ডি)/i,
+  },
+  // 3. General Insults, Bullying & Harassment (English, Bangla, Banglish)
+  {
+    label: 'Insult / Bullying / Harassment',
+    regex: /\b(idiot|stupid|moron|retard|loser|ugly|fatso|go\s+die|kill\s+yourself|kill\s+you|die\s+soon|kys|trash|scumbag|brainless|psycho|self[\s-]*harm|suicide|gadha|chagol|bolod|pagol|murkho|beyadob|faltu|batpar|dalal|more\s+ja)\b|(গাধা|ছাগল|বলদ|পাগল|মূর্খ|অপদার্থ|বেয়াদব|ফাউল|ফালতু|চোর|বাটপার|প্রতারক|দালাল|মরে\s*যা|আত্মহত্যা\s*কর|আত্মহত্যা|খুন\s*করবো)/i,
+  },
+  // 4. Scam, Spam, Fraud & Explicit Content (English, Bangla, Banglish)
+  {
+    label: 'Scam / Spam / Fraud / Explicit',
+    regex: /\b(free\s+money|click\s+here|earn\s+fast|double\s+your\s+money|crypto\s+giveaway|whatsapp\s+me|dm\s+for\s+profit|100%\s*guarantee\s+profit|hacked\s+account|hack\s+account|send\s+otp|lottery\s+winner|scammer|fraud|phishing|malware|terrorist|bomb\s*making|porn|porno|xxx|sex\s+video|nude|naked|onlyfans|escort|free\s+taka|taka\s+double|juya|casino|gambling|betting\s*site|betting|1xbet|link\s+din|link\s+nin)\b|(ফ্রি\s*টাকা|টাকা\s*ডাবল|ইনবক্স\s*করুন|হ্যাক\s*করুন|লটারি\s*জিতেছেন|জুয়া|ক্যাসিনো|সেক্স\s*ভিডিও|অশ্লীল\s*ভিডিও|অশ্লীল|লিঙ্ক\s*নিন|পর্ন|নগ্ন|বোমা)/i,
+  },
 ];
 
 function runAiModerationAgent(text) {
