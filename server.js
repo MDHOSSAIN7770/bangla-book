@@ -1407,23 +1407,34 @@ app.post('/api/messages/:peerId', (req, res) => {
   // Learn from real user questions & answers in Messenger (self-learning memory)
   recordLearnedQaFromMessage(data, activeUser, peer, text);
 
-  // Smart Auto-Reply using the peer's visible name (NO "ANWAR AI" label shown!)
+  // Smart Auto-Reply using the peer's visible name (NEVER show "Admin" or "ANWAR AI" in Messenger!)
   let botReplyMsg = null;
   if (data.botAutoReplyEnabled !== false) {
     const isAdminPeer = String(peer.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
     const isDemoPeer = /^user-|^demo50-/.test(String(peer.id || ''));
-    const replyText = generateBotSmartReply(
+    const safePeerName = /admin|anwar[\s_]*ai|\bbot\b/i.test(String(peer.name || ''))
+      ? 'BANGLA BOOK'
+      : peer.name;
+    const rawReplyText = generateBotSmartReply(
       text,
       activeUser.name,
       isAdminPeer || isDemoPeer,
-      peer.name,
+      safePeerName,
       data.botLearnedQa || []
     );
+    const replyText = rawReplyText
+      ? String(rawReplyText)
+          .replace(/🤖\s*/g, '')
+          .replace(/\[?\s*ANWAR[\s_]*AI(?:\s*Bot)?\s*\]?/gi, '')
+          .replace(/Admin\s*\(\s*BANGLA\s*BOOK\s*\)/gi, 'BANGLA BOOK')
+          .replace(/\s{2,}/g, ' ')
+          .trim()
+      : '';
     if (replyText) {
       botReplyMsg = {
         id: `msg-bot-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
         fromUserId: peer.id,
-        fromName: peer.name, // Reply strictly under the peer's visible name!
+        fromName: safePeerName, // NEVER show "Admin" or "ANWAR AI" in Messenger!
         toUserId: activeUser.id,
         toName: activeUser.name,
         text: replyText,
