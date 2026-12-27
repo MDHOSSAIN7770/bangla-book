@@ -386,8 +386,12 @@ function getComputedOnlineTotal() {
   const grownBase = Math.round(1000 * Math.pow(1.05, daysElapsed));
   const registeredTotal = (appData && appData.users ? appData.users.length : 0);
   const newlyJoined = registeredTotal;
-  const totalOnline = grownBase + newlyJoined;
-  return { daysElapsed, grownBase, registeredTotal, newlyJoined, totalOnline };
+  const totalUsers = grownBase + newlyJoined;
+  // Rotate between 50% and 75% of total users every 30 minutes
+  const slot30m = Math.floor(Date.now() / (30 * 60 * 1000));
+  const onlinePct = slot30m % 2 === 0 ? 0.5 : 0.75;
+  const totalOnline = Math.max(1, Math.round(totalUsers * onlinePct));
+  return { daysElapsed, grownBase, registeredTotal, newlyJoined, totalUsers, onlinePct: Math.round(onlinePct * 100), totalOnline };
 }
 
 function openAllUsersPage() {
@@ -517,6 +521,7 @@ function renderOnlineUsers(onlineUsers) {
   if (countBadge) {
     const stats = getComputedOnlineTotal();
     countBadge.textContent = `${stats.totalOnline.toLocaleString()} Live`;
+    countBadge.title = `${stats.onlinePct}% of ${stats.totalUsers.toLocaleString()} total users (rotates 50% / 75% every 30 min)`;
   }
   if (!listEl) return;
   if (!list.length) {
