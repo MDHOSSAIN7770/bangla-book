@@ -1553,7 +1553,7 @@ function closeShareModal() {
 
 function getShareTargetPayload() {
   const post = (appData && appData.posts || []).find((p) => p.id === shareTargetPostId);
-  const url = `${window.location.origin}/#post-${shareTargetPostId || ''}`;
+  const url = `${window.location.origin}/?post=${encodeURIComponent(shareTargetPostId || '')}`;
   const text = post
     ? `BANGLA BOOK post by ${post.authorName}: "${post.content || 'Check out this post!'}"\n${url}`
     : `Check out BANGLA BOOK: ${url}`;
@@ -1789,7 +1789,7 @@ function handleSocialButton(platform) {
 
 async function copyShareLink() {
   if (!shareTargetPostId) return;
-  const link = `${window.location.origin}/#post-${shareTargetPostId}`;
+  const link = `${window.location.origin}/?post=${encodeURIComponent(shareTargetPostId || '')}`;
   try {
     await navigator.clipboard.writeText(link);
   } catch (_) {}
