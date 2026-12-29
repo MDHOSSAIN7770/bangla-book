@@ -393,13 +393,14 @@ function normalizeRoleLevel(raw) {
 }
 
 const DAILY_USER_LIMITS = {
-  like: 30,
-  comment: 30,
-  share: 30,
+  like: 10,
+  comment: 10,
+  share: 10,
   addFriend: 10,
   reel: 3,
   picture: 3,
-  contentPost: 5,
+  contentPost: 3,
+  totalPosts: 3,
 };
 
 function isAdminAccount(user) {
@@ -429,7 +430,7 @@ function checkDailyActionLimit(user, actionKey, res, label) {
   const used = getDailyActionCount(user, actionKey);
   if (used >= limit) {
     res.status(429).json({
-      error: `Daily limit reached: You can do ${limit} ${label} per day. Please try again tomorrow.`,
+      error: 'YOUR LIMITE IS FINISHED FOR TODAY',
     });
     return false;
   }
@@ -438,7 +439,7 @@ function checkDailyActionLimit(user, actionKey, res, label) {
 
 function getUserDailyPostLimit(user) {
   if (isAdminAccount(user)) return 999999; // Admin unlimited posting
-  return DAILY_USER_LIMITS.reel + DAILY_USER_LIMITS.picture + DAILY_USER_LIMITS.contentPost; // 11 total posts/day max
+  return DAILY_USER_LIMITS.totalPosts; // 3 total posts/day max (resets after 24 hours)
 }
 
 function getUserLevelLabel(levelOrRole) {
@@ -1815,6 +1816,7 @@ app.post('/api/posts', upload.array('files', 10), (req, res) => {
   const hasImage = files.some((f) => f.mimetype && f.mimetype.startsWith('image/'));
   const postLimitKey = hasVideo ? 'reel' : hasImage ? 'picture' : 'contentPost';
   const postLimitLabel = hasVideo ? 'Reels / Videos' : hasImage ? 'Pictures' : 'Content Posts';
+  if (!checkDailyActionLimit(activeUser, 'totalPosts', res, 'Posts')) return;
   if (!checkDailyActionLimit(activeUser, postLimitKey, res, postLimitLabel)) return;
   if (!enforceAiModeration(data, activeUser, content, 'post', null, res)) return;
 
@@ -1874,6 +1876,7 @@ app.post('/api/posts', upload.array('files', 10), (req, res) => {
 
   data.posts.unshift(newPost);
   bumpDailyAction(activeUser, postLimitKey);
+  bumpDailyAction(activeUser, 'totalPosts');
   writeData(data, activeUser.id);
   res.status(201).json({ post: newPost, data: buildClientPayload(data, activeUser) });
 });
@@ -2199,9 +2202,9 @@ app.post('/api/network/toggle/:id', (req, res) => {
   if (activeUser.connections.includes(target.id)) {
     activeUser.connections = activeUser.connections.filter((id) => id !== target.id);
   } else {
-    if (addedToday >= 10) {
+    if (!isAdminAccount(activeUser) && addedToday >= 10) {
       return res.status(429).json({
-        error: 'Strict Rule: You can add only 10 friends per day. Please try again tomorrow.',
+        error: 'YOUR LIMITE IS FINISHED FOR TODAY',
       });
     }
     activeUser.connections.push(target.id);

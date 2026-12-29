@@ -22,12 +22,11 @@ This file is automatically loaded by **ANWAR AI**, **`ai-router.js`** (Gemini �
 - **New Post Wallet Rule:** Posting a picture, reel, video, or text adds **`0 TK` / `0 Pts` automatically** — Admin verifies and adds direct BDT income.
 - **Minimum Withdrawal Limit:** **`100 TK`** via **bKash / Nagad / Rocket** (Admin approves & pays).
 
-## 3. Daily User Limits (Everyone Except Admin)
-- **Like / Comment / Share:** `30 / day`
+## 3. Daily User Limits (Everyone Except Admin — Resets Every 24 Hours)
 - **Add Friend:** `10 / day`
-- **Reel / Video Post:** `3 / day`
-- **Picture Post:** `3 / day`
-- **Content (Text) Post:** `5 / day`
+- **Like / Share / Comment:** `10 / day`
+- **All Other Posts (Reel / Picture / Text / Content):** `3 / day`
+- **Limit Reached Message:** `"YOUR LIMITE IS FINISHED FOR TODAY"`
 - **Admin:** Unlimited.
 - **Sharing Rule:** Users can share their own and others' posts to any social media (Facebook, Instagram, Telegram, TikTok, X, WhatsApp) without restriction.
 

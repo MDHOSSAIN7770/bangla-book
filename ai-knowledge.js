@@ -27,11 +27,11 @@ const BANGLA_BOOK_RULES = {
     newPostAutoWalletCredit: false,
   },
   dailyLimits: {
-    likeCommentShare: 30,
+    likeCommentShare: 10,
     addFriend: 10,
-    reelVideo: 3,
-    picture: 3,
-    contentPost: 5,
+    allOtherPosts: 3,
+    resetHours: 24,
+    limitReachedMessage: 'YOUR LIMITE IS FINISHED FOR TODAY',
     adminUnlimited: true,
   },
   retentionDays: {
@@ -145,7 +145,7 @@ const CORE_TRAINING_QA = [
   {
     key: 'daily posting limit koto',
     question: 'Daily posting limit koto?',
-    answer: 'সাধারণ ইউজারদের দৈনিক লিমিট: Like/Comment/Share ৩০টি, Add Friend ১০টি, Reel/Video ৩টি, Picture ৩টি, Content পোস্ট ৫টি। Admin-এর কোনো লিমিট নেই।',
+    answer: 'সাধারণ ইউজারদের দৈনিক লিমিট (২৪ ঘণ্টা পর রিসেট হয়): Add Friend ১০ জন, Like/Share/Comment ১০টি, এবং অন্য সব পোস্ট সর্বোচ্চ ৩টি। লিমিট শেষ হলে দেখাবে: "YOUR LIMITE IS FINISHED FOR TODAY"। Admin-এর কোনো লিমিট নেই।',
   },
   {
     key: 'post koto din thake retention',
