@@ -4157,18 +4157,34 @@ app.post('/api/ai/ask', async (req, res) => {
   if (!prompt) return res.status(400).json({ error: 'Prompt is required.' });
   const data = readData();
   const learnedQa = Array.isArray(data.botLearnedQa) ? data.botLearnedQa : [];
-  const result = await aiRouter.generateWithFailover(prompt, {
-    learnedQa,
-    includeRules: true,
-    role: 'assistant',
-    fallbackFn: (q) => generateBotSmartReply(q, '', true, 'BANGLA BOOK', learnedQa) || 'ধন্যবাদ! বিস্তারিত জানতে ভিজিট করুন https://massbd.org/ অথবা WhatsApp: +8801758871568',
-  });
+  const serverHit = aiKnowledge.searchServerDataForAnswer(prompt, data);
+  const serverContext = serverHit.found
+    ? `RELEVANT SERVER DATA FOUND (${serverHit.source}):\n${serverHit.answer}`
+    : `NO MATCHING RECORD IN SERVER DATA. Refer the user to WhatsApp ${aiKnowledge.WHATSAPP_NUMBER} (${aiKnowledge.WHATSAPP_LINK}).`;
+
+  const result = await aiRouter.generateWithFailover(
+    `${prompt}\n\n[${serverContext}]`,
+    {
+      learnedQa,
+      includeRules: true,
+      role: 'assistant',
+      fallbackFn: (q) => {
+        if (serverHit.found) return serverHit.answer;
+        const legacy = generateBotSmartReply(q, '', true, 'BANGLA BOOK', learnedQa);
+        return legacy || aiKnowledge.WHATSAPP_FALLBACK_REPLY;
+      },
+    }
+  );
   if (result && result.ok && result.text && result.provider !== 'built-in-rules') {
     if (aiKnowledge.autoTrainFromConversation(data, prompt, result.text, `auto_${result.provider}`)) {
       writeData(data);
     }
   }
-  res.json(result);
+  res.json({
+    ...result,
+    serverMatch: { found: serverHit.found, source: serverHit.source },
+    whatsappFallback: aiKnowledge.WHATSAPP_NUMBER,
+  });
 });
 
 // Admin API: View, teach & manage self-learned Q&A memory
