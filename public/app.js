@@ -159,7 +159,7 @@ function saveDirectToGoogleDrive(raw) {
             body: JSON.stringify(__driveFallbackData),
           });
           if (res.ok && typeof showToast === 'function') {
-            showToast('☁ Saved to Google Drive ✓');
+            showToast('Send ✓');
           }
         } catch (err) {
           console.warn('[DriveDirect] background POST warning:', err.message);
