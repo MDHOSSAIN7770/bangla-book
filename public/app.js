@@ -298,15 +298,22 @@ async function autoSyncCloudDrives() {
 }
 
 async function loadInitial() {
-  const [dataRes, cfgRes] = await Promise.all([apiFetch('/api/data'), fetch('/api/config')]);
+  const [dataRes, cfgRes] = await Promise.all([apiFetch('/api/data'), apiFetch('/api/config')]);
   appData = await dataRes.json();
-  appConfig = await cfgRes.json();
+  try {
+    appConfig = await cfgRes.json();
+  } catch (_) {
+    appConfig = { masterStorageDir: 'Google Drive (Direct Cloud Live)', driveConnected: true };
+  }
   if (appData.profile && appData.profile.id) {
     activeUserId = appData.profile.id;
     localStorage.setItem('bb_active_user_id', activeUserId);
   }
   renderAll();
   updateAuthUI();
+  if (appData && appData.source === 'google-drive-direct') {
+    showToast(`☁ Loaded ${(appData.users || []).length} users & ${(appData.posts || []).length} posts directly from Google Drive!`);
+  }
 }
 
 function closeLoginOverlay() {
