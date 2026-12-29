@@ -7,6 +7,7 @@ const os = require('os');
 const crypto = require('crypto');
 const https = require('https');
 const driveSync = require('./drive-sync');
+const aiRouter = require('./ai-router');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -4114,6 +4115,22 @@ app.post('/api/admin/withdrawals/:id/decision', (req, res) => {
   }
   writeData(data, user ? user.id : undefined);
   res.json({ ok: true, withdrawals: data.withdrawRequests || [] });
+});
+
+// Multi-Provider AI Failover Endpoints (Gemini -> Groq -> OpenRouter -> Built-in Smart Rules)
+app.get('/api/ai/status', (req, res) => {
+  res.json({ providers: aiRouter.getConfiguredProviders(), fallback: 'built-in-rules' });
+});
+
+app.post('/api/ai/ask', async (req, res) => {
+  const prompt = String((req.body && req.body.prompt) || '').trim();
+  if (!prompt) return res.status(400).json({ error: 'Prompt is required.' });
+  const data = readData();
+  const result = await aiRouter.generateWithFailover(prompt, {
+    systemPrompt: 'You are ANWAR AI, the helpful assistant for BANGLA BOOK (https://massbd.org/). Reply clearly and concisely in Bangla or English.',
+    fallbackFn: (q) => generateBotSmartReply(q, '', true, 'BANGLA BOOK', data.botLearnedQa || '') || 'ধন্যবাদ! বিস্তারিত জানতে ভিজিট করুন https://massbd.org/ অথবা WhatsApp: +8801758871568',
+  });
+  res.json(result);
 });
 
 // Admin API: View, teach & manage self-learned Q&A memory
