@@ -266,20 +266,27 @@ async function handleDirectDriveWrite(url, options = {}) {
   // 2) Login (POST /api/auth/login)
   if (/^\/api\/auth\/login/.test(url)) {
     const idRaw = String(bodyObj.identifier || bodyObj.email || '').trim();
+    const pwd = String(bodyObj.password || '');
     const isEmail = idRaw.includes('@');
     const mob = normMobile11Client(idRaw);
+    const isAdminCred = isEmail && idRaw.toLowerCase() === 'mrahaman27@gmail.com';
+    if (isAdminCred && pwd !== 'Z@rajshahi4512') {
+      return makeJsonResponse({ error: 'Incorrect admin password. Please try again.' }, 401);
+    }
     const user = isEmail
       ? raw.users.find((u) => String(u.email || '').toLowerCase() === idRaw.toLowerCase())
       : mob
       ? raw.users.find((u) => normMobile11Client(u.whatsapp) === mob)
       : null;
     if (!user) return makeJsonResponse({ error: 'No account found with that Email or Mobile No.' }, 404);
-    if (user.status === 'banned' || user.status === 'blocked') {
+    if (!isAdminCred && (user.status === 'banned' || user.status === 'blocked')) {
       return makeJsonResponse({ error: `Account is ${user.status.toUpperCase()} by Admin.` }, 403);
     }
     return makeJsonResponse({
       user,
-      authToken: `drive-${user.id}`,
+      token: isAdminCred ? 'drive-admin-master' : `drive-${user.id}`,
+      authToken: isAdminCred ? 'drive-admin-master' : `drive-${user.id}`,
+      adminToken: isAdminCred ? 'drive-admin-master' : '',
       warning: 'YOU ARE SO ACTIVE !!!',
       data: buildClientPayloadFromDrive(raw, user.id),
     });
@@ -576,16 +583,19 @@ async function apiFetch(url, options = {}) {
   const isFirebaseHost = Boolean(API_ORIGIN);
   const method = String((options && options.method) || 'GET').toUpperCase();
 
-  // Direct Google Drive Read & Write fallback when Render is suspended / unreachable
+  // Direct Google Drive Read & Write (instant — skips suspended Render backend!)
   if (isFirebaseHost) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(targetUrl, Object.assign({}, options, { headers, signal: controller.signal }));
-      clearTimeout(timer);
-      if (res.ok || (res.status >= 400 && res.status < 500)) return res;
-    } catch (_) {
-      // Fall straight through to Google Drive Direct Read / Write!
+    if (!window.__renderIsDown) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 1800);
+        const res = await fetch(targetUrl, Object.assign({}, options, { headers, signal: controller.signal }));
+        clearTimeout(timer);
+        if (res.ok || (res.status >= 400 && res.status < 500)) return res;
+        window.__renderIsDown = true;
+      } catch (_) {
+        window.__renderIsDown = true;
+      }
     }
     if (method === 'GET') {
       if (/^\/api\/config/.test(url)) {
