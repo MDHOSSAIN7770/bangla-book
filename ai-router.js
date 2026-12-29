@@ -38,44 +38,50 @@ async function callOpenAiCompatible({ url, apiKey, model, prompt, systemPrompt, 
 const PROVIDERS = [
   {
     name: 'gemini',
-    label: 'Google Gemini 3.8 Flash (Free)',
-    enabled: () => Boolean(process.env.GEMINI_API_KEY),
+    label: 'Google Gemini 3.8 Flash (Multi-Key Free)',
+    enabled: () => Boolean(process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY_2 || process.env.GEMINI_API_KEY_3),
     async call(prompt, systemPrompt) {
-      const key = process.env.GEMINI_API_KEY;
+      const keys = [
+        process.env.GEMINI_API_KEY,
+        process.env.GEMINI_API_KEY_2,
+        process.env.GEMINI_API_KEY_3,
+      ].filter(Boolean);
       const models = [
         process.env.GEMINI_MODEL,
         'gemini-3.8-flash',
         'gemini-2.5-flash',
       ].filter(Boolean);
       let lastErr = null;
-      for (const model of models) {
-        try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              systemInstruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
-              contents: [{ role: 'user', parts: [{ text: prompt }] }],
-              generationConfig: { temperature: 0.6, maxOutputTokens: 1024 },
-            }),
-          });
-          if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-          const json = await res.json();
-          const text =
-            json &&
-            json.candidates &&
-            json.candidates[0] &&
-            json.candidates[0].content &&
-            json.candidates[0].content.parts &&
-            json.candidates[0].content.parts.map((p) => p.text || '').join('').trim();
-          if (!text) throw new Error('Gemini returned empty text');
-          return text;
-        } catch (err) {
-          lastErr = err;
+      for (const key of keys) {
+        for (const model of models) {
+          try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+            const res = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
+                contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.6, maxOutputTokens: 1024 },
+              }),
+            });
+            if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+            const json = await res.json();
+            const text =
+              json &&
+              json.candidates &&
+              json.candidates[0] &&
+              json.candidates[0].content &&
+              json.candidates[0].content.parts &&
+              json.candidates[0].content.parts.map((p) => p.text || '').join('').trim();
+            if (!text) throw new Error('Gemini returned empty text');
+            return text;
+          } catch (err) {
+            lastErr = err;
+          }
         }
       }
-      throw lastErr || new Error('All Gemini models failed');
+      throw lastErr || new Error('All Gemini keys/models failed');
     },
   },
   {
