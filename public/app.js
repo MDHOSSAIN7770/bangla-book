@@ -45,16 +45,138 @@ let userPrefs = JSON.parse(localStorage.getItem('bb_prefs') || 'null') || {
 };
 feedFilter = userPrefs.defaultFilter || 'all';
 
+const DRIVE_SCRIPT_URL =
+  'https://script.google.com/macros/s/AKfycbz6HHDxCwO8F_bNJZTbChnEWH7XFpsHiUxM0_Qt-9LENS9oBqgodk9PtstJzCPf4Viayw/exec';
+
 const API_ORIGIN =
   /\.web\.app$|\.firebaseapp\.com$/i.test(window.location.hostname || '')
     ? 'https://bangla-book.onrender.com'
     : '';
 
-function apiFetch(url, options = {}) {
+let __driveFallbackPromise = null;
+let __driveFallbackData = null;
+
+async function loadDirectFromGoogleDrive() {
+  if (__driveFallbackData) return __driveFallbackData;
+  if (__driveFallbackPromise) return __driveFallbackPromise;
+  __driveFallbackPromise = (async () => {
+    const res = await fetch(DRIVE_SCRIPT_URL, { redirect: 'follow' });
+    if (!res.ok) throw new Error('Google Drive fetch failed');
+    const raw = await res.json();
+    __driveFallbackData = raw && raw.users ? raw : null;
+    try {
+      const lite = {
+        users: (raw.users || []).map((u) => ({ ...u, avatar: '', cover: '' })),
+        posts: (raw.posts || []).slice(0, 30).map((p) => ({ ...p, media: (p.media || []).filter((m) => !String(m.url || '').startsWith('data:')) })),
+        powerPosts: (raw.powerPosts || []).slice(0, 20),
+        updatedAt: raw.updatedAt || new Date().toISOString(),
+      };
+      localStorage.setItem('bb_drive_cache_lite', JSON.stringify(lite));
+    } catch (_) {}
+    return __driveFallbackData;
+  })();
+  try {
+    return await __driveFallbackPromise;
+  } finally {
+    __driveFallbackPromise = null;
+  }
+}
+
+function buildClientPayloadFromDrive(raw, uid) {
+  const users = Array.isArray(raw && raw.users) ? raw.users : [];
+  const posts = Array.isArray(raw && raw.posts) ? raw.posts : [];
+  const active = users.find((u) => u.id === uid) || users[0] || {
+    id: 'guest',
+    name: 'BANGLA BOOK Member',
+    username: '@member',
+    color: '#006A4E',
+    powerWallet: { bdt: 0, usd: 0, points: 0 },
+    connections: [],
+  };
+  const visiblePosts = posts
+    .filter((p) => !p.personalOnly || p.authorId === active.id)
+    .map((p) => ({
+      ...p,
+      inFeed: !p.personalOnly,
+      likedByMe: Array.isArray(p.likes) && p.likes.includes(active.id),
+      dislikedByMe: Array.isArray(p.dislikes) && p.dislikes.includes(active.id),
+    }));
+  const network = users
+    .filter((u) => u.id !== active.id)
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      username: u.username,
+      avatar: u.avatar || '',
+      color: u.color || '#006A4E',
+      role: u.headline || u.roleLevel || 'User',
+      connected: Array.isArray(active.connections) && active.connections.includes(u.id),
+      isOnline: false,
+    }));
+  return {
+    profile: { ...active, dailyPostLimit: 11, postsToday: 0, levelLabel: active.roleLevel || 'User' },
+    users,
+    posts: visiblePosts,
+    network,
+    powerPosts: Array.isArray(raw && raw.powerPosts) ? raw.powerPosts : [],
+    marketingSubmissions: Array.isArray(raw && raw.marketingSubmissions) ? raw.marketingSubmissions : [],
+    notifications: Array.isArray(raw && raw.notifications)
+      ? raw.notifications.filter((n) => n.toUserId === active.id)
+      : [],
+    onlineUsers: [],
+    unreadMessageCount: 0,
+    unreadBySender: {},
+    source: 'google-drive-direct',
+  };
+}
+
+function makeJsonResponse(obj, status = 200) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+async function apiFetch(url, options = {}) {
   const baseHeaders = { 'x-user-id': activeUserId };
   if (authToken) baseHeaders['x-auth-token'] = authToken;
   const headers = Object.assign(baseHeaders, options.headers || {});
   const targetUrl = /^https?:\/\//i.test(url) ? url : `${API_ORIGIN}${url}`;
+
+  // Try Render / local API first with fast timeout when on Firebase Hosting
+  const isFirebaseHost = Boolean(API_ORIGIN);
+  if (isFirebaseHost && /^\/api\/(data|config|presence\/ping)(\?|$)/.test(url)) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(targetUrl, Object.assign({}, options, { headers, signal: controller.signal }));
+      clearTimeout(timer);
+      if (res.ok) return res;
+    } catch (_) {
+      // Fallback instantly to direct Google Drive read!
+    }
+    try {
+      if (/^\/api\/config/.test(url)) {
+        return makeJsonResponse({
+          masterStorageDir: 'Google Drive (Direct Cloud Live)',
+          driveConnected: true,
+        });
+      }
+      if (/^\/api\/presence\/ping/.test(url)) {
+        return makeJsonResponse({ onlineUsers: [], unreadMessageCount: 0 });
+      }
+      const raw = await loadDirectFromGoogleDrive();
+      if (raw) {
+        return makeJsonResponse(buildClientPayloadFromDrive(raw, activeUserId));
+      }
+    } catch (_) {
+      try {
+        const cached = JSON.parse(localStorage.getItem('bb_drive_cache_lite') || 'null');
+        if (cached) return makeJsonResponse(buildClientPayloadFromDrive(cached, activeUserId));
+      } catch (__) {}
+    }
+  }
+
   return fetch(targetUrl, Object.assign({}, options, { headers }));
 }
 
