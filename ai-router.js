@@ -1,15 +1,44 @@
-// Multi-Provider AI Failover Router for BANGLA BOOK (ANWAR AI)
-// Automatically shifts between free/configured AI providers if one hits quota or rate limit:
-//   1. Google Gemini API  (GEMINI_API_KEY)
-//   2. Groq API           (GROQ_API_KEY)
-//   3. OpenRouter API     (OPENROUTER_API_KEY)
-//   4. Built-in fallback  (caller supplies rule-based reply — never fails!)
+// Multi-Provider AI Failover Router for BANGLA BOOK (ANWAR AI & Desktop Helper)
+// Auto-shifts seamlessly across FREE & configured AI providers whenever any hits quota/rate limit:
+//   1. Google Gemini Free      (GEMINI_API_KEY)
+//   2. Groq Llama 3.3 70B Free (GROQ_API_KEY)
+//   3. DeepSeek API            (DEEPSEEK_API_KEY)
+//   4. OpenRouter DeepSeek Free(OPENROUTER_API_KEY -> deepseek/deepseek-r1:free)
+//   5. OpenRouter Llama Free   (OPENROUTER_API_KEY -> meta-llama/llama-3.3-70b-instruct:free)
+//   6. OpenRouter Qwen Free    (OPENROUTER_API_KEY -> qwen/qwen-2.5-72b-instruct:free)
+//   7. Built-in Smart Rules    (21 trained Q&As + server data search + WhatsApp fallback — NEVER fails!)
 
 const { buildAutoTrainingSystemPrompt } = require('./ai-knowledge');
+
+async function callOpenAiCompatible({ url, apiKey, model, prompt, systemPrompt, extraHeaders = {} }) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+      ...extraHeaders,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+        { role: 'user', content: prompt },
+      ],
+      temperature: 0.6,
+      max_tokens: 1024,
+    }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json = await res.json();
+  const text = json && json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content;
+  if (!text) throw new Error('Returned empty text');
+  return String(text).trim();
+}
 
 const PROVIDERS = [
   {
     name: 'gemini',
+    label: 'Google Gemini (Free)',
     enabled: () => Boolean(process.env.GEMINI_API_KEY),
     async call(prompt, systemPrompt) {
       const key = process.env.GEMINI_API_KEY;
@@ -21,7 +50,7 @@ const PROVIDERS = [
         body: JSON.stringify({
           systemInstruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
+          generationConfig: { temperature: 0.6, maxOutputTokens: 1024 },
         }),
       });
       if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
@@ -39,63 +68,92 @@ const PROVIDERS = [
   },
   {
     name: 'groq',
+    label: 'Groq Llama 3.3 70B (Free)',
     enabled: () => Boolean(process.env.GROQ_API_KEY),
-    async call(prompt, systemPrompt) {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-        },
-        body: JSON.stringify({
-          model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
-          messages: [
-            ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.7,
-          max_tokens: 1024,
-        }),
+    call(prompt, systemPrompt) {
+      return callOpenAiCompatible({
+        url: 'https://api.groq.com/openai/v1/chat/completions',
+        apiKey: process.env.GROQ_API_KEY,
+        model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+        prompt,
+        systemPrompt,
       });
-      if (!res.ok) throw new Error(`Groq HTTP ${res.status}`);
-      const json = await res.json();
-      const text = json && json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content;
-      if (!text) throw new Error('Groq returned empty text');
-      return String(text).trim();
     },
   },
   {
-    name: 'openrouter',
+    name: 'deepseek',
+    label: 'DeepSeek Chat',
+    enabled: () => Boolean(process.env.DEEPSEEK_API_KEY),
+    call(prompt, systemPrompt) {
+      return callOpenAiCompatible({
+        url: 'https://api.deepseek.com/chat/completions',
+        apiKey: process.env.DEEPSEEK_API_KEY,
+        model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+        prompt,
+        systemPrompt,
+      });
+    },
+  },
+  {
+    name: 'openrouter-deepseek',
+    label: 'DeepSeek R1 (OpenRouter Free)',
     enabled: () => Boolean(process.env.OPENROUTER_API_KEY),
-    async call(prompt, systemPrompt) {
-      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+    call(prompt, systemPrompt) {
+      return callOpenAiCompatible({
+        url: 'https://openrouter.ai/api/v1/chat/completions',
+        apiKey: process.env.OPENROUTER_API_KEY,
+        model: process.env.OPENROUTER_DEEPSEEK_MODEL || 'deepseek/deepseek-r1:free',
+        prompt,
+        systemPrompt,
+        extraHeaders: {
           'HTTP-Referer': 'https://bangla-book-bd.web.app',
           'X-Title': 'BANGLA BOOK AI',
         },
-        body: JSON.stringify({
-          model: process.env.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free',
-          messages: [
-            ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.7,
-          max_tokens: 1024,
-        }),
       });
-      if (!res.ok) throw new Error(`OpenRouter HTTP ${res.status}`);
-      const json = await res.json();
-      const text = json && json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content;
-      if (!text) throw new Error('OpenRouter returned empty text');
-      return String(text).trim();
+    },
+  },
+  {
+    name: 'openrouter-llama',
+    label: 'Llama 3.3 70B (OpenRouter Free)',
+    enabled: () => Boolean(process.env.OPENROUTER_API_KEY),
+    call(prompt, systemPrompt) {
+      return callOpenAiCompatible({
+        url: 'https://openrouter.ai/api/v1/chat/completions',
+        apiKey: process.env.OPENROUTER_API_KEY,
+        model: process.env.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free',
+        prompt,
+        systemPrompt,
+        extraHeaders: {
+          'HTTP-Referer': 'https://bangla-book-bd.web.app',
+          'X-Title': 'BANGLA BOOK AI',
+        },
+      });
+    },
+  },
+  {
+    name: 'openrouter-qwen',
+    label: 'Qwen 2.5 72B (OpenRouter Free)',
+    enabled: () => Boolean(process.env.OPENROUTER_API_KEY),
+    call(prompt, systemPrompt) {
+      return callOpenAiCompatible({
+        url: 'https://openrouter.ai/api/v1/chat/completions',
+        apiKey: process.env.OPENROUTER_API_KEY,
+        model: process.env.OPENROUTER_QWEN_MODEL || 'qwen/qwen-2.5-72b-instruct:free',
+        prompt,
+        systemPrompt,
+        extraHeaders: {
+          'HTTP-Referer': 'https://bangla-book-bd.web.app',
+          'X-Title': 'BANGLA BOOK AI',
+        },
+      });
     },
   },
 ];
 
-async function generateWithFailover(prompt, { systemPrompt = '', fallbackFn = null, learnedQa = [], includeRules = true, role = 'assistant' } = {}) {
+async function generateWithFailover(
+  prompt,
+  { systemPrompt = '', fallbackFn = null, learnedQa = [], includeRules = true, role = 'assistant' } = {}
+) {
   const effectiveSystemPrompt =
     systemPrompt && !includeRules
       ? systemPrompt
@@ -107,20 +165,20 @@ async function generateWithFailover(prompt, { systemPrompt = '', fallbackFn = nu
     if (!p.enabled()) continue;
     try {
       const text = await p.call(prompt, effectiveSystemPrompt);
-      return { ok: true, provider: p.name, text, errors };
+      return { ok: true, provider: p.name, label: p.label, text, errors };
     } catch (err) {
       errors.push(`${p.name}: ${err.message}`);
-      console.warn(`[AI Router] ${p.name} failed -> shifting to next provider:`, err.message);
+      console.warn(`[AI Router] ${p.name} failed -> shifting to next AI:`, err.message);
     }
   }
   if (typeof fallbackFn === 'function') {
-    return { ok: true, provider: 'built-in-rules', text: fallbackFn(prompt), errors };
+    return { ok: true, provider: 'built-in-rules', label: 'Built-in Smart Rules', text: fallbackFn(prompt), errors };
   }
-  return { ok: false, provider: 'none', text: '', errors };
+  return { ok: false, provider: 'none', label: 'None', text: '', errors };
 }
 
 function getConfiguredProviders() {
-  return PROVIDERS.map((p) => ({ name: p.name, configured: p.enabled() }));
+  return PROVIDERS.map((p) => ({ name: p.name, label: p.label, configured: p.enabled() }));
 }
 
 module.exports = { generateWithFailover, getConfiguredProviders };
