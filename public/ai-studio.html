@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BANGLA BOOK — AI Voice & Auto-Deploy Studio</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', 'Nirmala UI', 'Vrinda', Arial, sans-serif;
+      background: #F0FDF4;
+      color: #0F172A;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 20px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 780px;
+      background: #FFFFFF;
+      border: 2px solid #006A4E;
+      border-radius: 16px;
+      box-shadow: 0 12px 30px rgba(0, 106, 78, 0.12);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    h1 { margin: 0; color: #006A4E; font-size: 1.35rem; }
+    .sub { margin: 0; font-size: 0.9rem; color: #475569; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    select, textarea, button {
+      font-family: inherit;
+      font-size: 0.96rem;
+    }
+    textarea {
+      width: 100%;
+      min-height: 110px;
+      border: 1.8px solid #006A4E;
+      border-radius: 12px;
+      padding: 12px;
+      resize: vertical;
+      outline: none;
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 11px 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-voice { background: #DC2626; color: #FFFFFF; }
+    .btn-voice.listening { background: #991B1B; animation: pulse 1s infinite; }
+    .btn-run { background: #006A4E; color: #FFFFFF; flex: 1; }
+    .btn-ask { background: #0F766E; color: #FFFFFF; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
+    .log {
+      background: #F8FAFC;
+      border: 1.5px solid #CBD5E1;
+      border-radius: 12px;
+      padding: 14px;
+      min-height: 160px;
+      white-space: pre-wrap;
+      line-height: 1.65;
+      font-size: 0.92rem;
+    }
+    .pill {
+      display: inline-block;
+      background: #DCFCE7;
+      color: #166534;
+      font-weight: 700;
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    label.chk { display: flex; gap: 6px; align-items: center; font-size: 0.9rem; font-weight: 600; color: #1E293B; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div>
+      <h1>🎤 BANGLA BOOK — AI Voice & Auto-Deploy Studio</h1>
+      <p class="sub">বাংলায় বা ইংরেজিতে বলুন বা লিখুন — AI নিজেই কোড লিখবে, চেক করবে, <strong>bangla-book-bd.web.app</strong>-এ ডিপ্লয় করবে এবং বাংলায় কনফার্ম করবে!</p>
+    </div>
+
+    <div class="row">
+      <span class="pill" id="providerStatus">AI চেক করা হচ্ছে...</span>
+      <select id="voiceLang" style="padding:8px 10px;border-radius:8px;border:1.5px solid #006A4E;">
+        <option value="bn-BD">ভয়েস: বাংলা (bn-BD)</option>
+        <option value="en-US">Voice: English (en-US)</option>
+      </select>
+      <button type="button" class="btn-voice" id="voiceBtn" onclick="toggleVoice()">🎤 ভয়েসে বলুন</button>
+    </div>
+
+    <textarea id="instruction" placeholder="এখানে আপনার নির্দেশনা লিখুন অথবা 🎤 ভয়েসে বলুন...&#10;উদাহরণ: POWER পেজের সাবটাইটেল আপডেট করো / change button color to dark green"></textarea>
+
+    <div class="row">
+      <label class="chk">
+        <input type="checkbox" id="autoDeployChk" checked />
+        অটোমেটিক লাইভ ডিপ্লয় করো (bangla-book-bd.web.app)
+      </label>
+    </div>
+
+    <div class="row">
+      <button type="button" class="btn-run" id="runBtn" onclick="runAutoDeploy()">⚡ কোড লিখো ও লাইভ ডিপ্লয় করো</button>
+      <button type="button" class="btn-ask" onclick="askAiOnly()">💬 শুধু AI-কে জিজ্ঞাসা করো</button>
+    </div>
+
+    <div class="log" id="outputLog">প্রস্তুত! আপনার ভয়েস বা লিখিত নির্দেশনার জন্য অপেক্ষা করছি...</div>
+  </div>
+
+  <script>
+    const logEl = document.getElementById('outputLog');
+    const instrEl = document.getElementById('instruction');
+    const voiceBtn = document.getElementById('voiceBtn');
+    let recognition = null;
+    let listening = false;
+
+    async function loadStatus() {
+      try {
+        const res = await fetch('/api/ai/status');
+        const json = await res.json();
+        const active = (json.providers || []).filter((p) => p.configured).map((p) => p.label || p.name);
+        document.getElementById('providerStatus').textContent =
+          active.length ? `✅ চালু AI: ${active.join(' → ')}` : '✅ Built-in Smart Rules চালু';
+      } catch (_) {
+        document.getElementById('providerStatus').textContent = '⚠️ সার্ভার অফলাইন (node server.js চালু করুন)';
+      }
+    }
+    loadStatus();
+
+    function toggleVoice() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        logEl.textContent = '⚠️ আপনার ব্রাউজারে ভয়েস ইনপুট সাপোর্ট করে না। দয়া করে Google Chrome বা Microsoft Edge ব্যবহার করুন।';
+        return;
+      }
+      if (listening && recognition) {
+        recognition.stop();
+        return;
+      }
+      recognition = new SR();
+      recognition.lang = document.getElementById('voiceLang').value;
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.onstart = () => {
+        listening = true;
+        voiceBtn.classList.add('listening');
+        voiceBtn.textContent = '⏹ শুনছি... (থামাতে ক্লিক করুন)';
+      };
+      recognition.onresult = (e) => {
+        const transcript = Array.from(e.results).map((r) => r[0].transcript).join(' ');
+        instrEl.value = transcript;
+      };
+      recognition.onend = () => {
+        listening = false;
+        voiceBtn.classList.remove('listening');
+        voiceBtn.textContent = '🎤 ভয়েসে বলুন';
+      };
+      recognition.onerror = (e) => {
+        logEl.textContent = `ভয়েস এরর: ${e.error}`;
+      };
+      recognition.start();
+    }
+
+    async function askAiOnly() {
+      const prompt = instrEl.value.trim();
+      if (!prompt) { logEl.textContent = 'অনুগ্রহ করে আগে নির্দেশনা লিখুন বা ভয়েসে বলুন।'; return; }
+      logEl.textContent = '⏳ AI উত্তর তৈরি করছে...';
+      try {
+        const res = await fetch('/api/ai/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: `${prompt}\n(Always answer clearly in Bangla.)` }),
+        });
+        const json = await res.json();
+        logEl.textContent = `✅ [${json.label || json.provider}]\n\n${json.text || json.error || 'কোনো উত্তর পাওয়া যায়নি।'}`;
+      } catch (err) {
+        logEl.textContent = `❌ এরর: ${err.message}`;
+      }
+    }
+
+    async function runAutoDeploy() {
+      const task = instrEl.value.trim();
+      if (!task) { logEl.textContent = 'অনুগ্রহ করে আগে নির্দেশনা লিখুন বা ভয়েসে বলুন।'; return; }
+      const autoDeploy = document.getElementById('autoDeployChk').checked;
+      document.getElementById('runBtn').disabled = true;
+      logEl.textContent = '⏳ AI কোড লিখছে, ব্যাকআপ নিচ্ছে এবং চেক করছে... অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করুন।';
+      try {
+        const res = await fetch('/api/ai/auto-deploy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ task, autoDeploy }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.ok) {
+          logEl.textContent = `⚠️ সম্পন্ন হয়নি: ${json.messageBn || json.error || 'অজানা এরর'}`;
+        } else {
+          logEl.textContent = `🎉 সফল!\n\n${json.messageBn}\n\nফাইল: ${json.file}\nব্যবহৃত AI: ${json.provider}\nলাইভ লিংক: https://bangla-book-bd.web.app`;
+        }
+      } catch (err) {
+        logEl.textContent = `❌ এরর: ${err.message}`;
+      } finally {
+        document.getElementById('runBtn').disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
