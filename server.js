@@ -719,38 +719,14 @@ function ensure50DemoUsers(data) {
   return data;
 }
 
-const FEED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days for FEED posts
-const OWN_RETENTION_MS = 90 * 24 * 60 * 60 * 1000; // 90 days for OWN posts
-const POWER_RETENTION_MS = 365 * 24 * 60 * 60 * 1000; // 365 days for POWER posts
+const FEED_RETENTION_MS = 90 * 24 * 60 * 60 * 1000; // 90 days for FEED posts
+const OWN_RETENTION_MS = 180 * 24 * 60 * 60 * 1000; // 180 days for OWN posts
+const POWER_RETENTION_MS = Infinity; // POWER page & all other pages: NEVER auto-deleted!
 const CHAT_RETENTION_MS = 5 * 365 * 24 * 60 * 60 * 1000; // 5 years (1,825 days)
 
-function pruneExpiredPowerPosts(data) {
-  if (!data || !Array.isArray(data.powerPosts)) return false;
-  const now = Date.now();
-  const { mediaDir } = getMasterStoragePaths();
-  let removedAny = false;
-  const kept = [];
-  for (const p of data.powerPosts) {
-    const createdMs = new Date(p && p.createdAt ? p.createdAt : 0).getTime();
-    if (createdMs > 0 && now - createdMs >= POWER_RETENTION_MS) {
-      removedAny = true;
-      for (const m of p.media || []) {
-        if (m && m.filename) {
-          const fp = path.join(mediaDir, path.basename(m.filename));
-          try {
-            if (fs.existsSync(fp)) fs.unlinkSync(fp);
-          } catch (_) {}
-        }
-      }
-      continue;
-    }
-    kept.push(p);
-  }
-  if (removedAny) {
-    data.powerPosts = kept;
-    data.updatedAt = new Date().toISOString();
-  }
-  return removedAny;
+function pruneExpiredPowerPosts() {
+  // Rule: NO post will ever be removed from the POWER page or any page other than FEED (90d) and OWN (180d).
+  return false;
 }
 
 function pruneExpiredMessages(data) {
@@ -779,12 +755,13 @@ function pruneExpiredPosts(data) {
   for (const post of data.posts) {
     const createdMs = new Date(post.createdAt || 0).getTime();
     const ageMs = now - createdMs;
-    const maxAgeMs = post.isPowerPost
-      ? POWER_RETENTION_MS
-      : post.personalOnly
-      ? OWN_RETENTION_MS
-      : FEED_RETENTION_MS;
-    if (createdMs > 0 && ageMs >= maxAgeMs) {
+    const maxAgeMs =
+      post.isPowerPost || post.page === 'power' || (post.page && post.page !== 'feed' && post.page !== 'own')
+        ? Infinity
+        : post.personalOnly
+        ? OWN_RETENTION_MS
+        : FEED_RETENTION_MS;
+    if (Number.isFinite(maxAgeMs) && createdMs > 0 && ageMs >= maxAgeMs) {
       removedAny = true;
       // Delete only posting media files (pic, video, audio, file) — NEVER touch user profile/account/wallet
       for (const m of post.media || []) {

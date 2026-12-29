@@ -32,9 +32,9 @@ This file is automatically loaded by **ANWAR AI**, **`ai-router.js`** (Gemini �
 - **Sharing Rule:** Users can share their own and others' posts to any social media (Facebook, Instagram, Telegram, TikTok, X, WhatsApp) without restriction.
 
 ## 4. Content Retention (Auto-Delete Policy)
-- **FEED Posts:** Deleted after **`30 days`**
-- **OWN Page Posts:** Deleted after **`90 days`**
-- **POWER Page Posts:** Kept for **`365 days`**
+- **FEED Posts:** Deleted after **`90 days`**
+- **OWN Page Posts:** Deleted after **`180 days`**
+- **POWER Page & ALL OTHER Pages:** **NO post is ever removed** (permanent retention)
 - **Messenger Messages:** Kept for **`5 years` (`1,825 days`)**
 
 ## 5. Strict 4-Category Content Moderation (English / বাংলা / Banglish)
