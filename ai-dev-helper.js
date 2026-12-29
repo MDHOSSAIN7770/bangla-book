@@ -61,7 +61,7 @@ function loadLiveSiteContext() {
 
 function buildLiveSystemPrompt() {
   const ctx = loadLiveSiteContext();
-  return `${aiKnowledge.buildAutoTrainingSystemPrompt(ctx.learnedQa || [], { role: 'developer' })}\n\n${ctx.summary}`;
+  return `${aiKnowledge.buildAutoTrainingSystemPrompt(ctx.learnedQa || [], { role: 'developer' })}\n\nIMPORTANT DISPLAY RULE: You are running inside a Windows CMD terminal that cannot render Bengali Unicode font glyphs (they appear as boxes). Therefore ALWAYS reply in crisp, clear English (or Banglish using English letters if the user asks in Bangla) so every word is 100% readable!\n\n${ctx.summary}`;
 }
 
 const initialCtx = loadLiveSiteContext();
