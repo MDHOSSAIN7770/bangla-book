@@ -4828,4 +4828,19 @@ app.listen(PORT, () => {
   const { storageDir } = getMasterStoragePaths();
   console.log(`BANGLA BOOK is running at http://localhost:${PORT}`);
   console.log(`Master All-Users Storage Folder: ${storageDir}`);
+  // Auto-load & auto-train all BANGLA BOOK rules and 21 Q&As on startup (zero manual action needed)
+  try {
+    const bootData = readData();
+    const syncRes = aiKnowledge.syncCoreRulesToLearnedQa(bootData);
+    if (syncRes.added > 0) writeData(bootData);
+    const activeProviders = aiRouter
+      .getConfiguredProviders()
+      .filter((p) => p.configured)
+      .map((p) => p.name);
+    console.log(
+      `[AI Auto-Start] READY | Providers: ${activeProviders.length ? activeProviders.join(', ') : 'built-in-rules'} | Rules Synced: +${syncRes.added} (Total Q&A: ${syncRes.total})`
+    );
+  } catch (err) {
+    console.warn('[AI Auto-Start] Warning:', err.message);
+  }
 });
