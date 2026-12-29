@@ -1554,21 +1554,24 @@ app.post('/api/users/register', (req, res) => {
 
   const cleanWhatsapp = String(whatsapp || '').trim();
   const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanRoleLevel = String(roleLevel || '').trim();
+  const cleanPassword = String(password || '').trim();
   const mobile11 = cleanWhatsapp ? normalizeMobile11(cleanWhatsapp) : '';
   const hasValidEmail = cleanEmail ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) : false;
 
-  if (!cleanEmail && !cleanWhatsapp) {
+  if (!cleanRoleLevel) {
+    return res.status(400).json({ error: 'All fields are mandatory: Please select your Level.' });
+  }
+  if (!mobile11) {
     return res.status(400).json({
-      error: 'Please enter either an Email Address or an 11-digit Mobile / WhatsApp No.',
+      error: 'All fields are mandatory: Please enter a valid 11-digit Mobile / WhatsApp No (with or without +88).',
     });
   }
-  if (cleanEmail && !hasValidEmail) {
-    return res.status(400).json({ error: 'Please enter a valid Email Address.' });
+  if (!hasValidEmail) {
+    return res.status(400).json({ error: 'All fields are mandatory: Please enter a valid Email Address.' });
   }
-  if (cleanWhatsapp && !mobile11) {
-    return res.status(400).json({
-      error: 'Please enter a valid 11-digit Mobile / WhatsApp No (with or without +88).',
-    });
+  if (cleanPassword.length < 4) {
+    return res.status(400).json({ error: 'All fields are mandatory: Password must be at least 4 characters.' });
   }
 
   // Verify uniqueness in database
