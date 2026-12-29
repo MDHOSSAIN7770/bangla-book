@@ -11,6 +11,20 @@ const driveSync = require('./drive-sync');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Allow Firebase Hosting (*.web.app / *.firebaseapp.com) to call API endpoints cleanly
+app.use((req, res, next) => {
+  const origin = req.headers.origin || '';
+  if (/^https:\/\/[a-z0-9-]+\.(web\.app|firebaseapp\.com)$|^http:\/\/localhost(:\d+)?$/i.test(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-user-id, x-auth-token, x-admin-token');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
 const ADMIN_EMAIL = 'mrahaman27@gmail.com';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Z@rajshahi4512';
 const activeAdminTokens = new Set();
