@@ -7,6 +7,7 @@ const path = require('path');
 const readline = require('readline');
 const { execSync } = require('child_process');
 const { generateWithFailover, getConfiguredProviders } = require('./ai-router');
+const { buildAutoTrainingSystemPrompt } = require('./ai-knowledge');
 
 // Load .env if present (zero dependency)
 const envPath = path.join(__dirname, '.env');
@@ -23,12 +24,7 @@ if (fs.existsSync(envPath)) {
   }
 }
 
-const SYSTEM_PROMPT = [
-  'You are the dedicated backup developer assistant for the BANGLA BOOK social media web app.',
-  'Project files: server.js (Express backend), public/index.html, public/app.js, public/styles.css, firebase.json, drive-sync.js.',
-  'Live Firebase Hosting: https://bangla-book-bd.web.app (Project ID: bangla-book-bd).',
-  'Always reply concisely in clear Bangla (with code blocks where helpful).',
-].join(' ');
+const SYSTEM_PROMPT = buildAutoTrainingSystemPrompt([], { role: 'developer' });
 
 console.log('======================================================');
 console.log('  BANGLA BOOK — Multi-AI Developer Helper (Auto-Failover)');

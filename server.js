@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const https = require('https');
 const driveSync = require('./drive-sync');
 const aiRouter = require('./ai-router');
+const aiKnowledge = require('./ai-knowledge');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -4117,19 +4118,56 @@ app.post('/api/admin/withdrawals/:id/decision', (req, res) => {
   res.json({ ok: true, withdrawals: data.withdrawRequests || [] });
 });
 
-// Multi-Provider AI Failover Endpoints (Gemini -> Groq -> OpenRouter -> Built-in Smart Rules)
+// Multi-Provider AI Failover & Auto-Training Endpoints (Gemini -> Groq -> OpenRouter -> Built-in Smart Rules)
 app.get('/api/ai/status', (req, res) => {
-  res.json({ providers: aiRouter.getConfiguredProviders(), fallback: 'built-in-rules' });
+  const data = readData();
+  res.json({
+    providers: aiRouter.getConfiguredProviders(),
+    fallback: 'built-in-rules',
+    autoTrainingEnabled: true,
+    rulesLoaded: Boolean(aiKnowledge.readRulesMarkdown()),
+    learnedQaCount: Array.isArray(data.botLearnedQa) ? data.botLearnedQa.length : 0,
+  });
+});
+
+app.get('/api/ai/rules', (req, res) => {
+  const data = readData();
+  const learnedQa = Array.isArray(data.botLearnedQa) ? data.botLearnedQa : [];
+  res.json({
+    rules: aiKnowledge.BANGLA_BOOK_RULES,
+    learnedQaCount: learnedQa.length,
+    systemPromptPreview: aiKnowledge.buildAutoTrainingSystemPrompt(learnedQa).slice(0, 1500),
+  });
+});
+
+app.post('/api/ai/auto-train', (req, res) => {
+  const data = readData();
+  const syncResult = aiKnowledge.syncCoreRulesToLearnedQa(data);
+  if (syncResult.added > 0) writeData(data);
+  res.json({
+    ok: true,
+    addedCoreRules: syncResult.added,
+    totalLearnedQa: syncResult.total,
+    message: `Auto-training complete! Synced ${syncResult.added} new core rule(s). Total learned Q&A: ${syncResult.total}.`,
+  });
 });
 
 app.post('/api/ai/ask', async (req, res) => {
   const prompt = String((req.body && req.body.prompt) || '').trim();
   if (!prompt) return res.status(400).json({ error: 'Prompt is required.' });
   const data = readData();
+  const learnedQa = Array.isArray(data.botLearnedQa) ? data.botLearnedQa : [];
   const result = await aiRouter.generateWithFailover(prompt, {
-    systemPrompt: 'You are ANWAR AI, the helpful assistant for BANGLA BOOK (https://massbd.org/). Reply clearly and concisely in Bangla or English.',
-    fallbackFn: (q) => generateBotSmartReply(q, '', true, 'BANGLA BOOK', data.botLearnedQa || '') || 'ধন্যবাদ! বিস্তারিত জানতে ভিজিট করুন https://massbd.org/ অথবা WhatsApp: +8801758871568',
+    learnedQa,
+    includeRules: true,
+    role: 'assistant',
+    fallbackFn: (q) => generateBotSmartReply(q, '', true, 'BANGLA BOOK', learnedQa) || 'ধন্যবাদ! বিস্তারিত জানতে ভিজিট করুন https://massbd.org/ অথবা WhatsApp: +8801758871568',
   });
+  if (result && result.ok && result.text && result.provider !== 'built-in-rules') {
+    if (aiKnowledge.autoTrainFromConversation(data, prompt, result.text, `auto_${result.provider}`)) {
+      writeData(data);
+    }
+  }
   res.json(result);
 });
 

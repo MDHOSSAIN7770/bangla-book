@@ -5,6 +5,8 @@
 //   3. OpenRouter API     (OPENROUTER_API_KEY)
 //   4. Built-in fallback  (caller supplies rule-based reply — never fails!)
 
+const { buildAutoTrainingSystemPrompt } = require('./ai-knowledge');
+
 const PROVIDERS = [
   {
     name: 'gemini',
@@ -93,12 +95,18 @@ const PROVIDERS = [
   },
 ];
 
-async function generateWithFailover(prompt, { systemPrompt = '', fallbackFn = null } = {}) {
+async function generateWithFailover(prompt, { systemPrompt = '', fallbackFn = null, learnedQa = [], includeRules = true, role = 'assistant' } = {}) {
+  const effectiveSystemPrompt =
+    systemPrompt && !includeRules
+      ? systemPrompt
+      : systemPrompt
+        ? `${systemPrompt}\n\n${buildAutoTrainingSystemPrompt(learnedQa, { role })}`
+        : buildAutoTrainingSystemPrompt(learnedQa, { role });
   const errors = [];
   for (const p of PROVIDERS) {
     if (!p.enabled()) continue;
     try {
-      const text = await p.call(prompt, systemPrompt);
+      const text = await p.call(prompt, effectiveSystemPrompt);
       return { ok: true, provider: p.name, text, errors };
     } catch (err) {
       errors.push(`${p.name}: ${err.message}`);
