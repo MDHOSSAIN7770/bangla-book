@@ -1,5 +1,6 @@
 @echo off
+chcp 65001 >nul
+title BANGLA BOOK - Multi-AI Developer Helper
 cd /d "%~dp0"
-title BANGLA BOOK — Multi-AI Developer Helper
 node ai-dev-helper.js
 pause

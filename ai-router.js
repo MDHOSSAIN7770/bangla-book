@@ -68,16 +68,30 @@ const PROVIDERS = [
   },
   {
     name: 'groq',
-    label: 'Groq Llama 3.3 70B (Free)',
+    label: 'Groq Free AI (GPT-OSS 120B / Qwen 3.8)',
     enabled: () => Boolean(process.env.GROQ_API_KEY),
-    call(prompt, systemPrompt) {
-      return callOpenAiCompatible({
-        url: 'https://api.groq.com/openai/v1/chat/completions',
-        apiKey: process.env.GROQ_API_KEY,
-        model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
-        prompt,
-        systemPrompt,
-      });
+    async call(prompt, systemPrompt) {
+      const models = [
+        process.env.GROQ_MODEL,
+        'openai/gpt-oss-120b',
+        'qwen/qwen3.8-27b',
+        'openai/gpt-oss-20b',
+      ].filter(Boolean);
+      let lastErr = null;
+      for (const model of models) {
+        try {
+          return await callOpenAiCompatible({
+            url: 'https://api.groq.com/openai/v1/chat/completions',
+            apiKey: process.env.GROQ_API_KEY,
+            model,
+            prompt,
+            systemPrompt,
+          });
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr || new Error('All Groq models failed');
     },
   },
   {
