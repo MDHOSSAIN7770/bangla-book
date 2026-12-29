@@ -2985,20 +2985,20 @@ function cleanMassbdExcerpt(raw) {
 }
 
 function formatBotPostText(item) {
-  const title = stripHtmlAndEntities(item.title || 'MASSBD Update');
-  const excerpt = cleanMassbdExcerpt(item.excerpt || item.content || '');
+  const title = stripHtmlAndEntities(item.title || 'MASSBD Online Learning & Income');
   const hashtags = buildDynamicHashtags(title);
 
-  const lines = [`📢 ${title}`];
-  if (excerpt) lines.push('', excerpt);
-  lines.push(
+  // Clean promotional text ONLY (no raw scraped dashboard/excerpt noise)
+  const promoLines = [
+    `📢 ${title}`,
     '',
-    '📚 ঘরে বসে অনলাইনে শিখুন ও দক্ষতা বাড়ান — Learn Online with MASSBD!',
-    '🔗 বিস্তারিত পড়ুন: https://massbd.org/',
+    '✨ ঘরে বসে অনলাইনে শিখুন, দক্ষতা বাড়ান এবং প্রতিদিন আয় করুন!',
+    '🎯 একাডেমিক কোর্স (HSC, O/A Level, English Version, IELTS, Phonetics), স্কিল ট্রেনিং, অনলাইন বিজনেস ও জব সাপোর্ট — সবকিছু এক প্ল্যাটফর্মে।',
+    '🔗 বিস্তারিত জানুন: https://massbd.org/',
     '📞 Hotline / WhatsApp: +8801758871568 | 🌐 https://massbd.org/',
-    hashtags
-  );
-  return lines.join('\n');
+    hashtags,
+  ];
+  return promoLines.join('\n');
 }
 
 async function fetchMassbdItems(limit = 5) {
