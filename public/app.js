@@ -145,35 +145,50 @@ async function apiFetch(url, options = {}) {
 
   // Try Render / local API first with fast timeout when on Firebase Hosting
   const isFirebaseHost = Boolean(API_ORIGIN);
-  if (isFirebaseHost && /^\/api\/(data|config|presence\/ping)(\?|$)/.test(url)) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch(targetUrl, Object.assign({}, options, { headers, signal: controller.signal }));
-      clearTimeout(timer);
-      if (res.ok) return res;
-    } catch (_) {
-      // Fallback instantly to direct Google Drive read!
-    }
-    try {
-      if (/^\/api\/config/.test(url)) {
-        return makeJsonResponse({
-          masterStorageDir: 'Google Drive (Direct Cloud Live)',
-          driveConnected: true,
-        });
-      }
-      if (/^\/api\/presence\/ping/.test(url)) {
-        return makeJsonResponse({ onlineUsers: [], unreadMessageCount: 0 });
-      }
-      const raw = await loadDirectFromGoogleDrive();
-      if (raw) {
-        return makeJsonResponse(buildClientPayloadFromDrive(raw, activeUserId));
-      }
-    } catch (_) {
+  if (isFirebaseHost && /^\/api\/(data|config|presence\/ping|messages\/[^/]+)(\?|$)/.test(url)) {
+    const method = String((options && options.method) || 'GET').toUpperCase();
+    if (method === 'GET') {
       try {
-        const cached = JSON.parse(localStorage.getItem('bb_drive_cache_lite') || 'null');
-        if (cached) return makeJsonResponse(buildClientPayloadFromDrive(cached, activeUserId));
-      } catch (__) {}
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch(targetUrl, Object.assign({}, options, { headers, signal: controller.signal }));
+        clearTimeout(timer);
+        if (res.ok) return res;
+      } catch (_) {
+        // Fallback instantly to direct Google Drive read!
+      }
+      try {
+        if (/^\/api\/config/.test(url)) {
+          return makeJsonResponse({
+            masterStorageDir: 'Google Drive (Direct Cloud Live)',
+            driveConnected: true,
+          });
+        }
+        if (/^\/api\/presence\/ping/.test(url)) {
+          return makeJsonResponse({ onlineUsers: [], unreadMessageCount: 0 });
+        }
+        const msgMatch = url.match(/^\/api\/messages\/([^/?]+)/);
+        if (msgMatch) {
+          const peerId = decodeURIComponent(msgMatch[1]);
+          const raw = await loadDirectFromGoogleDrive();
+          const allMsgs = Array.isArray(raw && raw.messages) ? raw.messages : [];
+          const thread = allMsgs.filter(
+            (m) =>
+              (m.fromUserId === activeUserId && m.toUserId === peerId) ||
+              (m.fromUserId === peerId && m.toUserId === activeUserId)
+          );
+          return makeJsonResponse({ messages: thread, source: 'google-drive-direct' });
+        }
+        const raw = await loadDirectFromGoogleDrive();
+        if (raw) {
+          return makeJsonResponse(buildClientPayloadFromDrive(raw, activeUserId));
+        }
+      } catch (_) {
+        try {
+          const cached = JSON.parse(localStorage.getItem('bb_drive_cache_lite') || 'null');
+          if (cached) return makeJsonResponse(buildClientPayloadFromDrive(cached, activeUserId));
+        } catch (__) {}
+      }
     }
   }
 
