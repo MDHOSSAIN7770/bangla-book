@@ -10,6 +10,21 @@ const driveSync = require('./drive-sync');
 const aiRouter = require('./ai-router');
 const aiKnowledge = require('./ai-knowledge');
 
+// Auto-load local .env (zero dependency) so ALL configured free AI keys work automatically
+const __envFile = path.join(__dirname, '.env');
+if (fs.existsSync(__envFile)) {
+  for (const line of fs.readFileSync(__envFile, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq > 0) {
+      const k = trimmed.slice(0, eq).trim();
+      const v = trimmed.slice(eq + 1).trim();
+      if (!process.env[k]) process.env[k] = v;
+    }
+  }
+}
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -4132,6 +4147,97 @@ app.post('/api/ai/auto-train', (req, res) => {
     addedCoreRules: syncResult.added,
     totalLearnedQa: syncResult.total,
     message: `Auto-training complete! Synced ${syncResult.added} new core rule(s). Total learned Q&A: ${syncResult.total}.`,
+  });
+});
+
+// Localhost-only Auto-Code & Auto-Deploy endpoint for the Bangla Voice Studio
+app.post('/api/ai/auto-deploy', async (req, res) => {
+  const host = String(req.hostname || '').toLowerCase();
+  if (host !== 'localhost' && host !== '127.0.0.1') {
+    return res.status(403).json({ error: 'Auto-deploy is allowed on localhost only.' });
+  }
+  const task = String((req.body && req.body.task) || '').trim();
+  const autoDeploy = Boolean(req.body && req.body.autoDeploy);
+  if (!task) return res.status(400).json({ ok: false, messageBn: 'অনুগ্রহ করে নির্দেশনা লিখুন বা ভয়েসে বলুন।' });
+
+  const fsMod = require('fs');
+  const pathMod = require('path');
+  const { execSync } = require('child_process');
+  const lower = task.toLowerCase();
+  const targetFile =
+    lower.includes('server') ? 'server.js'
+      : lower.includes('css') || lower.includes('color') || lower.includes('style') ? 'public/styles.css'
+      : lower.includes('rule') ? 'BANGLA-BOOK-AI-RULES.md'
+      : lower.includes('html') || lower.includes('button') || lower.includes('text') || lower.includes('page') ? 'public/index.html'
+      : 'public/app.js';
+  const absPath = pathMod.join(__dirname, targetFile);
+  if (!fsMod.existsSync(absPath)) {
+    return res.status(404).json({ ok: false, messageBn: `ফাইল পাওয়া যায়নি: ${targetFile}` });
+  }
+  const content = fsMod.readFileSync(absPath, 'utf8');
+  const preview = content.length > 24000 ? content.slice(0, 24000) : content;
+  const patchPrompt = [
+    `Edit file: ${targetFile}`,
+    `User instruction: ${task}`,
+    `Return ONLY a valid JSON object with keys: "file", "find", "replace", "summaryBn" (Bangla confirmation summary).`,
+    `- "find" MUST match exact existing text inside the file.`,
+    `- "replace" is the updated replacement text.`,
+    `FILE CONTENT (first ${preview.length} chars):`,
+    preview,
+  ].join('\n');
+
+  const aiRes = await aiRouter.generateWithFailover(patchPrompt, {
+    includeRules: true,
+    role: 'developer',
+  });
+  if (!aiRes.ok) {
+    return res.status(502).json({ ok: false, messageBn: 'কোনো AI থেকে উত্তর পাওয়া যায়নি।' });
+  }
+  const fenced = String(aiRes.text || '').match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : String(aiRes.text || '').trim();
+  const s = candidate.indexOf('{');
+  const e = candidate.lastIndexOf('}');
+  let patch = null;
+  try {
+    if (s >= 0 && e > s) patch = JSON.parse(candidate.slice(s, e + 1));
+  } catch (_) {}
+  if (!patch || !patch.find || typeof patch.replace !== 'string' || !content.includes(patch.find)) {
+    return res.status(422).json({
+      ok: false,
+      messageBn: `নিরাপত্তার জন্য ফাইল পরিবর্তন করা হয়নি (সঠিক লাইন খুঁজে পাওয়া যায়নি)। AI উত্তর: ${String(aiRes.text || '').slice(0, 300)}`,
+    });
+  }
+
+  const backupDir = pathMod.join(__dirname, '.ai-backups');
+  fsMod.mkdirSync(backupDir, { recursive: true });
+  fsMod.writeFileSync(pathMod.join(backupDir, `${pathMod.basename(targetFile)}.${Date.now()}.bak`), content, 'utf8');
+  fsMod.writeFileSync(absPath, content.replace(patch.find, patch.replace), 'utf8');
+
+  if (targetFile.endsWith('.js')) {
+    try {
+      execSync(`node --check "${targetFile}"`, { cwd: __dirname });
+    } catch (_) {
+      fsMod.writeFileSync(absPath, content, 'utf8');
+      return res.status(500).json({ ok: false, messageBn: 'সিনট্যাক্স এরর ধরা পড়ায় ফাইল অটোমেটিক আগের অবস্থায় ফিরিয়ে নেওয়া হয়েছে!' });
+    }
+  }
+
+  let deployed = false;
+  if (autoDeploy) {
+    try {
+      execSync('npx -y firebase-tools@14 deploy --only hosting --project bangla-book-bd --non-interactive', { cwd: __dirname });
+      deployed = true;
+    } catch (err) {
+      return res.status(500).json({ ok: false, messageBn: `ফাইল সেভ হয়েছে, কিন্তু ডিপ্লয় এরর: ${err.message}` });
+    }
+  }
+
+  res.json({
+    ok: true,
+    file: targetFile,
+    provider: aiRes.label || aiRes.provider,
+    deployed,
+    messageBn: `${patch.summaryBn || 'কোড আপডেট সম্পন্ন হয়েছে!'}${deployed ? ' ✅ এবং https://bangla-book-bd.web.app-এ লাইভ ডিপ্লয়ও সম্পন্ন হয়েছে!' : ' (ফাইল সেভ হয়েছে।)'}`,
   });
 });
 
