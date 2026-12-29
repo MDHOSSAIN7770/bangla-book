@@ -1264,8 +1264,8 @@
             <option value="Director">9. Director</option>
             <option value="Investor">10. Investor</option>
           </select>
-          <input type="tel" id="regWhatsapp" class="text-input" placeholder="WhatsApp / Mobile No (optional if Email given)" />
-          <input type="email" id="regEmail" class="text-input" placeholder="Email Address (optional if Mobile given)" />
+          <input type="tel" id="regWhatsapp" class="text-input" placeholder="WhatsApp / Mobile No (11-digit) *" required />
+          <input type="email" id="regEmail" class="text-input" placeholder="Email Address *" required />
           <button type="submit" class="btn btn-green">Sign Up & Sign In</button>
         </form>
       </div>
@@ -1665,10 +1665,10 @@
         <div class="login-col border-red-green">
           <h3 style="color:var(--bb-red);">Sign Up New Account</h3>
           <form id="signupFromLoginForm" class="login-form">
-            <label class="field-label">Name
+            <label class="field-label">Name *
               <input type="text" id="signupName" placeholder="Enter your full name" required />
             </label>
-            <label class="field-label">Select Level
+            <label class="field-label">Select Level *
               <select id="signupLevel" class="text-input" required>
                 <option value="User">1. User</option>
                 <option value="MEMBER">2. MEMBER</option>
@@ -1682,15 +1682,15 @@
                 <option value="Investor">10. Investor</option>
               </select>
             </label>
-            <label class="field-label">WhatsApp / Mobile No (Either Mobile or Email accepted)
-              <input type="tel" id="signupWhatsapp" placeholder="e.g. +8801XXXXXXXXX or 01XXXXXXXXX" />
+            <label class="field-label">WhatsApp / Mobile No (Required) *
+              <input type="tel" id="signupWhatsapp" placeholder="e.g. +8801XXXXXXXXX or 01XXXXXXXXX" required />
             </label>
-            <label class="field-label">Email Address (Either Email or Mobile accepted)
-              <input type="email" id="signupEmail" placeholder="Enter your email address" />
+            <label class="field-label">Email Address (Required) *
+              <input type="email" id="signupEmail" placeholder="Enter your email address" required />
             </label>
-            <label class="field-label">Create Password
+            <label class="field-label">Create Password *
               <div class="password-input-wrap">
-                <input type="password" id="signupPassword" placeholder="Create a secure password" required />
+                <input type="password" id="signupPassword" placeholder="Create a secure password (min 4 chars)" minlength="4" required />
                 <button type="button" class="eye-toggle-btn" onclick="togglePasswordVisibility('signupPassword', this)" title="Show / Hide Password">👁</button>
               </div>
             </label>
@@ -2273,6 +2273,6 @@
 
   <script src="bangla-typing.js"></script>
   <script src="drive.js"></script>
-  <script src="app.js?v=20261230h"></script>
+  <script src="app.js?v=20261230i"></script>
 </body>
 </html>

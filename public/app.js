@@ -242,11 +242,17 @@ async function handleDirectDriveWrite(url, options = {}) {
   // 1) Sign Up (POST /api/users/register)
   if (/^\/api\/users\/register/.test(url)) {
     const name = String(bodyObj.name || '').trim();
+    const roleLevel = String(bodyObj.roleLevel || '').trim();
     const email = String(bodyObj.email || '').trim().toLowerCase();
     const whatsapp = String(bodyObj.whatsapp || '').trim();
+    const password = String(bodyObj.password || '').trim();
     const mobile11 = normMobile11Client(whatsapp);
-    if (!name) return makeJsonResponse({ error: 'Full Name is required.' }, 400);
-    if (!email && !mobile11) return makeJsonResponse({ error: 'Enter a valid Email or 11-digit Mobile No.' }, 400);
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    if (!name) return makeJsonResponse({ error: 'All fields are mandatory: Full Name is required.' }, 400);
+    if (!roleLevel) return makeJsonResponse({ error: 'All fields are mandatory: Please select a Level.' }, 400);
+    if (!mobile11) return makeJsonResponse({ error: 'All fields are mandatory: Enter a valid 11-digit WhatsApp / Mobile No.' }, 400);
+    if (!emailValid) return makeJsonResponse({ error: 'All fields are mandatory: Enter a valid Email Address.' }, 400);
+    if (password.length < 4) return makeJsonResponse({ error: 'All fields are mandatory: Password must be at least 4 characters.' }, 400);
     if (email && raw.users.some((u) => String(u.email || '').toLowerCase() === email)) {
       return makeJsonResponse({ error: 'Email already registered. Please login.' }, 409);
     }
