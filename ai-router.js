@@ -109,14 +109,14 @@ const PROVIDERS = [
     },
   },
   {
-    name: 'openrouter-deepseek',
-    label: 'DeepSeek R1 (OpenRouter Free)',
+    name: 'openrouter-nemotron',
+    label: 'OpenRouter Free AI (Nemotron 550B)',
     enabled: () => Boolean(process.env.OPENROUTER_API_KEY),
     call(prompt, systemPrompt) {
       return callOpenAiCompatible({
         url: 'https://openrouter.ai/api/v1/chat/completions',
         apiKey: process.env.OPENROUTER_API_KEY,
-        model: process.env.OPENROUTER_DEEPSEEK_MODEL || 'deepseek/deepseek-r1:free',
+        model: process.env.OPENROUTER_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b:free',
         prompt,
         systemPrompt,
         extraHeaders: {
@@ -127,14 +127,14 @@ const PROVIDERS = [
     },
   },
   {
-    name: 'openrouter-llama',
-    label: 'Llama 3.3 70B (OpenRouter Free)',
+    name: 'openrouter-gemma',
+    label: 'OpenRouter Free AI (Gemma 4 31B)',
     enabled: () => Boolean(process.env.OPENROUTER_API_KEY),
     call(prompt, systemPrompt) {
       return callOpenAiCompatible({
         url: 'https://openrouter.ai/api/v1/chat/completions',
         apiKey: process.env.OPENROUTER_API_KEY,
-        model: process.env.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free',
+        model: process.env.OPENROUTER_GEMMA_MODEL || 'google/gemma-4-31b-it:free',
         prompt,
         systemPrompt,
         extraHeaders: {
@@ -145,14 +145,14 @@ const PROVIDERS = [
     },
   },
   {
-    name: 'openrouter-qwen',
-    label: 'Qwen 2.5 72B (OpenRouter Free)',
+    name: 'openrouter-glm',
+    label: 'OpenRouter Free AI (GLM 5.3)',
     enabled: () => Boolean(process.env.OPENROUTER_API_KEY),
     call(prompt, systemPrompt) {
       return callOpenAiCompatible({
         url: 'https://openrouter.ai/api/v1/chat/completions',
         apiKey: process.env.OPENROUTER_API_KEY,
-        model: process.env.OPENROUTER_QWEN_MODEL || 'qwen/qwen-2.5-72b-instruct:free',
+        model: process.env.OPENROUTER_GLM_MODEL || 'z-ai/glm-5.3:free',
         prompt,
         systemPrompt,
         extraHeaders: {
