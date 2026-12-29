@@ -163,6 +163,36 @@ function normMobile11Client(val) {
 
 function fileToDataUrlClient(file) {
   return new Promise((resolve) => {
+    // Auto-compress large images on client so ANY phone/camera photo uploads smoothly & fast!
+    if (file && file.type && file.type.startsWith('image/') && file.size > 350 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const maxDim = 1280;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              const ratio = Math.min(maxDim / width, maxDim / height);
+              width = Math.round(width * ratio);
+              height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', 0.8));
+          } catch (_) {
+            resolve(typeof reader.result === 'string' ? reader.result : '');
+          }
+        };
+        img.onerror = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        img.src = typeof reader.result === 'string' ? reader.result : '';
+      };
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
     reader.onerror = () => resolve('');
@@ -265,16 +295,17 @@ async function handleDirectDriveWrite(url, options = {}) {
       content = String(fd.get('content') || '').trim();
       personalOnly = fd.get('personalOnly') === 'true' || fd.get('personalOnly') === '1';
       const files = fd.getAll('files').filter((f) => f && f.size > 0);
-      for (let i = 0; i < Math.min(files.length, 4); i++) {
+      for (let i = 0; i < Math.min(files.length, 6); i++) {
         const f = files[i];
-        if (f.size <= 1.8 * 1024 * 1024) {
+        const maxBytes = f.type && f.type.startsWith('image/') ? 10 * 1024 * 1024 : 4 * 1024 * 1024;
+        if (f.size <= maxBytes) {
           const dataUrl = await fileToDataUrlClient(f);
           if (dataUrl) {
             media.push({
               id: `media-${Date.now()}-${i}`,
               originalName: f.name,
               category: f.type.startsWith('video/') ? 'video' : f.type.startsWith('audio/') ? 'audio' : f.type.startsWith('image/') ? 'image' : 'document',
-              mimeType: f.type,
+              mimeType: f.type.startsWith('image/') ? 'image/jpeg' : f.type,
               url: dataUrl,
             });
           }
@@ -416,6 +447,47 @@ async function handleDirectDriveWrite(url, options = {}) {
     return makeJsonResponse({ ok: true, request: reqItem, requests: raw.withdrawRequests.filter((w) => w.userId === active.id), balanceBdt: active.powerWallet.bdt, data: buildClientPayloadFromDrive(raw, active.id) }, 201);
   }
 
+  // 9) Edit / Delete Post (PUT/DELETE /api/posts/:id)
+  const postEditDelMatch = url.match(/^\/api\/posts\/([^/?]+)(\?|$)/);
+  if (postEditDelMatch && (options.method === 'PUT' || options.method === 'DELETE')) {
+    const pid = decodeURIComponent(postEditDelMatch[1]);
+    const idx = raw.posts.findIndex((p) => p.id === pid);
+    if (idx === -1) return makeJsonResponse({ error: 'Post not found' }, 404);
+    if (options.method === 'DELETE') {
+      raw.posts.splice(idx, 1);
+      await saveDirectToGoogleDrive(raw);
+      return makeJsonResponse({ ok: true, data: buildClientPayloadFromDrive(raw, active.id) });
+    }
+    const newText = bodyObj.__formData ? String(bodyObj.__formData.get('content') || '') : String(bodyObj.content || '');
+    if (newText.trim()) raw.posts[idx].content = newText.trim();
+    raw.posts[idx].editedAt = nowIso;
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ post: raw.posts[idx], data: buildClientPayloadFromDrive(raw, active.id) });
+  }
+
+  // 10) Add / Remove Friend (POST /api/network/:id/toggle)
+  const friendMatch = url.match(/^\/api\/network\/([^/?]+)\/(toggle|connect)/);
+  if (friendMatch) {
+    const fid = decodeURIComponent(friendMatch[1]);
+    active.connections = Array.isArray(active.connections) ? active.connections : [];
+    const exists = active.connections.indexOf(fid);
+    if (exists >= 0) active.connections.splice(exists, 1);
+    else active.connections.push(fid);
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ connected: exists < 0, data: buildClientPayloadFromDrive(raw, active.id) });
+  }
+
+  // 11) POWER Page Post (POST /api/power/posts)
+  if (/^\/api\/power\/posts(\?|$)/.test(url)) {
+    const text = bodyObj.__formData ? String(bodyObj.__formData.get('text') || '').trim() : String(bodyObj.text || '').trim();
+    const link = bodyObj.__formData ? String(bodyObj.__formData.get('link') || '').trim() : String(bodyObj.link || '').trim();
+    const pPost = { id: `power-${Date.now()}`, authorId: active.id, authorName: active.name, text, link, media: [], createdAt: nowIso };
+    raw.powerPosts.unshift(pPost);
+    raw.posts.unshift({ id: `post-pwr-${Date.now()}`, authorId: active.id, authorName: active.name, authorUsername: active.username || '', authorColor: '#006A4E', content: `${text}${link ? `\n${link}` : ''}`.trim(), media: [], likes: [], dislikes: [], shares: 0, comments: [], createdAt: nowIso, personalOnly: false, approvalStatus: 'approved', isPowerPost: true });
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, powerPost: pPost, data: buildClientPayloadFromDrive(raw, active.id) }, 201);
+  }
+
   return null;
 }
 
@@ -457,7 +529,7 @@ async function apiFetch(url, options = {}) {
         const raw = await loadDirectFromGoogleDrive();
         if (raw) return makeJsonResponse(buildClientPayloadFromDrive(raw, activeUserId));
       }
-    } else if (method === 'POST') {
+    } else if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
       const handled = await handleDirectDriveWrite(url, options);
       if (handled) return handled;
     }
