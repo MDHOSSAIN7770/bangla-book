@@ -488,6 +488,81 @@ async function handleDirectDriveWrite(url, options = {}) {
     return makeJsonResponse({ ok: true, powerPost: pPost, data: buildClientPayloadFromDrive(raw, active.id) }, 201);
   }
 
+  // 12) Admin Login (POST /api/admin/login)
+  if (/^\/api\/admin\/login(\?|$)/.test(url)) {
+    const email = String(bodyObj.email || '').trim().toLowerCase();
+    const pwd = String(bodyObj.password || '');
+    if (email !== 'mrahaman27@gmail.com' || pwd !== 'Z@rajshahi4512') {
+      return makeJsonResponse({ error: 'Invalid admin email or password.' }, 401);
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    return makeJsonResponse({
+      adminToken: 'drive-admin-master',
+      users: raw.users || [],
+      posts: raw.posts || [],
+      dailyReport: {
+        date: today,
+        totalUsersToday: (raw.users || []).length,
+        totalUsersAsOnToday: (raw.users || []).length,
+        newUsersToday: (raw.users || []).filter((u) => String(u.addedAt || '').slice(0, 10) === today).length,
+        newlyPostedToday: (raw.posts || []).filter((p) => String(p.createdAt || '').slice(0, 10) === today).length,
+      },
+      reviewQueue: raw.adminReviewQueue || [],
+      paymentLedger: raw.paymentLedger || [],
+      redemptionHistory: raw.redemptionHistory || [],
+      botQueue: raw.botQueue || [],
+      anwarSchedule: raw.anwarSchedule || [],
+      promoCampaigns: raw.promoCampaigns || [],
+      withdrawals: raw.withdrawRequests || [],
+    });
+  }
+
+  // 13) Admin Approve Payment (POST /api/admin/payment-urls/approve)
+  if (/^\/api\/admin\/payment-urls\/approve/.test(url)) {
+    const user = raw.users.find((u) => u.id === bodyObj.userId);
+    if (!user) return makeJsonResponse({ error: 'User not found.' }, 404);
+    const totalBdt = Number(
+      (
+        Number(bodyObj.likes || 0) * 0.01 +
+        Number(bodyObj.comments || 0) * 0.01 +
+        Number(bodyObj.shares || 0) * 0.01 +
+        Number(bodyObj.members || 0) * 5 +
+        Number(bodyObj.reels || 0) * 10 +
+        Number(bodyObj.contentPosts || 0) * 10 +
+        Number(bodyObj.banglaContent || 0) * 3 +
+        Number(bodyObj.pictures || 0) * 5 +
+        Number(bodyObj.affiliateCommission || 0) * 1000 +
+        Number(bodyObj.groupMaking || 0) * 250 +
+        Number(bodyObj.courseComplete || 0) * 1000 +
+        Number(bodyObj.trainingComplete || 0) * 1000 +
+        Number(bodyObj.teachingContent || 0) * 350 +
+        Number(bodyObj.engMedContent || 0) * 500
+      ).toFixed(2)
+    );
+    user.powerWallet = user.powerWallet || { bdt: 0, usd: 0, points: 0 };
+    user.powerWallet.bdt = Number(((user.powerWallet.bdt || 0) + totalBdt).toFixed(2));
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, totalBdt, users: raw.users, posts: raw.posts, data: buildClientPayloadFromDrive(raw, active.id) });
+  }
+
+  // 14) Admin Withdrawal Decision (POST /api/admin/withdrawals/:id/decision)
+  const wdDecMatch = url.match(/^\/api\/admin\/withdrawals\/([^/?]+)\/decision/);
+  if (wdDecMatch) {
+    const wid = decodeURIComponent(wdDecMatch[1]);
+    const item = (raw.withdrawRequests || []).find((w) => w.id === wid);
+    if (!item) return makeJsonResponse({ error: 'Withdrawal not found.' }, 404);
+    item.status = bodyObj.decision === 'paid' ? 'paid' : 'rejected';
+    if (item.status === 'rejected') {
+      const u = raw.users.find((x) => x.id === item.userId);
+      if (u) {
+        u.powerWallet = u.powerWallet || { bdt: 0, usd: 0, points: 0 };
+        u.powerWallet.bdt = Number(((u.powerWallet.bdt || 0) + Number(item.amountBdt || 0)).toFixed(2));
+      }
+    }
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, withdrawals: raw.withdrawRequests || [] });
+  }
+
   return null;
 }
 
@@ -528,6 +603,35 @@ async function apiFetch(url, options = {}) {
       if (/^\/api\/data/.test(url)) {
         const raw = await loadDirectFromGoogleDrive();
         if (raw) return makeJsonResponse(buildClientPayloadFromDrive(raw, activeUserId));
+      }
+      if (/^\/api\/admin\/users/.test(url)) {
+        const raw = await loadDirectFromGoogleDrive();
+        const today = new Date().toISOString().slice(0, 10);
+        return makeJsonResponse({
+          users: (raw && raw.users) || [],
+          posts: (raw && raw.posts) || [],
+          dailyReport: {
+            date: today,
+            totalUsersToday: ((raw && raw.users) || []).length,
+            totalUsersAsOnToday: ((raw && raw.users) || []).length,
+            newUsersToday: ((raw && raw.users) || []).filter((u) => String(u.addedAt || '').slice(0, 10) === today).length,
+            newlyPostedToday: ((raw && raw.posts) || []).filter((p) => String(p.createdAt || '').slice(0, 10) === today).length,
+          },
+          reviewQueue: (raw && raw.adminReviewQueue) || [],
+          paymentLedger: (raw && raw.paymentLedger) || [],
+          redemptionHistory: (raw && raw.redemptionHistory) || [],
+          botQueue: (raw && raw.botQueue) || [],
+          anwarSchedule: (raw && raw.anwarSchedule) || [],
+          promoCampaigns: (raw && raw.promoCampaigns) || [],
+        });
+      }
+      if (/^\/api\/admin\/withdrawals/.test(url)) {
+        const raw = await loadDirectFromGoogleDrive();
+        return makeJsonResponse({ withdrawals: (raw && raw.withdrawRequests) || [] });
+      }
+      if (/^\/api\/admin\/bot\/learned-qa/.test(url)) {
+        const raw = await loadDirectFromGoogleDrive();
+        return makeJsonResponse({ learnedQa: (raw && raw.botLearnedQa) || [] });
       }
     } else if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
       const handled = await handleDirectDriveWrite(url, options);
@@ -3453,7 +3557,7 @@ function logoutAdmin() {
 }
 
 async function loadAdminUsers() {
-  const res = await fetch('/api/admin/users', {
+  const res = await apiFetch('/api/admin/users', {
     headers: { 'x-admin-token': adminToken },
   });
   if (!res.ok) return false;
@@ -5572,7 +5676,7 @@ document.addEventListener('DOMContentLoaded', () => {
       e.preventDefault();
       const errEl = document.getElementById('adminErrorMsg');
       errEl.textContent = '';
-      const res = await fetch('/api/admin/login', {
+      const res = await apiFetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
