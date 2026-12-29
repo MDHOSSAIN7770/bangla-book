@@ -497,6 +497,7 @@ async function handleDirectDriveWrite(url, options = {}) {
     }
     const today = new Date().toISOString().slice(0, 10);
     return makeJsonResponse({
+      token: 'drive-admin-master',
       adminToken: 'drive-admin-master',
       users: raw.users || [],
       posts: raw.posts || [],
@@ -5689,7 +5690,7 @@ document.addEventListener('DOMContentLoaded', () => {
         errEl.textContent = json.error || 'Invalid admin credentials.';
         return;
       }
-      adminToken = json.token;
+      adminToken = json.token || json.adminToken;
       localStorage.setItem('bb_admin_token', adminToken);
       adminOverview = {
         dailyReport: json.dailyReport || adminOverview.dailyReport || null,
