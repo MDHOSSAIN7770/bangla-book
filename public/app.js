@@ -1794,7 +1794,7 @@ async function submitPowerAdminPost(e) {
     if (json.data) appData = json.data;
     renderPowerOfficialPosts();
     renderCommonFeed();
-    showToast('⚡ Published directly to POWER & FEED (365-day retention)!');
+    showToast('⚡ Published to POWER & FEED (POWER post stays permanently — never removed)!');
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '⚡ Publish to POWER & FEED'; }
   }
