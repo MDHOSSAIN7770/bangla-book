@@ -5636,6 +5636,48 @@ document.addEventListener('DOMContentLoaded', () => {
   updateBanglaTypingUI();
   setInterval(pingPresence, 15000);
 
+  // Real-time auto-live sync (every 25s + instant on tab focus) without interrupting typing
+  let __rtSyncBusy = false;
+  let __rtLastSig = '';
+  const runRealTimeAutoSync = async () => {
+    if (__rtSyncBusy || document.hidden) return;
+    const ae = document.activeElement;
+    if (ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && ae.type !== 'checkbox' && ae.type !== 'radio'))) {
+      return;
+    }
+    __rtSyncBusy = true;
+    try {
+      const res = await apiFetch('/api/data');
+      if (!res || !res.ok) return;
+      const json = await res.json();
+      const d = json && (json.data || json);
+      if (!d || !Array.isArray(d.posts)) return;
+      const sig = [
+        d.posts.length,
+        (d.posts[0] && d.posts[0].id) || '',
+        Array.isArray(d.powerPosts) ? d.powerPosts.length : 0,
+        Array.isArray(d.users) ? d.users.length : 0,
+        Array.isArray(d.notifications) ? d.notifications.length : 0,
+        d.profile && d.profile.powerWallet ? `${d.profile.powerWallet.bdt}:${d.profile.powerWallet.points}` : '',
+      ].join('|');
+      if (__rtLastSig && sig === __rtLastSig) return;
+      __rtLastSig = sig;
+      if (typeof applyData === 'function') {
+        applyData(d);
+      } else if (typeof state !== 'undefined') {
+        state = d;
+        if (typeof renderAll === 'function') renderAll();
+      }
+    } catch (_) {
+    } finally {
+      __rtSyncBusy = false;
+    }
+  };
+  setInterval(runRealTimeAutoSync, 25000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) runRealTimeAutoSync();
+  });
+
   const postTa = document.getElementById('postContent');
   if (postTa) {
     postTa.addEventListener('keydown', (e) => window.banglaTyping.handleBanglaPhoneticKeydown(e));
