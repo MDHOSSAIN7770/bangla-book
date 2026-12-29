@@ -1761,6 +1761,7 @@
             <div class="filter-pills">
               <button type="button" class="pill active" id="adminTabUsers" onclick="switchAdminTab('users')">All Users (<span id="adminUsersCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabNewUsers" onclick="switchAdminTab('newusers')">🆕 New Users (<span id="adminNewUsersCount">0</span>)</button>
+              <button type="button" class="pill" id="adminTabRegData" onclick="switchAdminTab('regdata')">📋 Registration Data (<span id="adminRegDataCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabPosts" onclick="switchAdminTab('posts')">All Posts (<span id="adminPostsCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabPayment" onclick="switchAdminTab('payment')">💰 PAYMENT URLS (<span id="adminPendingPostsCount">0</span>)</button>
               <button type="button" class="pill" id="adminTabAi" onclick="switchAdminTab('ai')">🤖 ANWAR AI Review (<span id="adminAiCount">0</span>)</button>
@@ -1844,6 +1845,44 @@
 
           <div id="adminUsersList" class="friend-directory-list"></div>
           <div id="adminNewUsersList" class="friend-directory-list hidden"></div>
+          <div id="adminRegDataSection" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="storage-option-box border-green-red" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <div>
+                <h4 style="color:var(--bb-green);margin:0;">📋 All User Registration Form Data</h4>
+                <p class="small muted" style="margin:4px 0 0 0;">Complete record of every registered user one by one (safe view — passwords shown as Set/Not Set).</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <input type="text" id="adminRegDataSearch" class="text-input" placeholder="Search name, email, mobile, ID..." oninput="renderAdminRegistrationData()" style="width:220px;padding:6px 10px;font-size:0.84rem;" />
+                <button type="button" class="btn btn-green small" onclick="downloadRegisteredUsersCsv()">⬇️ Download CSV</button>
+              </div>
+            </div>
+            <div id="adminRegDataStats" class="small muted" style="font-weight:600;"></div>
+            <div style="overflow-x:auto;border:1.5px solid var(--bb-green);border-radius:10px;background:#ffffff;">
+              <table id="adminRegDataTable" style="width:100%;border-collapse:collapse;font-size:0.8rem;min-width:1100px;">
+                <thead style="background:var(--bb-green);color:#ffffff;text-align:left;">
+                  <tr>
+                    <th style="padding:8px 10px;">#</th>
+                    <th style="padding:8px 10px;">User ID</th>
+                    <th style="padding:8px 10px;">Full Name</th>
+                    <th style="padding:8px 10px;">Username</th>
+                    <th style="padding:8px 10px;">Level</th>
+                    <th style="padding:8px 10px;">WhatsApp / Mobile</th>
+                    <th style="padding:8px 10px;">Email</th>
+                    <th style="padding:8px 10px;">Location</th>
+                    <th style="padding:8px 10px;">Headline</th>
+                    <th style="padding:8px 10px;">Status</th>
+                    <th style="padding:8px 10px;">Joined</th>
+                    <th style="padding:8px 10px;">Last Login</th>
+                    <th style="padding:8px 10px;">BDT</th>
+                    <th style="padding:8px 10px;">Pts</th>
+                    <th style="padding:8px 10px;">Friends</th>
+                    <th style="padding:8px 10px;">Password</th>
+                  </tr>
+                </thead>
+                <tbody id="adminRegDataTbody"></tbody>
+              </table>
+            </div>
+          </div>
           <div id="adminPostsList" class="friend-directory-list hidden"></div>
           <div id="adminPaymentSection" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
             <div class="storage-option-box border-green-red">
@@ -2234,6 +2273,6 @@
 
   <script src="bangla-typing.js"></script>
   <script src="drive.js"></script>
-  <script src="app.js?v=20261230g"></script>
+  <script src="app.js?v=20261230h"></script>
 </body>
 </html>

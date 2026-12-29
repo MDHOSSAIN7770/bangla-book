@@ -3650,6 +3650,8 @@ function switchAdminTab(tab) {
   document.getElementById('adminTabUsers').classList.toggle('active', tab === 'users');
   const newUsersTabBtn = document.getElementById('adminTabNewUsers');
   if (newUsersTabBtn) newUsersTabBtn.classList.toggle('active', tab === 'newusers');
+  const regDataTabBtn = document.getElementById('adminTabRegData');
+  if (regDataTabBtn) regDataTabBtn.classList.toggle('active', tab === 'regdata');
   document.getElementById('adminTabPosts').classList.toggle('active', tab === 'posts');
   document.getElementById('adminTabPayment').classList.toggle('active', tab === 'payment');
   document.getElementById('adminTabAi').classList.toggle('active', tab === 'ai');
@@ -3668,6 +3670,8 @@ function switchAdminTab(tab) {
   document.getElementById('adminUsersList').classList.toggle('hidden', tab !== 'users');
   const newUsersListEl = document.getElementById('adminNewUsersList');
   if (newUsersListEl) newUsersListEl.classList.toggle('hidden', tab !== 'newusers');
+  const regDataSectionEl = document.getElementById('adminRegDataSection');
+  if (regDataSectionEl) regDataSectionEl.classList.toggle('hidden', tab !== 'regdata');
   document.getElementById('adminPostsList').classList.toggle('hidden', tab !== 'posts');
   document.getElementById('adminPaymentSection').classList.toggle('hidden', tab !== 'payment');
   document.getElementById('adminAiList').classList.toggle('hidden', tab !== 'ai');
@@ -3686,7 +3690,166 @@ function switchAdminTab(tab) {
   if (tab === 'notify') populateAdminNotifyUsers();
   if (tab === 'aitrain') loadAdminAiTraining();
   if (tab === 'withdraw') loadAdminWithdrawals();
+  if (tab === 'regdata') renderAdminRegistrationData();
   renderAdminDashboard();
+}
+
+function getAdminRegisteredUsersList() {
+  if (typeof adminOverview !== 'undefined' && adminOverview && Array.isArray(adminOverview.users) && adminOverview.users.length) {
+    return adminOverview.users;
+  }
+  if (typeof state !== 'undefined' && state && Array.isArray(state.users)) {
+    return state.users;
+  }
+  return [];
+}
+
+function renderAdminRegistrationData() {
+  const tbody = document.getElementById('adminRegDataTbody');
+  const countBadge = document.getElementById('adminRegDataCount');
+  const statsEl = document.getElementById('adminRegDataStats');
+  const allUsers = getAdminRegisteredUsersList();
+  if (countBadge) countBadge.textContent = String(allUsers.length);
+  if (!tbody) return;
+
+  const q = String((document.getElementById('adminRegDataSearch') && document.getElementById('adminRegDataSearch').value) || '')
+    .trim()
+    .toLowerCase();
+
+  const filtered = allUsers.filter((u) => {
+    if (!q) return true;
+    const hay = [
+      u.id,
+      u.name,
+      u.username,
+      u.email,
+      u.whatsapp,
+      u.level,
+      u.roleLevel,
+      u.location,
+      u.headline,
+      u.status,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (statsEl) {
+    statsEl.textContent = `Showing ${filtered.length} of ${allUsers.length} registered user(s)`;
+  }
+
+  tbody.innerHTML = filtered.length
+    ? filtered
+        .map((u, idx) => {
+          const w = u.powerWallet || {};
+          const friendsCount = Array.isArray(u.connections) ? u.connections.length : 0;
+          const hasPass = u.password || u.hasPassword ? 'Yes' : 'No';
+          const bg = idx % 2 === 0 ? '#ffffff' : '#F8FAFC';
+          return `
+            <tr style="background:${bg};border-bottom:1px solid #E2E8F0;">
+              <td style="padding:7px 10px;font-weight:700;">${idx + 1}</td>
+              <td style="padding:7px 10px;font-family:monospace;">${escapeHtml(u.id || '')}</td>
+              <td style="padding:7px 10px;font-weight:700;color:var(--bb-green);">${escapeHtml(u.name || '')}</td>
+              <td style="padding:7px 10px;">${escapeHtml(u.username || '')}</td>
+              <td style="padding:7px 10px;">${escapeHtml(u.level || u.roleLevel || 'User')}</td>
+              <td style="padding:7px 10px;">${escapeHtml(u.whatsapp || '')}</td>
+              <td style="padding:7px 10px;">${escapeHtml(u.email || '')}</td>
+              <td style="padding:7px 10px;">${escapeHtml(u.location || '')}</td>
+              <td style="padding:7px 10px;">${escapeHtml(u.headline || '')}</td>
+              <td style="padding:7px 10px;font-weight:600;color:${u.status === 'banned' || u.status === 'blocked' ? '#DC2626' : '#059669'};">${escapeHtml(u.status || 'active')}</td>
+              <td style="padding:7px 10px;">${escapeHtml(u.joined || '')}</td>
+              <td style="padding:7px 10px;">${escapeHtml(u.lastLoginAt ? String(u.lastLoginAt).slice(0, 19).replace('T', ' ') : '')}</td>
+              <td style="padding:7px 10px;font-weight:700;">৳${Number(w.bdt || 0).toFixed(2)}</td>
+              <td style="padding:7px 10px;">${Number(w.points || 0)}</td>
+              <td style="padding:7px 10px;">${friendsCount}</td>
+              <td style="padding:7px 10px;">${hasPass}</td>
+            </tr>`;
+        })
+        .join('')
+    : '<tr><td colspan="16" style="padding:18px;text-align:center;color:#64748B;">No matching registered users found.</td></tr>';
+}
+
+function downloadRegisteredUsersCsv() {
+  const users = getAdminRegisteredUsersList();
+  if (!users.length) {
+    showToast('No registered users found to export.');
+    return;
+  }
+  const csvCell = (val) => {
+    const s = String(val === undefined || val === null ? '' : val).replace(/"/g, '""');
+    return `"${s}"`;
+  };
+  const headers = [
+    'SL',
+    'User ID',
+    'Full Name',
+    'Username',
+    'Level',
+    'WhatsApp / Mobile',
+    'Email',
+    'Location',
+    'Headline',
+    'Bio',
+    'Status',
+    'Joined',
+    'Last Login',
+    'Wallet BDT',
+    'Wallet USD',
+    'Points',
+    'Friends Count',
+    'Facebook',
+    'Instagram',
+    'Telegram',
+    'X Handle',
+    'Password Set',
+  ];
+  const rows = [headers.map(csvCell).join(',')];
+  users.forEach((u, idx) => {
+    const w = u.powerWallet || {};
+    rows.push(
+      [
+        idx + 1,
+        u.id || '',
+        u.name || '',
+        u.username || '',
+        u.level || u.roleLevel || 'User',
+        u.whatsapp || '',
+        u.email || '',
+        u.location || '',
+        u.headline || '',
+        u.bio || '',
+        u.status || 'active',
+        u.joined || '',
+        u.lastLoginAt || '',
+        Number(w.bdt || 0).toFixed(2),
+        Number(w.usd || 0).toFixed(2),
+        Number(w.points || 0),
+        Array.isArray(u.connections) ? u.connections.length : 0,
+        u.facebookHandle || '',
+        u.instagramHandle || '',
+        u.telegram || '',
+        u.xHandle || '',
+        u.password || u.hasPassword ? 'Yes' : 'No',
+      ]
+        .map(csvCell)
+        .join(',')
+    );
+  });
+  // Add UTF-8 BOM so Bangla text renders properly in Microsoft Excel
+  const csvContent = '\uFEFF' + rows.join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `BANGLA-BOOK-registered-users-${stamp}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast(`⬇️ Exported ${users.length} registered users to CSV!`);
 }
 
 async function loadAdminAiTraining() {
@@ -4522,6 +4685,9 @@ function renderAdminDashboard() {
     .sort((a, b) => getJoinTs(b) - getJoinTs(a));
   const newUsersCountEl = document.getElementById('adminNewUsersCount');
   if (newUsersCountEl) newUsersCountEl.textContent = newUsersSorted.length;
+  const regDataCountEl = document.getElementById('adminRegDataCount');
+  if (regDataCountEl) regDataCountEl.textContent = users.length;
+  if (adminActiveTab === 'regdata') renderAdminRegistrationData();
   document.getElementById('adminPostsCount').textContent = posts.length;
   const pendingPostsCountEl = document.getElementById('adminPendingPostsCount');
   if (pendingPostsCountEl) pendingPostsCountEl.textContent = pendingPosts.length;
