@@ -113,8 +113,9 @@ function buildClientPayloadFromDrive(raw, uid) {
       connected: Array.isArray(active.connections) && active.connections.includes(u.id),
       isOnline: false,
     }));
+  const isAdminUser = String(active.email || '').toLowerCase() === 'mrahaman27@gmail.com';
   return {
-    profile: { ...active, dailyPostLimit: 11, postsToday: 0, levelLabel: active.roleLevel || 'User' },
+    profile: { ...active, dailyPostLimit: isAdminUser ? 999999 : 3, postsToday: 0, levelLabel: active.roleLevel || 'User' },
     users,
     posts: visiblePosts,
     network,
@@ -308,8 +309,27 @@ async function handleDirectDriveWrite(url, options = {}) {
     });
   }
 
+  const DAILY_LIMIT_MSG = 'YOUR LIMITE IS FINISHED FOR TODAY';
+  const isDriveAdmin = String(active.email || '').toLowerCase() === 'mrahaman27@gmail.com';
+  const todayBucket = new Date().toISOString().slice(0, 10);
+  const checkDriveDailyLimit = (key, maxCount) => {
+    if (isDriveAdmin) return true;
+    active.dailyActionCounts = active.dailyActionCounts || {};
+    const cur = (active.dailyActionCounts[todayBucket] && Number(active.dailyActionCounts[todayBucket][key] || 0)) || 0;
+    return cur < maxCount;
+  };
+  const bumpDriveDailyLimit = (key) => {
+    active.dailyActionCounts = active.dailyActionCounts || {};
+    const prev = active.dailyActionCounts[todayBucket] || {};
+    active.dailyActionCounts = { [todayBucket]: { ...prev, [key]: Number(prev[key] || 0) + 1 } };
+  };
+
   // 3) Create Post (POST /api/posts)
   if (/^\/api\/posts(\?|$)/.test(url)) {
+    if (!checkDriveDailyLimit('totalPosts', 3)) {
+      return makeJsonResponse({ error: DAILY_LIMIT_MSG }, 429);
+    }
+    bumpDriveDailyLimit('totalPosts');
     let content = '';
     let personalOnly = false;
     const media = [];
@@ -375,6 +395,10 @@ async function handleDirectDriveWrite(url, options = {}) {
       return makeJsonResponse({ error: 'Strict Rule: Like or Dislike allowed only ONCE per post.' }, 409);
     }
     if (act === 'like') {
+      if (!checkDriveDailyLimit('like', 10)) {
+        return makeJsonResponse({ error: DAILY_LIMIT_MSG }, 429);
+      }
+      bumpDriveDailyLimit('like');
       post.likes.push(active.id);
       if (post.authorId !== active.id) {
         active.powerWallet = active.powerWallet || { bdt: 0, usd: 0, points: 0 };
@@ -395,6 +419,10 @@ async function handleDirectDriveWrite(url, options = {}) {
     if (!post) return makeJsonResponse({ error: 'Post not found' }, 404);
     const text = String(bodyObj.text || '').trim();
     if (!text) return makeJsonResponse({ error: 'Comment cannot be empty' }, 400);
+    if (!checkDriveDailyLimit('comment', 10)) {
+      return makeJsonResponse({ error: DAILY_LIMIT_MSG }, 429);
+    }
+    bumpDriveDailyLimit('comment');
     const comment = { id: `c-${Date.now()}`, authorId: active.id, authorName: active.name, text, createdAt: nowIso };
     post.comments = Array.isArray(post.comments) ? post.comments : [];
     post.comments.push(comment);
@@ -412,6 +440,10 @@ async function handleDirectDriveWrite(url, options = {}) {
     const pid = decodeURIComponent(shareMatch[1]);
     const post = raw.posts.find((p) => p.id === pid);
     if (!post) return makeJsonResponse({ error: 'Post not found' }, 404);
+    if (!checkDriveDailyLimit('share', 10)) {
+      return makeJsonResponse({ error: DAILY_LIMIT_MSG }, 429);
+    }
+    bumpDriveDailyLimit('share');
     post.shares = Number(post.shares || 0) + 1;
     if (post.authorId !== active.id) {
       active.powerWallet = active.powerWallet || { bdt: 0, usd: 0, points: 0 };
@@ -495,7 +527,13 @@ async function handleDirectDriveWrite(url, options = {}) {
     active.connections = Array.isArray(active.connections) ? active.connections : [];
     const exists = active.connections.indexOf(fid);
     if (exists >= 0) active.connections.splice(exists, 1);
-    else active.connections.push(fid);
+    else {
+      if (!checkDriveDailyLimit('addFriend', 10)) {
+        return makeJsonResponse({ error: DAILY_LIMIT_MSG }, 429);
+      }
+      bumpDriveDailyLimit('addFriend');
+      active.connections.push(fid);
+    }
     await saveDirectToGoogleDrive(raw);
     return makeJsonResponse({ connected: exists < 0, data: buildClientPayloadFromDrive(raw, active.id) });
   }
