@@ -4044,8 +4044,8 @@ app.post('/api/withdraw/request', (req, res) => {
   if (cleanNum.length < 11) {
     return res.status(400).json({ error: 'Please enter a valid 11-digit bKash / Nagad / Rocket number.' });
   }
-  if (!Number.isFinite(amountBdt) || amountBdt < 10) {
-    return res.status(400).json({ error: 'Minimum withdrawal amount is 10 TK.' });
+  if (!Number.isFinite(amountBdt) || amountBdt < 100) {
+    return res.status(400).json({ error: 'Minimum withdrawal amount is 100 TK.' });
   }
   activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
   const bal = Number(activeUser.powerWallet.bdt || 0);
