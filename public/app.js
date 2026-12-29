@@ -438,7 +438,7 @@ async function handleDirectDriveWrite(url, options = {}) {
   if (/^\/api\/withdraw\/request/.test(url)) {
     const amountBdt = Number(bodyObj.amountBdt || 0);
     const bal = Number((active.powerWallet && active.powerWallet.bdt) || 0);
-    if (amountBdt < 10) return makeJsonResponse({ error: 'Minimum withdrawal is 10 TK.' }, 400);
+    if (amountBdt < 100) return makeJsonResponse({ error: 'Minimum withdrawal is 100 TK.' }, 400);
     if (amountBdt > bal) return makeJsonResponse({ error: `Insufficient balance (৳${bal.toFixed(2)}).` }, 400);
     active.powerWallet.bdt = Number((bal - amountBdt).toFixed(2));
     const reqItem = { id: `wd-${Date.now()}`, userId: active.id, userName: active.name, method: bodyObj.method, accountNumber: bodyObj.accountNumber, amountBdt, note: bodyObj.note || '', status: 'pending', createdAt: nowIso };
