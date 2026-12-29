@@ -45,11 +45,17 @@ let userPrefs = JSON.parse(localStorage.getItem('bb_prefs') || 'null') || {
 };
 feedFilter = userPrefs.defaultFilter || 'all';
 
+const API_ORIGIN =
+  /\.web\.app$|\.firebaseapp\.com$/i.test(window.location.hostname || '')
+    ? 'https://bangla-book.onrender.com'
+    : '';
+
 function apiFetch(url, options = {}) {
   const baseHeaders = { 'x-user-id': activeUserId };
   if (authToken) baseHeaders['x-auth-token'] = authToken;
   const headers = Object.assign(baseHeaders, options.headers || {});
-  return fetch(url, Object.assign({}, options, { headers }));
+  const targetUrl = /^https?:\/\//i.test(url) ? url : `${API_ORIGIN}${url}`;
+  return fetch(targetUrl, Object.assign({}, options, { headers }));
 }
 
 function togglePasswordVisibility(inputId, btn) {
