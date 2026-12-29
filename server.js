@@ -376,8 +376,53 @@ function normalizeRoleLevel(raw) {
   return found || 'User';
 }
 
+const DAILY_USER_LIMITS = {
+  like: 30,
+  comment: 30,
+  share: 30,
+  addFriend: 10,
+  reel: 3,
+  picture: 3,
+  contentPost: 5,
+};
+
+function isAdminAccount(user) {
+  return Boolean(user && String(user.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase());
+}
+
+function getDailyActionCount(user, actionKey) {
+  if (!user || !user.dailyActionCounts) return 0;
+  const today = new Date().toISOString().slice(0, 10);
+  const day = user.dailyActionCounts[today];
+  return day ? Number(day[actionKey] || 0) : 0;
+}
+
+function bumpDailyAction(user, actionKey) {
+  if (!user) return;
+  const today = new Date().toISOString().slice(0, 10);
+  user.dailyActionCounts = user.dailyActionCounts || {};
+  // Keep only today's bucket to keep JSON compact
+  const prev = user.dailyActionCounts[today] || {};
+  user.dailyActionCounts = { [today]: { ...prev, [actionKey]: Number(prev[actionKey] || 0) + 1 } };
+}
+
+function checkDailyActionLimit(user, actionKey, res, label) {
+  if (isAdminAccount(user)) return true; // Admin has NO limits
+  const limit = DAILY_USER_LIMITS[actionKey];
+  if (!limit) return true;
+  const used = getDailyActionCount(user, actionKey);
+  if (used >= limit) {
+    res.status(429).json({
+      error: `Daily limit reached: You can do ${limit} ${label} per day. Please try again tomorrow.`,
+    });
+    return false;
+  }
+  return true;
+}
+
 function getUserDailyPostLimit(user) {
-  return 999999; // Unlimited posting & sharing for all users and Admin (no restriction)
+  if (isAdminAccount(user)) return 999999; // Admin unlimited posting
+  return DAILY_USER_LIMITS.reel + DAILY_USER_LIMITS.picture + DAILY_USER_LIMITS.contentPost; // 11 total posts/day max
 }
 
 function getUserLevelLabel(levelOrRole) {
@@ -1773,13 +1818,11 @@ app.post('/api/posts', upload.array('files', 10), (req, res) => {
   if (!content && files.length === 0) {
     return res.status(400).json({ error: 'Please enter text or attach media/files to post.' });
   }
-  const dailyLimit = getUserDailyPostLimit(activeUser);
-  const postsToday = countUserPostsToday(data, activeUser.id);
-  if (postsToday >= dailyLimit) {
-    return res.status(429).json({
-      error: `Daily posting limit reached! Your level (${getUserLevelLabel(activeUser.level)}) allows ${dailyLimit} posts per day.`,
-    });
-  }
+  const hasVideo = files.some((f) => f.mimetype && f.mimetype.startsWith('video/'));
+  const hasImage = files.some((f) => f.mimetype && f.mimetype.startsWith('image/'));
+  const postLimitKey = hasVideo ? 'reel' : hasImage ? 'picture' : 'contentPost';
+  const postLimitLabel = hasVideo ? 'Reels / Videos' : hasImage ? 'Pictures' : 'Content Posts';
+  if (!checkDailyActionLimit(activeUser, postLimitKey, res, postLimitLabel)) return;
   if (!enforceAiModeration(data, activeUser, content, 'post', null, res)) return;
 
   let masterDriveMediaMeta = [];
@@ -1837,6 +1880,7 @@ app.post('/api/posts', upload.array('files', 10), (req, res) => {
   };
 
   data.posts.unshift(newPost);
+  bumpDailyAction(activeUser, postLimitKey);
   writeData(data, activeUser.id);
   res.status(201).json({ post: newPost, data: buildClientPayload(data, activeUser) });
 });
@@ -1857,8 +1901,10 @@ app.post('/api/posts/:id/like', (req, res) => {
       error: 'Strict Rule: You can click Like or Dislike only ONCE for lifetime on this post.',
     });
   }
+  if (!checkDailyActionLimit(activeUser, 'like', res, 'Likes')) return;
 
   post.likes.push(activeUser.id);
+  bumpDailyAction(activeUser, 'like');
 
   // Award +10 Points to the user who LIKES another user's content (NO points for liking own post)
   if (post.authorId !== activeUser.id) {
@@ -1902,6 +1948,7 @@ app.post('/api/posts/:id/comments', (req, res) => {
 
   const text = (req.body.text || '').trim();
   if (!text) return res.status(400).json({ error: 'Comment cannot be empty' });
+  if (!checkDailyActionLimit(activeUser, 'comment', res, 'Comments')) return;
   if (!enforceAiModeration(data, activeUser, text, 'comment', post.id, res)) return;
 
   const comment = {
@@ -1913,6 +1960,7 @@ app.post('/api/posts/:id/comments', (req, res) => {
   };
 
   post.comments.push(comment);
+  bumpDailyAction(activeUser, 'comment');
 
   // Award +10 Points to the user who COMMENTS on another user's content (NO points for own post)
   if (post.authorId !== activeUser.id) {
@@ -1930,8 +1978,10 @@ app.post('/api/posts/:id/share', (req, res) => {
   const activeUser = getActiveUser(req, data);
   const post = data.posts.find((p) => p.id === req.params.id);
   if (!post) return res.status(404).json({ error: 'Post not found' });
+  if (!checkDailyActionLimit(activeUser, 'share', res, 'Shares')) return;
 
   post.shares = (post.shares || 0) + 1;
+  bumpDailyAction(activeUser, 'share');
   if (post.authorId !== activeUser.id) {
     activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
     activeUser.powerWallet.points = Math.round((activeUser.powerWallet.points || 0) + POINTS_PER_ACTION.share);
@@ -2918,11 +2968,25 @@ function buildDynamicHashtags(title) {
   return Array.from(new Set([...baseTags, ...extra, ...titleWords])).join(' ');
 }
 
+function cleanMassbdExcerpt(raw) {
+  let s = stripHtmlAndEntities(raw || '');
+  // Remove ugly scraped dashboard / counter / widget noise shown in user's screenshot
+  if (/live\s*counter\s*dashboard|total\s*visitors|total\s*applied\s*for|total\s*distributed|massbd\s*new\s*portal|চলমান\s*পাতা|রিসেলার\s*ড্যাশবোর্ড|মোট\s*ব্যবহারকারী|ফাঁকা\s*জেলা\s*কোটা/i.test(s)) {
+    return '';
+  }
+  s = s
+    .replace(/Live\s*Counter\s*Dashboard[\s\S]*/i, '')
+    .replace(/Fast\s*Secure\s*Advanced\s*Buttons[\s\S]*/i, '')
+    .replace(/Email\s*:\s*massbd6666@gmail\.com/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (s.length > 360) s = s.slice(0, 357).trim() + '...';
+  return s;
+}
+
 function formatBotPostText(item) {
   const title = stripHtmlAndEntities(item.title || 'MASSBD Update');
-  let excerpt = stripHtmlAndEntities(item.excerpt || item.content || '');
-  if (excerpt.length > 360) excerpt = excerpt.slice(0, 357).trim() + '...';
-  const link = item.link || 'https://massbd.org';
+  const excerpt = cleanMassbdExcerpt(item.excerpt || item.content || '');
   const hashtags = buildDynamicHashtags(title);
 
   const lines = [`📢 ${title}`];
@@ -2958,12 +3022,19 @@ async function fetchMassbdItems(limit = 5) {
           const link = String(p.link || '').trim();
           const normUrl = link.toLowerCase();
           if (!title || !link || skipTitles.test(title) || seenUrls.has(normUrl)) continue;
+          const rawExcerpt = (p.excerpt && p.excerpt.rendered) || (p.content && p.content.rendered) || '';
+          const plainCheck = stripHtmlAndEntities(rawExcerpt);
+          // Skip scraped dashboard / counter / widget pages
+          if (/live\s*counter\s*dashboard|total\s*visitors|massbd\s*new\s*portal|চলমান\s*পাতা|রিসেলার\s*ড্যাশবোর্ড/i.test(`${title} ${plainCheck}`)) {
+            continue;
+          }
           seenUrls.add(normUrl);
           collected.push({
             sourceId: `wp-${p.id}`,
             title,
-            excerpt: (p.excerpt && p.excerpt.rendered) || (p.content && p.content.rendered) || '',
+            excerpt: rawExcerpt,
             link,
+            imageUrl: String(p.jetpack_featured_media_url || '').trim(),
             publishedAt: p.date || new Date().toISOString(),
           });
         }
@@ -3292,7 +3363,16 @@ app.post('/api/admin/bot/:id/approve', (req, res) => {
     authorColor: '#006A4E',
     authorAvatar: (adminUser && adminUser.avatar) || '',
     content: finalContent,
-    media: [],
+    media: [
+      {
+        id: `anwar-img-${Date.now()}`,
+        filename: 'power-banner.jpg',
+        originalName: 'MASSBD.jpg',
+        category: 'image',
+        mimeType: 'image/jpeg',
+        url: (item && item.imageUrl) || '/images/power-banner.jpg',
+      },
+    ],
     likes: 0,
     dislikes: 0,
     likedBy: [],
@@ -3462,9 +3542,14 @@ const ANWAR_DEFAULT_MESSAGES = [
   },
 ];
 
-function publishAnwarAiEntry(data, { text, type = 'sms', scheduleItem = null, trigger = 'scheduled' }) {
-  const cleanText = String(text || '').trim();
+function publishAnwarAiEntry(data, { text, type = 'sms', scheduleItem = null, trigger = 'scheduled', imageUrl = '' }) {
+  let cleanText = String(text || '').trim();
   if (!cleanText) return null;
+  // Strip any leftover Live Counter Dashboard / widget garbage text
+  cleanText = cleanText
+    .replace(/Live\s*Counter\s*Dashboard[\s\S]*?(?=📚|🔗|📞|#|\n\n|$)/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 
   const adminUser =
     data.users.find((u) => String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) ||
@@ -3490,7 +3575,16 @@ function publishAnwarAiEntry(data, { text, type = 'sms', scheduleItem = null, tr
     authorColor: '#1D4ED8',
     authorAvatar: (adminUser && adminUser.avatar) || '',
     content: finalContent,
-    media: [],
+    media: [
+      {
+        id: `anwar-img-${Date.now()}`,
+        filename: 'power-banner.jpg',
+        originalName: 'MASSBD.jpg',
+        category: 'image',
+        mimeType: 'image/jpeg',
+        url: imageUrl || '/images/power-banner.jpg',
+      },
+    ],
     likes: 0,
     dislikes: 0,
     likedBy: [],
