@@ -78,6 +78,9 @@ console.log('\nCommands:');
 console.log('  check   -> Syntax-check server.js, public/app.js, ai-router.js, ai-knowledge.js');
 console.log('  status  -> Show git status & latest commits');
 console.log('  sync    -> Reload live site stats & verify auto-trained Q&As');
+console.log('  auto <task>       -> AI edits the project file automatically (with backup + syntax check)');
+console.log('  autodeploy <task> -> AI edits + syntax-checks + deploys LIVE to bangla-book-bd.web.app!');
+console.log('  undo              -> Restore the last AI-edited file backup');
 console.log('  deploy  -> Deploy public/ to https://bangla-book-bd.web.app');
 console.log('  key <API_KEY> -> Instantly save & activate ANY Gemini/Groq/DeepSeek/OpenRouter key in .env');
 console.log('  exit    -> Quit');
@@ -111,6 +114,100 @@ function detectApiKeyVarName(rawKey) {
   if (/^sk-or-[A-Za-z0-9_-]{20,}$/.test(k)) return 'OPENROUTER_API_KEY';
   if (/^sk-[A-Za-z0-9_-]{20,}$/.test(k)) return 'DEEPSEEK_API_KEY';
   return '';
+}
+
+const BACKUP_DIR = path.join(__dirname, '.ai-backups');
+let lastBackup = null;
+
+function extractJsonObject(text) {
+  const s = String(text || '').trim();
+  const fenced = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : s;
+  const start = candidate.indexOf('{');
+  const end = candidate.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    return JSON.parse(candidate.slice(start, end + 1));
+  } catch (_) {
+    return null;
+  }
+}
+
+async function runAutoEditTask(taskText, autoDeploy = false) {
+  const allowedFiles = ['public/index.html', 'public/app.js', 'public/styles.css', 'server.js', 'BANGLA-BOOK-AI-RULES.md'];
+  const lower = taskText.toLowerCase();
+  const targetFile =
+    lower.includes('server') ? 'server.js'
+      : lower.includes('css') || lower.includes('color') || lower.includes('style') ? 'public/styles.css'
+      : lower.includes('rule') ? 'BANGLA-BOOK-AI-RULES.md'
+      : lower.includes('html') || lower.includes('button') || lower.includes('text') || lower.includes('page') ? 'public/index.html'
+      : 'public/app.js';
+
+  const absPath = path.join(__dirname, targetFile);
+  if (!allowedFiles.includes(targetFile) || !fs.existsSync(absPath)) {
+    console.log('ERROR: Target file not found:', targetFile, '\n');
+    return;
+  }
+  const content = fs.readFileSync(absPath, 'utf8');
+  // Send focused excerpt so free AI models stay fast and accurate
+  const preview = content.length > 24000 ? content.slice(0, 24000) : content;
+  const patchPrompt = [
+    `You are editing the file: ${targetFile}`,
+    `User task: ${taskText}`,
+    `Return ONLY a single valid JSON object with keys: "file", "find", "replace", "summary".`,
+    `- "find" MUST match exact existing text inside the file (keep it short & unique).`,
+    `- "replace" is the new replacement text.`,
+    `- Do NOT add commentary outside the JSON.`,
+    `FILE CONTENT (first ${preview.length} chars):`,
+    preview,
+  ].join('\n');
+
+  console.log(`\n[AUTO] Asking AI to prepare patch for ${targetFile}...`);
+  const res = await generateWithFailover(patchPrompt, {
+    systemPrompt: buildLiveSystemPrompt(),
+    includeRules: false,
+  });
+  if (!res.ok) {
+    console.log('[AUTO] AI failed to generate a patch.\n');
+    return;
+  }
+  const patch = extractJsonObject(res.text);
+  if (!patch || !patch.find || typeof patch.replace !== 'string') {
+    console.log(`[AUTO] AI (${res.label || res.provider}) could not return a safe JSON patch. Raw reply:\n${res.text.slice(0, 600)}\n`);
+    return;
+  }
+  if (!content.includes(patch.find)) {
+    console.log(`[AUTO] Safety stop: exact target snippet not found in ${targetFile}. No changes made.\n`);
+    return;
+  }
+
+  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  const backupFile = path.join(BACKUP_DIR, `${path.basename(targetFile)}.${Date.now()}.bak`);
+  fs.writeFileSync(backupFile, content, 'utf8');
+  lastBackup = { targetFile, absPath, backupFile };
+
+  const updated = content.replace(patch.find, patch.replace);
+  fs.writeFileSync(absPath, updated, 'utf8');
+  console.log(`[AUTO] Saved edit to ${targetFile}: ${patch.summary || 'Patch applied'}`);
+
+  if (targetFile.endsWith('.js')) {
+    try {
+      execSync(`node --check "${targetFile}"`, { stdio: 'inherit', cwd: __dirname });
+      console.log('[AUTO] Syntax check PASSED!');
+    } catch (_) {
+      fs.writeFileSync(absPath, content, 'utf8');
+      console.log('[AUTO] Syntax check FAILED -> automatically rolled back from backup!\n');
+      return;
+    }
+  }
+
+  if (autoDeploy) {
+    console.log('[AUTO] Deploying LIVE to https://bangla-book-bd.web.app ...');
+    execSync('npx -y firebase-tools@14 deploy --only hosting --project bangla-book-bd --non-interactive', { stdio: 'inherit', cwd: __dirname });
+    console.log('[AUTO] LIVE DEPLOY COMPLETE!\n');
+  } else {
+    console.log('[AUTO] Done! Type "deploy" to push live or "undo" to revert.\n');
+  }
 }
 
 rl.on('line', async (rawInput) => {
@@ -147,6 +244,27 @@ rl.on('line', async (rawInput) => {
       return;
     }
 
+    if (input === 'undo') {
+      if (lastBackup && fs.existsSync(lastBackup.backupFile)) {
+        fs.copyFileSync(lastBackup.backupFile, lastBackup.absPath);
+        console.log(`RESTORED ${lastBackup.targetFile} from backup!\n`);
+        lastBackup = null;
+      } else {
+        console.log('No backup available to undo.\n');
+      }
+      rl.prompt();
+      return;
+    }
+    if (input.toLowerCase().startsWith('autodeploy ')) {
+      await runAutoEditTask(input.slice(11).trim(), true);
+      rl.prompt();
+      return;
+    }
+    if (input.toLowerCase().startsWith('auto ')) {
+      await runAutoEditTask(input.slice(5).trim(), false);
+      rl.prompt();
+      return;
+    }
     if (input === 'check') {
       execSync('node --check server.js && node --check public/app.js && node --check ai-router.js && node --check ai-knowledge.js', { stdio: 'inherit', cwd: __dirname });
       console.log('OK: All syntax checks passed!\n');
