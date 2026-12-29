@@ -477,8 +477,8 @@ async function handleDirectDriveWrite(url, options = {}) {
     return makeJsonResponse({ connected: exists < 0, data: buildClientPayloadFromDrive(raw, active.id) });
   }
 
-  // 11) POWER Page Post (POST /api/power/posts)
-  if (/^\/api\/power\/posts(\?|$)/.test(url)) {
+  // 11) POWER Page Post (POST /api/power/posts or /api/admin/power-posts)
+  if (/^\/api\/(power|admin\/power-posts)(\/posts)?(\?|$)/.test(url)) {
     const text = bodyObj.__formData ? String(bodyObj.__formData.get('text') || '').trim() : String(bodyObj.text || '').trim();
     const link = bodyObj.__formData ? String(bodyObj.__formData.get('link') || '').trim() : String(bodyObj.link || '').trim();
     const pPost = { id: `power-${Date.now()}`, authorId: active.id, authorName: active.name, text, link, media: [], createdAt: nowIso };
@@ -1649,7 +1649,7 @@ async function submitPowerAdminPost(e) {
     if (adminToken) hdrs['x-admin-token'] = adminToken;
     if (activeUserId) hdrs['x-user-id'] = activeUserId;
     if (authToken) hdrs['x-auth-token'] = authToken;
-    const res = await fetch('/api/admin/power-posts', {
+    const res = await apiFetch('/api/admin/power-posts', {
       method: 'POST',
       headers: hdrs,
       body: fd,
@@ -5310,7 +5310,7 @@ document.addEventListener('DOMContentLoaded', () => {
       e.preventDefault();
       const errEl = document.getElementById('loginErrorMsg');
       errEl.textContent = '';
-      const res = await fetch('/api/auth/login', {
+      const res = await apiFetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -5354,7 +5354,7 @@ document.addEventListener('DOMContentLoaded', () => {
       e.preventDefault();
       const errEl = document.getElementById('signupErrorMsg');
       if (errEl) errEl.textContent = '';
-      const res = await fetch('/api/users/register', {
+      const res = await apiFetch('/api/users/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
