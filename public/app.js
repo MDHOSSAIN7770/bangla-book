@@ -137,21 +137,37 @@ function makeJsonResponse(obj, status = 200) {
   });
 }
 
-async function saveDirectToGoogleDrive(raw) {
+let __driveSyncInFlight = false;
+let __driveSyncPending = false;
+
+function saveDirectToGoogleDrive(raw) {
   raw.updatedAt = new Date().toISOString();
   __driveFallbackData = raw;
-  try {
-    const res = await fetch(DRIVE_SCRIPT_URL, {
-      method: 'POST',
-      redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(raw),
-    });
-    return res.ok;
-  } catch (err) {
-    console.warn('[DriveDirect] POST warning:', err.message);
-    return false;
+  // Optimistic instant UI: return immediately & sync to Google Drive in background!
+  __driveSyncPending = true;
+  if (!__driveSyncInFlight) {
+    __driveSyncInFlight = true;
+    (async () => {
+      while (__driveSyncPending) {
+        __driveSyncPending = false;
+        try {
+          const res = await fetch(DRIVE_SCRIPT_URL, {
+            method: 'POST',
+            redirect: 'follow',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(__driveFallbackData),
+          });
+          if (res.ok && typeof showToast === 'function') {
+            showToast('☁ Saved to Google Drive ✓');
+          }
+        } catch (err) {
+          console.warn('[DriveDirect] background POST warning:', err.message);
+        }
+      }
+      __driveSyncInFlight = false;
+    })();
   }
+  return Promise.resolve(true);
 }
 
 function normMobile11Client(val) {
@@ -164,13 +180,13 @@ function normMobile11Client(val) {
 function fileToDataUrlClient(file) {
   return new Promise((resolve) => {
     // Auto-compress large images on client so ANY phone/camera photo uploads smoothly & fast!
-    if (file && file.type && file.type.startsWith('image/') && file.size > 350 * 1024) {
+    if (file && file.type && file.type.startsWith('image/') && file.size > 150 * 1024) {
       const reader = new FileReader();
       reader.onload = () => {
         const img = new Image();
         img.onload = () => {
           try {
-            const maxDim = 1280;
+            const maxDim = 900;
             let { width, height } = img;
             if (width > maxDim || height > maxDim) {
               const ratio = Math.min(maxDim / width, maxDim / height);
@@ -181,7 +197,7 @@ function fileToDataUrlClient(file) {
             canvas.width = width;
             canvas.height = height;
             canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', 0.8));
+            resolve(canvas.toDataURL('image/jpeg', 0.72));
           } catch (_) {
             resolve(typeof reader.result === 'string' ? reader.result : '');
           }
