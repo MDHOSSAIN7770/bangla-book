@@ -79,11 +79,39 @@ console.log('  check   -> Syntax-check server.js, public/app.js, ai-router.js, a
 console.log('  status  -> Show git status & latest commits');
 console.log('  sync    -> Reload live site stats & verify auto-trained Q&As');
 console.log('  deploy  -> Deploy public/ to https://bangla-book-bd.web.app');
+console.log('  key <API_KEY> -> Instantly save & activate ANY Gemini/Groq/DeepSeek/OpenRouter key in .env');
 console.log('  exit    -> Quit');
 console.log('  Or type ANY question in Bangla or English — auto-switches AI if limit hits!\n');
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: 'BANGLA-BOOK-AI> ' });
 rl.prompt();
+
+function saveApiKeyToEnv(varName, keyVal) {
+  const cleanKey = String(keyVal || '').trim();
+  if (!cleanKey) return false;
+  let lines = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8').split(/\r?\n/) : [];
+  let updated = false;
+  lines = lines.map((line) => {
+    if (line.trim().startsWith(`${varName}=`)) {
+      updated = true;
+      return `${varName}=${cleanKey}`;
+    }
+    return line;
+  });
+  if (!updated) lines.push(`${varName}=${cleanKey}`);
+  fs.writeFileSync(envPath, lines.filter((l, i, arr) => i < arr.length - 1 || l !== '').join('\n') + '\n', 'utf8');
+  process.env[varName] = cleanKey;
+  return true;
+}
+
+function detectApiKeyVarName(rawKey) {
+  const k = String(rawKey || '').trim();
+  if (/^AIza[A-Za-z0-9_-]{20,}$/.test(k)) return 'GEMINI_API_KEY';
+  if (/^gsk_[A-Za-z0-9_-]{20,}$/.test(k)) return 'GROQ_API_KEY';
+  if (/^sk-or-[A-Za-z0-9_-]{20,}$/.test(k)) return 'OPENROUTER_API_KEY';
+  if (/^sk-[A-Za-z0-9_-]{20,}$/.test(k)) return 'DEEPSEEK_API_KEY';
+  return '';
+}
 
 rl.on('line', async (rawInput) => {
   const input = rawInput.trim();
@@ -91,6 +119,34 @@ rl.on('line', async (rawInput) => {
   if (input === 'exit' || input === 'quit') { rl.close(); return; }
 
   try {
+    // Allow pasting a raw API key OR "key VAR=VALUE" / "key VALUE" to save & activate immediately!
+    const autoVar = detectApiKeyVarName(input);
+    if (autoVar || input.toLowerCase().startsWith('key ')) {
+      const arg = autoVar ? input : input.slice(4).trim();
+      let varName = autoVar;
+      let val = arg;
+      if (!varName && arg.includes('=')) {
+        const eq = arg.indexOf('=');
+        varName = arg.slice(0, eq).trim().toUpperCase();
+        val = arg.slice(eq + 1).trim();
+      } else if (!varName) {
+        varName = detectApiKeyVarName(arg);
+      }
+      if (!varName || !val) {
+        console.log('Could not detect key type. Use: key GEMINI_API_KEY=your_key\n');
+      } else {
+        saveApiKeyToEnv(varName, val);
+        console.log(`\nSAVED & ACTIVATED IMMEDIATELY: ${varName} (stored locally in .env — NOT pushed to GitHub!)`);
+        console.log('Updated AI Chain:');
+        for (const p of getConfiguredProviders()) {
+          console.log(`  - ${p.label}: ${p.configured ? 'READY' : 'NOT SET'}`);
+        }
+        console.log('');
+      }
+      rl.prompt();
+      return;
+    }
+
     if (input === 'check') {
       execSync('node --check server.js && node --check public/app.js && node --check ai-router.js && node --check ai-knowledge.js', { stdio: 'inherit', cwd: __dirname });
       console.log('OK: All syntax checks passed!\n');
