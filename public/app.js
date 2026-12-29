@@ -137,58 +137,329 @@ function makeJsonResponse(obj, status = 200) {
   });
 }
 
+async function saveDirectToGoogleDrive(raw) {
+  raw.updatedAt = new Date().toISOString();
+  __driveFallbackData = raw;
+  try {
+    const res = await fetch(DRIVE_SCRIPT_URL, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(raw),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('[DriveDirect] POST warning:', err.message);
+    return false;
+  }
+}
+
+function normMobile11Client(val) {
+  const d = String(val || '').replace(/\D/g, '');
+  if (d.length === 11 && d.startsWith('01')) return d;
+  if (d.length === 13 && d.startsWith('8801')) return d.slice(2);
+  return '';
+}
+
+function fileToDataUrlClient(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleDirectDriveWrite(url, options = {}) {
+  const raw = await loadDirectFromGoogleDrive();
+  if (!raw || !Array.isArray(raw.users)) {
+    return makeJsonResponse({ error: 'Could not reach Google Drive database.' }, 503);
+  }
+  raw.posts = Array.isArray(raw.posts) ? raw.posts : [];
+  raw.messages = Array.isArray(raw.messages) ? raw.messages : [];
+  raw.powerPosts = Array.isArray(raw.powerPosts) ? raw.powerPosts : [];
+  raw.withdrawRequests = Array.isArray(raw.withdrawRequests) ? raw.withdrawRequests : [];
+
+  const bodyObj = (() => {
+    try {
+      if (options.body instanceof FormData) return { __formData: options.body };
+      return options.body ? JSON.parse(options.body) : {};
+    } catch (_) {
+      return {};
+    }
+  })();
+
+  const active = raw.users.find((u) => u.id === activeUserId) || raw.users[0];
+  const nowIso = new Date().toISOString();
+
+  // 1) Sign Up (POST /api/users/register)
+  if (/^\/api\/users\/register/.test(url)) {
+    const name = String(bodyObj.name || '').trim();
+    const email = String(bodyObj.email || '').trim().toLowerCase();
+    const whatsapp = String(bodyObj.whatsapp || '').trim();
+    const mobile11 = normMobile11Client(whatsapp);
+    if (!name) return makeJsonResponse({ error: 'Full Name is required.' }, 400);
+    if (!email && !mobile11) return makeJsonResponse({ error: 'Enter a valid Email or 11-digit Mobile No.' }, 400);
+    if (email && raw.users.some((u) => String(u.email || '').toLowerCase() === email)) {
+      return makeJsonResponse({ error: 'Email already registered. Please login.' }, 409);
+    }
+    if (mobile11 && raw.users.some((u) => normMobile11Client(u.whatsapp) === mobile11)) {
+      return makeJsonResponse({ error: 'Mobile No already registered. Please login.' }, 409);
+    }
+    const newUser = {
+      id: `user-${Date.now()}`,
+      name,
+      username: `@${name.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'user'}`,
+      email,
+      whatsapp,
+      passwordPlain: String(bodyObj.password || ''),
+      status: 'active',
+      roleLevel: bodyObj.roleLevel || 'User',
+      level: bodyObj.roleLevel || 'User',
+      addedByUserId: bodyObj.refUserId || '',
+      addedAt: nowIso,
+      powerWallet: { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' },
+      headline: `${bodyObj.roleLevel || 'User'} on BANGLA BOOK`,
+      bio: `${bodyObj.roleLevel || 'User'} member of BANGLA BOOK.`,
+      location: 'Bangladesh',
+      joined: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+      avatar: '',
+      cover: '',
+      color: raw.users.length % 2 === 0 ? '#006A4E' : '#DA291C',
+      connections: raw.users[0] ? [raw.users[0].id] : [],
+    };
+    raw.users.unshift(newUser);
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ user: newUser, authToken: `drive-${newUser.id}`, data: buildClientPayloadFromDrive(raw, newUser.id) }, 201);
+  }
+
+  // 2) Login (POST /api/auth/login)
+  if (/^\/api\/auth\/login/.test(url)) {
+    const idRaw = String(bodyObj.identifier || bodyObj.email || '').trim();
+    const isEmail = idRaw.includes('@');
+    const mob = normMobile11Client(idRaw);
+    const user = isEmail
+      ? raw.users.find((u) => String(u.email || '').toLowerCase() === idRaw.toLowerCase())
+      : mob
+      ? raw.users.find((u) => normMobile11Client(u.whatsapp) === mob)
+      : null;
+    if (!user) return makeJsonResponse({ error: 'No account found with that Email or Mobile No.' }, 404);
+    if (user.status === 'banned' || user.status === 'blocked') {
+      return makeJsonResponse({ error: `Account is ${user.status.toUpperCase()} by Admin.` }, 403);
+    }
+    return makeJsonResponse({
+      user,
+      authToken: `drive-${user.id}`,
+      warning: 'YOU ARE SO ACTIVE !!!',
+      data: buildClientPayloadFromDrive(raw, user.id),
+    });
+  }
+
+  // 3) Create Post (POST /api/posts)
+  if (/^\/api\/posts(\?|$)/.test(url)) {
+    let content = '';
+    let personalOnly = false;
+    const media = [];
+    if (bodyObj.__formData) {
+      const fd = bodyObj.__formData;
+      content = String(fd.get('content') || '').trim();
+      personalOnly = fd.get('personalOnly') === 'true' || fd.get('personalOnly') === '1';
+      const files = fd.getAll('files').filter((f) => f && f.size > 0);
+      for (let i = 0; i < Math.min(files.length, 4); i++) {
+        const f = files[i];
+        if (f.size <= 1.8 * 1024 * 1024) {
+          const dataUrl = await fileToDataUrlClient(f);
+          if (dataUrl) {
+            media.push({
+              id: `media-${Date.now()}-${i}`,
+              originalName: f.name,
+              category: f.type.startsWith('video/') ? 'video' : f.type.startsWith('audio/') ? 'audio' : f.type.startsWith('image/') ? 'image' : 'document',
+              mimeType: f.type,
+              url: dataUrl,
+            });
+          }
+        }
+      }
+    } else {
+      content = String(bodyObj.content || '').trim();
+      personalOnly = Boolean(bodyObj.personalOnly);
+    }
+    if (!content && !media.length) return makeJsonResponse({ error: 'Please write text or attach media.' }, 400);
+    const newPost = {
+      id: `post-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
+      authorId: active.id,
+      authorName: active.name,
+      authorUsername: active.username || '',
+      authorAvatar: active.avatar || '',
+      authorColor: active.color || '#006A4E',
+      content,
+      media,
+      likes: [],
+      dislikes: [],
+      shares: 0,
+      comments: [],
+      createdAt: nowIso,
+      personalOnly,
+      approvalStatus: 'approved',
+      savedToMasterDrive: true,
+    };
+    raw.posts.unshift(newPost);
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ post: newPost, data: buildClientPayloadFromDrive(raw, active.id) }, 201);
+  }
+
+  // 4) Like / Dislike
+  const likeMatch = url.match(/^\/api\/posts\/([^/?]+)\/(like|dislike)/);
+  if (likeMatch) {
+    const pid = decodeURIComponent(likeMatch[1]);
+    const act = likeMatch[2];
+    const post = raw.posts.find((p) => p.id === pid);
+    if (!post) return makeJsonResponse({ error: 'Post not found' }, 404);
+    post.likes = Array.isArray(post.likes) ? post.likes : [];
+    post.dislikes = Array.isArray(post.dislikes) ? post.dislikes : [];
+    if (post.likes.includes(active.id) || post.dislikes.includes(active.id)) {
+      return makeJsonResponse({ error: 'Strict Rule: Like or Dislike allowed only ONCE per post.' }, 409);
+    }
+    if (act === 'like') {
+      post.likes.push(active.id);
+      if (post.authorId !== active.id) {
+        active.powerWallet = active.powerWallet || { bdt: 0, usd: 0, points: 0 };
+        active.powerWallet.points = Math.round((active.powerWallet.points || 0) + 10);
+      }
+    } else {
+      post.dislikes.push(active.id);
+    }
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ post, data: buildClientPayloadFromDrive(raw, active.id) });
+  }
+
+  // 5) Comment
+  const cmtMatch = url.match(/^\/api\/posts\/([^/?]+)\/comments/);
+  if (cmtMatch) {
+    const pid = decodeURIComponent(cmtMatch[1]);
+    const post = raw.posts.find((p) => p.id === pid);
+    if (!post) return makeJsonResponse({ error: 'Post not found' }, 404);
+    const text = String(bodyObj.text || '').trim();
+    if (!text) return makeJsonResponse({ error: 'Comment cannot be empty' }, 400);
+    const comment = { id: `c-${Date.now()}`, authorId: active.id, authorName: active.name, text, createdAt: nowIso };
+    post.comments = Array.isArray(post.comments) ? post.comments : [];
+    post.comments.push(comment);
+    if (post.authorId !== active.id) {
+      active.powerWallet = active.powerWallet || { bdt: 0, usd: 0, points: 0 };
+      active.powerWallet.points = Math.round((active.powerWallet.points || 0) + 10);
+    }
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ comment, post, data: buildClientPayloadFromDrive(raw, active.id) }, 201);
+  }
+
+  // 6) Share (+10 Pts for others' content & optional repost to FEED)
+  const shareMatch = url.match(/^\/api\/posts\/([^/?]+)\/share/);
+  if (shareMatch) {
+    const pid = decodeURIComponent(shareMatch[1]);
+    const post = raw.posts.find((p) => p.id === pid);
+    if (!post) return makeJsonResponse({ error: 'Post not found' }, 404);
+    post.shares = Number(post.shares || 0) + 1;
+    if (post.authorId !== active.id) {
+      active.powerWallet = active.powerWallet || { bdt: 0, usd: 0, points: 0 };
+      active.powerWallet.points = Math.round((active.powerWallet.points || 0) + 10);
+    }
+    if (bodyObj.repostToFeed) {
+      const note = String(bodyObj.note || '').trim();
+      raw.posts.unshift({
+        id: `post-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
+        authorId: active.id,
+        authorName: active.name,
+        authorUsername: active.username || '',
+        authorAvatar: active.avatar || '',
+        authorColor: '#DA291C',
+        content: note ? `${note}\n\nShared from ${post.authorName}:\n"${post.content}"` : `Shared from ${post.authorName}:\n"${post.content}"`,
+        media: post.media || [],
+        likes: [],
+        dislikes: [],
+        shares: 0,
+        comments: [],
+        createdAt: nowIso,
+        personalOnly: false,
+        approvalStatus: 'approved',
+        isSharedRepost: true,
+        savedToMasterDrive: true,
+      });
+    }
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ post, data: buildClientPayloadFromDrive(raw, active.id) });
+  }
+
+  // 7) Messenger Send (POST /api/messages/:peerId)
+  const msgMatch = url.match(/^\/api\/messages\/([^/?]+)/);
+  if (msgMatch) {
+    const peerId = decodeURIComponent(msgMatch[1]);
+    const peer = raw.users.find((u) => u.id === peerId);
+    if (!peer) return makeJsonResponse({ error: 'User not found' }, 404);
+    const text = String(bodyObj.text || '').trim();
+    const msg = { id: `msg-${Date.now()}`, fromUserId: active.id, fromName: active.name, toUserId: peer.id, toName: peer.name, text, createdAt: nowIso, read: false };
+    raw.messages.push(msg);
+    const thread = raw.messages.filter((m) => (m.fromUserId === active.id && m.toUserId === peerId) || (m.fromUserId === peerId && m.toUserId === active.id));
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ message: msg, messages: thread }, 201);
+  }
+
+  // 8) Withdraw Request (POST /api/withdraw/request)
+  if (/^\/api\/withdraw\/request/.test(url)) {
+    const amountBdt = Number(bodyObj.amountBdt || 0);
+    const bal = Number((active.powerWallet && active.powerWallet.bdt) || 0);
+    if (amountBdt < 10) return makeJsonResponse({ error: 'Minimum withdrawal is 10 TK.' }, 400);
+    if (amountBdt > bal) return makeJsonResponse({ error: `Insufficient balance (৳${bal.toFixed(2)}).` }, 400);
+    active.powerWallet.bdt = Number((bal - amountBdt).toFixed(2));
+    const reqItem = { id: `wd-${Date.now()}`, userId: active.id, userName: active.name, method: bodyObj.method, accountNumber: bodyObj.accountNumber, amountBdt, note: bodyObj.note || '', status: 'pending', createdAt: nowIso };
+    raw.withdrawRequests.unshift(reqItem);
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, request: reqItem, requests: raw.withdrawRequests.filter((w) => w.userId === active.id), balanceBdt: active.powerWallet.bdt, data: buildClientPayloadFromDrive(raw, active.id) }, 201);
+  }
+
+  return null;
+}
+
 async function apiFetch(url, options = {}) {
   const baseHeaders = { 'x-user-id': activeUserId };
   if (authToken) baseHeaders['x-auth-token'] = authToken;
   const headers = Object.assign(baseHeaders, options.headers || {});
   const targetUrl = /^https?:\/\//i.test(url) ? url : `${API_ORIGIN}${url}`;
 
-  // Try Render / local API first with fast timeout when on Firebase Hosting
   const isFirebaseHost = Boolean(API_ORIGIN);
-  if (isFirebaseHost && /^\/api\/(data|config|presence\/ping|messages\/[^/]+)(\?|$)/.test(url)) {
-    const method = String((options && options.method) || 'GET').toUpperCase();
+  const method = String((options && options.method) || 'GET').toUpperCase();
+
+  // Direct Google Drive Read & Write fallback when Render is suspended / unreachable
+  if (isFirebaseHost) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const res = await fetch(targetUrl, Object.assign({}, options, { headers, signal: controller.signal }));
+      clearTimeout(timer);
+      if (res.ok || (res.status >= 400 && res.status < 500)) return res;
+    } catch (_) {
+      // Fall straight through to Google Drive Direct Read / Write!
+    }
     if (method === 'GET') {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3500);
-        const res = await fetch(targetUrl, Object.assign({}, options, { headers, signal: controller.signal }));
-        clearTimeout(timer);
-        if (res.ok) return res;
-      } catch (_) {
-        // Fallback instantly to direct Google Drive read!
+      if (/^\/api\/config/.test(url)) {
+        return makeJsonResponse({ masterStorageDir: 'Google Drive (Direct Cloud Live)', driveConnected: true });
       }
-      try {
-        if (/^\/api\/config/.test(url)) {
-          return makeJsonResponse({
-            masterStorageDir: 'Google Drive (Direct Cloud Live)',
-            driveConnected: true,
-          });
-        }
-        if (/^\/api\/presence\/ping/.test(url)) {
-          return makeJsonResponse({ onlineUsers: [], unreadMessageCount: 0 });
-        }
-        const msgMatch = url.match(/^\/api\/messages\/([^/?]+)/);
-        if (msgMatch) {
-          const peerId = decodeURIComponent(msgMatch[1]);
-          const raw = await loadDirectFromGoogleDrive();
-          const allMsgs = Array.isArray(raw && raw.messages) ? raw.messages : [];
-          const thread = allMsgs.filter(
-            (m) =>
-              (m.fromUserId === activeUserId && m.toUserId === peerId) ||
-              (m.fromUserId === peerId && m.toUserId === activeUserId)
-          );
-          return makeJsonResponse({ messages: thread, source: 'google-drive-direct' });
-        }
+      if (/^\/api\/presence\/ping/.test(url)) {
+        return makeJsonResponse({ onlineUsers: [], unreadMessageCount: 0 });
+      }
+      if (/^\/api\/messages\/([^/?]+)/.test(url)) {
+        const peerId = decodeURIComponent(url.match(/^\/api\/messages\/([^/?]+)/)[1]);
         const raw = await loadDirectFromGoogleDrive();
-        if (raw) {
-          return makeJsonResponse(buildClientPayloadFromDrive(raw, activeUserId));
-        }
-      } catch (_) {
-        try {
-          const cached = JSON.parse(localStorage.getItem('bb_drive_cache_lite') || 'null');
-          if (cached) return makeJsonResponse(buildClientPayloadFromDrive(cached, activeUserId));
-        } catch (__) {}
+        const allMsgs = Array.isArray(raw && raw.messages) ? raw.messages : [];
+        const thread = allMsgs.filter((m) => (m.fromUserId === activeUserId && m.toUserId === peerId) || (m.fromUserId === peerId && m.toUserId === activeUserId));
+        return makeJsonResponse({ messages: thread, source: 'google-drive-direct' });
       }
+      if (/^\/api\/data/.test(url)) {
+        const raw = await loadDirectFromGoogleDrive();
+        if (raw) return makeJsonResponse(buildClientPayloadFromDrive(raw, activeUserId));
+      }
+    } else if (method === 'POST') {
+      const handled = await handleDirectDriveWrite(url, options);
+      if (handled) return handled;
     }
   }
 
