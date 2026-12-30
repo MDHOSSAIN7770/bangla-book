@@ -1652,6 +1652,23 @@ app.post('/api/users/register', (req, res) => {
       type: 'new_user_join',
       message: `🆕 New user joined: ${newUser.name} (${resolvedLevel}) | Mobile: ${cleanWhatsapp} | Email: ${cleanEmail}`,
     });
+    // Fire-and-forget FREE Admin email alert to mrahaman27@gmail.com via Google Apps Script
+    fetch('https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'notify_new_user_email',
+        to: ADMIN_EMAIL,
+        user: {
+          name: newUser.name,
+          roleLevel: resolvedLevel,
+          whatsapp: cleanWhatsapp,
+          email: cleanEmail,
+          addedAt: newUser.addedAt,
+        },
+      }),
+      redirect: 'follow',
+    }).catch(() => {});
   }
   data.users.push(newUser);
   writeData(data);
@@ -2351,6 +2368,23 @@ app.post('/api/network/add', (req, res) => {
       type: 'new_user_join',
       message: `🆕 New user joined: ${newUser.name} (${resolvedLevel}) | Mobile: ${cleanWhatsapp} | Email: ${cleanEmail}`,
     });
+    // Fire-and-forget FREE Admin email alert to mrahaman27@gmail.com via Google Apps Script
+    fetch('https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'notify_new_user_email',
+        to: ADMIN_EMAIL,
+        user: {
+          name: newUser.name,
+          roleLevel: resolvedLevel,
+          whatsapp: cleanWhatsapp,
+          email: cleanEmail,
+          addedAt: newUser.addedAt,
+        },
+      }),
+      redirect: 'follow',
+    }).catch(() => {});
   }
   data.users.push(newUser);
   activeUser.connections = activeUser.connections || [];
