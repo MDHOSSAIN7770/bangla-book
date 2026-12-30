@@ -299,6 +299,24 @@ async function handleDirectDriveWrite(url, options = {}) {
       createdAt: nowIso,
     });
     await saveDirectToGoogleDrive(raw);
+    // Fire-and-forget FREE Admin email alert to mrahaman27@gmail.com via Google Apps Script
+    try {
+      fetch('https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'notify_new_user_email',
+          to: 'mrahaman27@gmail.com',
+          user: {
+            name: newUser.name,
+            roleLevel: newUser.roleLevel,
+            whatsapp: newUser.whatsapp,
+            email: newUser.email,
+            addedAt: newUser.addedAt,
+          },
+        }),
+      }).catch(() => {});
+    } catch (_) {}
     return makeJsonResponse({ user: newUser, authToken: `drive-${newUser.id}`, data: buildClientPayloadFromDrive(raw, newUser.id) }, 201);
   }
 
