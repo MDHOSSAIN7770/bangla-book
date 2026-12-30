@@ -282,6 +282,22 @@ async function handleDirectDriveWrite(url, options = {}) {
       connections: raw.users[0] ? [raw.users[0].id] : [],
     };
     raw.users.unshift(newUser);
+    // Automatically notify Admin whenever a new user joins
+    raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+    const adminUser = raw.users.find(
+      (u) => String(u.email || '').toLowerCase() === 'mrahaman27@gmail.com' || u.id === 'admin-master'
+    );
+    raw.notifications.unshift({
+      id: `notif-join-${Date.now()}`,
+      toUserId: adminUser ? adminUser.id : 'admin-master',
+      fromUserId: newUser.id,
+      fromUserName: newUser.name,
+      fromUserColor: newUser.color || '#006A4E',
+      type: 'new_user_join',
+      message: `🆕 New user joined: ${newUser.name} (${newUser.roleLevel}) | Mobile: ${whatsapp} | Email: ${email}`,
+      read: false,
+      createdAt: nowIso,
+    });
     await saveDirectToGoogleDrive(raw);
     return makeJsonResponse({ user: newUser, authToken: `drive-${newUser.id}`, data: buildClientPayloadFromDrive(raw, newUser.id) }, 201);
   }
