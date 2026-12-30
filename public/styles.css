@@ -22,6 +22,7 @@
 
 body {
   font-family: 'Segoe UI', 'Nirmala UI', 'Vrinda', 'Noto Sans Bengali', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  font-size: 18px;
   background: linear-gradient(180deg, #EDF4F0 0%, #F4F7F9 100%);
   color: var(--text-main);
   line-height: 1.5;
