@@ -1954,6 +1954,12 @@ app.post('/api/posts/:id/like', (req, res) => {
   if (post.authorId !== activeUser.id) {
     activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
     activeUser.powerWallet.points = Math.round((activeUser.powerWallet.points || 0) + POINTS_PER_ACTION.like);
+    addNotification(data, {
+      toUserId: post.authorId,
+      fromUser: activeUser,
+      type: 'post_like',
+      message: `👍 ${activeUser.name} liked your post!`,
+    });
   }
 
   writeData(data, activeUser.id);
@@ -2010,6 +2016,12 @@ app.post('/api/posts/:id/comments', (req, res) => {
   if (post.authorId !== activeUser.id) {
     activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
     activeUser.powerWallet.points = Math.round((activeUser.powerWallet.points || 0) + POINTS_PER_ACTION.comment);
+    addNotification(data, {
+      toUserId: post.authorId,
+      fromUser: activeUser,
+      type: 'post_comment',
+      message: `💬 ${activeUser.name} commented on your post: "${String(text || '').slice(0, 60)}${String(text || '').length > 60 ? '...' : ''}"`,
+    });
   }
 
   writeData(data, activeUser.id);
@@ -2029,6 +2041,12 @@ app.post('/api/posts/:id/share', (req, res) => {
   if (post.authorId !== activeUser.id) {
     activeUser.powerWallet = activeUser.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
     activeUser.powerWallet.points = Math.round((activeUser.powerWallet.points || 0) + POINTS_PER_ACTION.share);
+    addNotification(data, {
+      toUserId: post.authorId,
+      fromUser: activeUser,
+      type: 'post_share',
+      message: `🔁 ${activeUser.name} shared your post!`,
+    });
   }
 
   if (req.body && req.body.repostToFeed) {
