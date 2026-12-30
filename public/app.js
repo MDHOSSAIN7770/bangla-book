@@ -4999,6 +4999,8 @@ function renderAdminDashboard() {
                   .join('')}
               </select>
               <button class="admin-mini-btn" onclick="openAdminWalletBox('${escapeHtml(u.id)}')">⚡ BDT / ⭐ Pts</button>
+              <button class="admin-mini-btn" style="background:#DCFCE7;color:#166534;border-color:#86EFAC;font-weight:700;" onclick="adminQuickAdjustMoney('${escapeHtml(u.id)}', '${escapeHtml(u.name || '').replace(/'/g, '&#39;')}', 'add')">+ Add TK</button>
+              <button class="admin-mini-btn danger" style="font-weight:700;" onclick="adminQuickAdjustMoney('${escapeHtml(u.id)}', '${escapeHtml(u.name || '').replace(/'/g, '&#39;')}', 'deduct')">− Delete TK</button>
               <button class="admin-mini-btn" onclick="adminReviewUser('${escapeHtml(u.id)}')">Review</button>
               <button class="admin-mini-btn" onclick="openAdminEditUser('${escapeHtml(u.id)}')">Edit</button>
               ${st !== 'active' ? `<button class="admin-mini-btn" onclick="adminSetUserStatus('${escapeHtml(u.id)}', 'active')">Activate</button>` : ''}
@@ -5055,6 +5057,8 @@ function renderAdminDashboard() {
               <div class="admin-action-bar">
                 <button class="admin-mini-btn" style="background:#E0F2FE;color:#0369A1;border-color:#7DD3FC;font-weight:700;" onclick="openAdminUserProfile('${escapeHtml(u.id)}')">👁 View Profile</button>
                 <button class="admin-mini-btn" onclick="openAdminWalletBox('${escapeHtml(u.id)}')">⚡ BDT / ⭐ Pts</button>
+                <button class="admin-mini-btn" style="background:#DCFCE7;color:#166534;border-color:#86EFAC;font-weight:700;" onclick="adminQuickAdjustMoney('${escapeHtml(u.id)}', '${escapeHtml(u.name || '').replace(/'/g, '&#39;')}', 'add')">+ Add TK</button>
+                <button class="admin-mini-btn danger" style="font-weight:700;" onclick="adminQuickAdjustMoney('${escapeHtml(u.id)}', '${escapeHtml(u.name || '').replace(/'/g, '&#39;')}', 'deduct')">− Delete TK</button>
                 <button class="admin-mini-btn" onclick="openAdminEditUser('${escapeHtml(u.id)}')">Edit</button>
                 ${st !== 'active' ? `<button class="admin-mini-btn" onclick="adminSetUserStatus('${escapeHtml(u.id)}', 'active')">Activate</button>` : ''}
                 ${st !== 'blocked' ? `<button class="admin-mini-btn danger" onclick="adminSetUserStatus('${escapeHtml(u.id)}', 'blocked')">Block</button>` : ''}
@@ -5178,6 +5182,44 @@ function adminReviewUser(userId) {
         : 'None'
     }</div>`;
   document.getElementById('adminReviewBox').classList.remove('hidden');
+}
+
+async function adminQuickAdjustMoney(userId, userName, action) {
+  const isAdd = action === 'add';
+  const raw = prompt(
+    `${isAdd ? 'ADD Money (+TK)' : 'DELETE / DEDUCT Money (−TK)'} for ${userName}:\nEnter amount in BDT (e.g. 5, 10, 50):`,
+    '5'
+  );
+  if (raw === null) return;
+  const amount = Math.abs(Number(raw));
+  if (!Number.isFinite(amount) || amount <= 0) {
+    showToast('Please enter a valid positive TK amount.');
+    return;
+  }
+  const delta = isAdd ? amount : -amount;
+  const res = await apiFetch(`/api/admin/users/${encodeURIComponent(userId)}/wallet`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({
+      mode: 'add',
+      bdt: delta,
+      usd: 0,
+      points: 0,
+      note: isAdd ? `Admin added +৳${amount} TK` : `Admin deducted −৳${amount} TK`,
+    }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    showToast(json.error || 'Could not update wallet.');
+    return;
+  }
+  if (json.users) adminOverview.users = json.users;
+  if (json.data) {
+    appData = json.data;
+    renderAll();
+  }
+  renderAdminDashboard();
+  showToast(isAdd ? `✅ Added +৳${amount} TK to ${userName}` : `✅ Deducted −৳${amount} TK from ${userName}`);
 }
 
 function openAdminWalletBox(userId) {
