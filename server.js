@@ -1292,7 +1292,7 @@ app.post('/api/auth/login', (req, res) => {
 
   if (!user) {
     return res.status(404).json({
-      error: 'No account found with that Email Address or Mobile No. Please Sign Up first.',
+      error: 'আপনার অ্যাকাউন্ট এখনো রেজিস্টার করা নেই। অনুগ্রহ করে এখনই রেজিস্টার করুন (REGISTER NOW)!',
     });
   }
   if (user.status === 'banned') {
