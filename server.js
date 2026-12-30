@@ -1640,6 +1640,19 @@ app.post('/api/users/register', (req, res) => {
       message: `${newUser.name} joined BANGLA BOOK using your referral link! (+1 Member Added)`,
     });
   }
+  // Automatically notify Admin whenever a new user registers/joins
+  if (typeof addNotification === 'function') {
+    const adminUser = data.users.find(
+      (u) => String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() || u.id === 'admin-master'
+    );
+    const adminTargetId = adminUser ? adminUser.id : 'admin-master';
+    addNotification(data, {
+      toUserId: adminTargetId,
+      fromUser: newUser,
+      type: 'new_user_join',
+      message: `🆕 New user joined: ${newUser.name} (${resolvedLevel}) | Mobile: ${cleanWhatsapp} | Email: ${cleanEmail}`,
+    });
+  }
   data.users.push(newUser);
   writeData(data);
   const authToken = createSessionToken(newUser.id);
@@ -2324,6 +2337,19 @@ app.post('/api/network/add', (req, res) => {
       fromUser: newUser,
       type: 'referral_join',
       message: `${newUser.name} joined BANGLA BOOK using your referral link! (+1 Member Added)`,
+    });
+  }
+  // Automatically notify Admin whenever a new user registers/joins
+  if (typeof addNotification === 'function') {
+    const adminUser = data.users.find(
+      (u) => String(u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() || u.id === 'admin-master'
+    );
+    const adminTargetId = adminUser ? adminUser.id : 'admin-master';
+    addNotification(data, {
+      toUserId: adminTargetId,
+      fromUser: newUser,
+      type: 'new_user_join',
+      message: `🆕 New user joined: ${newUser.name} (${resolvedLevel}) | Mobile: ${cleanWhatsapp} | Email: ${cleanEmail}`,
     });
   }
   data.users.push(newUser);
