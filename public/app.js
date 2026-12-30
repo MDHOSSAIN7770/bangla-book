@@ -443,6 +443,18 @@ async function handleDirectDriveWrite(url, options = {}) {
       if (post.authorId !== active.id) {
         active.powerWallet = active.powerWallet || { bdt: 0, usd: 0, points: 0 };
         active.powerWallet.points = Math.round((active.powerWallet.points || 0) + 10);
+        raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+        raw.notifications.unshift({
+          id: `notif-like-${Date.now()}`,
+          toUserId: post.authorId,
+          fromUserId: active.id,
+          fromUserName: active.name,
+          fromUserColor: active.color || '#006A4E',
+          type: 'post_like',
+          message: `👍 ${active.name} liked your post!`,
+          read: false,
+          createdAt: nowIso,
+        });
       }
     } else {
       post.dislikes.push(active.id);
@@ -469,6 +481,18 @@ async function handleDirectDriveWrite(url, options = {}) {
     if (post.authorId !== active.id) {
       active.powerWallet = active.powerWallet || { bdt: 0, usd: 0, points: 0 };
       active.powerWallet.points = Math.round((active.powerWallet.points || 0) + 10);
+      raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+      raw.notifications.unshift({
+        id: `notif-cmt-${Date.now()}`,
+        toUserId: post.authorId,
+        fromUserId: active.id,
+        fromUserName: active.name,
+        fromUserColor: active.color || '#006A4E',
+        type: 'post_comment',
+        message: `💬 ${active.name} commented on your post: "${text.slice(0, 60)}${text.length > 60 ? '...' : ''}"`,
+        read: false,
+        createdAt: nowIso,
+      });
     }
     await saveDirectToGoogleDrive(raw);
     return makeJsonResponse({ comment, post, data: buildClientPayloadFromDrive(raw, active.id) }, 201);
@@ -488,6 +512,18 @@ async function handleDirectDriveWrite(url, options = {}) {
     if (post.authorId !== active.id) {
       active.powerWallet = active.powerWallet || { bdt: 0, usd: 0, points: 0 };
       active.powerWallet.points = Math.round((active.powerWallet.points || 0) + 10);
+      raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+      raw.notifications.unshift({
+        id: `notif-share-${Date.now()}`,
+        toUserId: post.authorId,
+        fromUserId: active.id,
+        fromUserName: active.name,
+        fromUserColor: active.color || '#006A4E',
+        type: 'post_share',
+        message: `🔁 ${active.name} shared your post!`,
+        read: false,
+        createdAt: nowIso,
+      });
     }
     if (bodyObj.repostToFeed) {
       const note = String(bodyObj.note || '').trim();
