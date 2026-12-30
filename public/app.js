@@ -701,6 +701,92 @@ async function handleDirectDriveWrite(url, options = {}) {
     return makeJsonResponse({ ok: true, withdrawals: raw.withdrawRequests || [] });
   }
 
+  // 15) Admin User Actions (Edit / Save User Changes, Wallet BDT/Pts, Status Block/Ban/Active, Level, Delete)
+  const admWalletMatch = url.match(/^\/api\/admin\/users\/([^/?]+)\/wallet/);
+  if (admWalletMatch) {
+    const uid = decodeURIComponent(admWalletMatch[1]);
+    const u = raw.users.find((x) => x.id === uid);
+    if (!u) return makeJsonResponse({ error: 'User not found.' }, 404);
+    u.powerWallet = u.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+    const mode = String(bodyObj.mode || 'add').toLowerCase();
+    const bdt = Number(bodyObj.bdt || 0);
+    const usd = Number(bodyObj.usd || 0);
+    const points = Number(bodyObj.points || 0);
+    if (mode === 'set') {
+      u.powerWallet.bdt = Math.max(0, Number(bdt.toFixed(2)));
+      u.powerWallet.usd = Math.max(0, Number(usd.toFixed(2)));
+      u.powerWallet.points = Math.max(0, Math.round(points));
+    } else {
+      u.powerWallet.bdt = Math.max(0, Number(((u.powerWallet.bdt || 0) + bdt).toFixed(2)));
+      u.powerWallet.usd = Math.max(0, Number(((u.powerWallet.usd || 0) + usd).toFixed(2)));
+      u.powerWallet.points = Math.max(0, Math.round((u.powerWallet.points || 0) + points));
+    }
+    u.powerWallet.lastApprovedAt = nowIso;
+    u.powerWallet.note = String(bodyObj.note || `Updated by Admin (${mode})`).trim();
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, user: u, users: raw.users, data: buildClientPayloadFromDrive(raw, active.id) });
+  }
+
+  const admStatusMatch = url.match(/^\/api\/admin\/users\/([^/?]+)\/status/);
+  if (admStatusMatch) {
+    const uid = decodeURIComponent(admStatusMatch[1]);
+    const u = raw.users.find((x) => x.id === uid);
+    if (!u) return makeJsonResponse({ error: 'User not found.' }, 404);
+    u.status = String(bodyObj.status || 'active').toLowerCase();
+    u.statusReason = String(bodyObj.reason || '').trim();
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, user: u, users: raw.users, data: buildClientPayloadFromDrive(raw, active.id) });
+  }
+
+  const admLevelMatch = url.match(/^\/api\/admin\/users\/([^/?]+)\/level/);
+  if (admLevelMatch) {
+    const uid = decodeURIComponent(admLevelMatch[1]);
+    const u = raw.users.find((x) => x.id === uid);
+    if (!u) return makeJsonResponse({ error: 'User not found.' }, 404);
+    const lvl = String(bodyObj.roleLevel || bodyObj.level || 'User').trim();
+    u.roleLevel = lvl;
+    u.level = lvl;
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, user: u, users: raw.users, data: buildClientPayloadFromDrive(raw, active.id) });
+  }
+
+  const admUserMatch = url.match(/^\/api\/admin\/users\/([^/?]+)(\?|$)/);
+  if (admUserMatch) {
+    const uid = decodeURIComponent(admUserMatch[1]);
+    const idx = raw.users.findIndex((x) => x.id === uid);
+    if (idx === -1) return makeJsonResponse({ error: 'User not found.' }, 404);
+    const method = String(options.method || 'GET').toUpperCase();
+    if (method === 'DELETE') {
+      if (String(raw.users[idx].email || '').toLowerCase() === 'mrahaman27@gmail.com') {
+        return makeJsonResponse({ error: 'Cannot delete Master Admin account.' }, 400);
+      }
+      raw.users.splice(idx, 1);
+      await saveDirectToGoogleDrive(raw);
+      return makeJsonResponse({ ok: true, users: raw.users, data: buildClientPayloadFromDrive(raw, active.id) });
+    }
+    if (method === 'PUT' || method === 'PATCH' || method === 'POST') {
+      const u = raw.users[idx];
+      if (bodyObj.name !== undefined && String(bodyObj.name).trim()) u.name = String(bodyObj.name).trim();
+      if (bodyObj.username !== undefined && String(bodyObj.username).trim()) u.username = String(bodyObj.username).trim();
+      if (bodyObj.email !== undefined) u.email = String(bodyObj.email).trim().toLowerCase();
+      if (bodyObj.whatsapp !== undefined) u.whatsapp = String(bodyObj.whatsapp).trim();
+      if (bodyObj.location !== undefined) u.location = String(bodyObj.location).trim();
+      if (bodyObj.headline !== undefined) u.headline = String(bodyObj.headline).trim();
+      if (bodyObj.bio !== undefined) u.bio = String(bodyObj.bio).trim();
+      if (bodyObj.roleLevel !== undefined || bodyObj.level !== undefined) {
+        const lvl = String(bodyObj.roleLevel || bodyObj.level || u.roleLevel || 'User').trim();
+        u.roleLevel = lvl;
+        u.level = lvl;
+      }
+      if (bodyObj.status !== undefined) u.status = String(bodyObj.status).toLowerCase();
+      if (bodyObj.password && String(bodyObj.password).trim()) {
+        u.passwordPlain = String(bodyObj.password).trim();
+      }
+      await saveDirectToGoogleDrive(raw);
+      return makeJsonResponse({ ok: true, user: u, users: raw.users, data: buildClientPayloadFromDrive(raw, active.id) });
+    }
+  }
+
   return null;
 }
 
