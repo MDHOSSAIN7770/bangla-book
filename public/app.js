@@ -3738,7 +3738,23 @@ function renderChatUsersList() {
   const listEl = document.getElementById('chatUsersList');
   if (!listEl || !appData) return;
   const q = (document.getElementById('chatSearchInput')?.value || '').trim().toLowerCase();
-  let people = (appData.network || []).slice();
+  const meId = (appData.profile && appData.profile.id) || '';
+  const mergedMap = new Map();
+  for (const m of appData.network || []) {
+    if (m && m.id && m.id !== meId) mergedMap.set(m.id, m);
+  }
+  for (const u of appData.users || []) {
+    if (u && u.id && u.id !== meId && !mergedMap.has(u.id)) {
+      mergedMap.set(u.id, {
+        id: u.id,
+        name: u.name,
+        username: u.username || '',
+        color: u.color || '#006A4E',
+        isOnline: false,
+      });
+    }
+  }
+  let people = Array.from(mergedMap.values());
   if (q) {
     people = people.filter(
       (m) =>
@@ -3746,12 +3762,21 @@ function renderChatUsersList() {
         (m.username || '').toLowerCase().includes(q)
     );
   }
-  people.sort((a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)));
+  const unreadMap = (appData && appData.unreadBySender) || {};
+  const joinTs = (m) => {
+    const match = String(m.id || '').match(/^user-(\d{10,})/);
+    return match ? Number(match[1]) : 0;
+  };
+  people.sort(
+    (a, b) =>
+      Number((unreadMap[b.id] || 0) > 0) - Number((unreadMap[a.id] || 0) > 0) ||
+      Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)) ||
+      joinTs(b) - joinTs(a)
+  );
   if (!people.length) {
     listEl.innerHTML = '<div class="empty-state">No other users found.</div>';
     return;
   }
-  const unreadMap = (appData && appData.unreadBySender) || {};
   listEl.innerHTML = people
     .map((m) => {
       const unread = unreadMap[m.id] || 0;
