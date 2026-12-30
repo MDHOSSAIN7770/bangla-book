@@ -335,7 +335,7 @@ async function handleDirectDriveWrite(url, options = {}) {
       : mob
       ? raw.users.find((u) => normMobile11Client(u.whatsapp) === mob)
       : null;
-    if (!user) return makeJsonResponse({ error: 'No account found with that Email or Mobile No.' }, 404);
+    if (!user) return makeJsonResponse({ error: 'আপনার অ্যাকাউন্ট এখনো রেজিস্টার করা নেই। অনুগ্রহ করে এখনই রেজিস্টার করুন (REGISTER NOW)!' }, 404);
     if (!isAdminCred && (user.status === 'banned' || user.status === 'blocked')) {
       return makeJsonResponse({ error: `Account is ${user.status.toUpperCase()} by Admin.` }, 403);
     }
