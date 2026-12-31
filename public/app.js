@@ -48,26 +48,29 @@ feedFilter = userPrefs.defaultFilter || 'all';
 const DRIVE_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbz6HHDxCwO8F_bNJZTbChnEWH7XFpsHiUxM0_Qt-9LENS9oBqgodk9PtstJzCPf4Viayw/exec';
 
-const API_ORIGIN =
-  /\.web\.app$|\.firebaseapp\.com$/i.test(window.location.hostname || '')
-    ? 'https://bangla-book.onrender.com'
-    : '';
+const IS_FIREBASE_HOST = /\.web\.app$|\.firebaseapp\.com$/i.test(window.location.hostname || '');
+const API_ORIGIN = IS_FIREBASE_HOST ? 'https://bangla-book.onrender.com' : '';
+if (IS_FIREBASE_HOST) {
+  // Render free backend is suspended; go straight to Google Drive with zero timeout delay!
+  window.__renderIsDown = true;
+}
 
 let __driveFallbackPromise = null;
 let __driveFallbackData = null;
 
-async function loadDirectFromGoogleDrive() {
-  if (__driveFallbackData) return __driveFallbackData;
+async function loadDirectFromGoogleDrive(forceRefresh = false) {
+  if (!forceRefresh && __driveFallbackData) return __driveFallbackData;
   if (__driveFallbackPromise) return __driveFallbackPromise;
   __driveFallbackPromise = (async () => {
-    const res = await fetch(DRIVE_SCRIPT_URL, { redirect: 'follow' });
+    const sep = DRIVE_SCRIPT_URL.includes('?') ? '&' : '?';
+    const res = await fetch(`${DRIVE_SCRIPT_URL}${forceRefresh ? `${sep}t=${Date.now()}` : ''}`, { redirect: 'follow' });
     if (!res.ok) throw new Error('Google Drive fetch failed');
     const raw = await res.json();
-    __driveFallbackData = raw && raw.users ? raw : null;
+    if (raw && raw.users) __driveFallbackData = raw;
     try {
       const lite = {
         users: (raw.users || []).map((u) => ({ ...u, avatar: '', cover: '' })),
-        posts: (raw.posts || []).slice(0, 30).map((p) => ({ ...p, media: (p.media || []).filter((m) => !String(m.url || '').startsWith('data:')) })),
+        posts: (raw.posts || []).slice(0, 40).map((p) => ({ ...p, media: (p.media || []).filter((m) => !String(m.url || '').startsWith('data:')) })),
         powerPosts: (raw.powerPosts || []).slice(0, 20),
         updatedAt: raw.updatedAt || new Date().toISOString(),
       };
@@ -5870,6 +5873,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     __rtSyncBusy = true;
     try {
+      if (IS_FIREBASE_HOST) {
+        await loadDirectFromGoogleDrive(true);
+      }
       const res = await apiFetch('/api/data');
       if (!res || !res.ok) return;
       const json = await res.json();
