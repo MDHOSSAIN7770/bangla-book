@@ -284,7 +284,7 @@
             <button class="pill" data-filter="media" onclick="setFeedFilter('media')">Media & Files</button>
             <button class="pill" data-filter="network" onclick="setFeedFilter('network')">My Network</button>
             <select id="feedTimeFrameSelect" class="text-input" style="width:auto;padding:5px 10px;font-size:0.82rem;border-radius:999px;" onchange="setFeedTimeFrame(this.value)" title="Filter FEED posts by time frame">
-              <option value="all">🕒 All (90 Days)</option>
+              <option value="all">🕒 All (45 Days)</option>
               <option value="today">🕒 Today (24h)</option>
               <option value="7d">🕒 Last 7 Days</option>
               <option value="30d">🕒 Last 30 Days</option>
@@ -649,7 +649,7 @@
               <input type="file" id="powerPostFiles" class="text-input" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.zip" />
             </label>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="small muted">Stays on POWER <strong>permanently (never removed)</strong> & posts to <strong>FEED</strong> (90 days)!</span>
+              <span class="small muted">Stays on POWER <strong>permanently (never removed)</strong> & posts to <strong>FEED</strong> (Admin never removed, others 45 days)!</span>
               <button type="submit" class="btn btn-green" id="powerPostSubmitBtn">⚡ Publish to POWER & FEED</button>
             </div>
           </form>
@@ -2284,6 +2284,6 @@
 
   <script src="bangla-typing.js"></script>
   <script src="drive.js"></script>
-  <script src="app.js?v=20261231a"></script>
+  <script src="app.js?v=20261231b"></script>
 </body>
 </html>

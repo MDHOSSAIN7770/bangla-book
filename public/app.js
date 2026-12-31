@@ -96,8 +96,22 @@ function buildClientPayloadFromDrive(raw, uid) {
     powerWallet: { bdt: 0, usd: 0, points: 0 },
     connections: [],
   };
+  const RETENTION_45D_MS = 45 * 24 * 60 * 60 * 1000;
+  const nowMsRetention = Date.now();
   const visiblePosts = posts
-    .filter((p) => !p.personalOnly || p.authorId === active.id)
+    .filter((p) => {
+      const isAdminOrPower =
+        p.isPowerPost ||
+        p.page === 'power' ||
+        p.authorId === 'admin-master' ||
+        /admin/i.test(String(p.authorName || '')) ||
+        p.isAnwarAi;
+      if (!isAdminOrPower && p.createdAt) {
+        const ageMs = nowMsRetention - new Date(p.createdAt).getTime();
+        if (ageMs >= RETENTION_45D_MS) return false;
+      }
+      return !p.personalOnly || p.authorId === active.id;
+    })
     .map((p) => ({
       ...p,
       inFeed: !p.personalOnly,
