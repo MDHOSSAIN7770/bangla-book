@@ -70,7 +70,9 @@ async function loadDirectFromGoogleDrive(forceRefresh = false) {
     try {
       const lite = {
         users: (raw.users || []).map((u) => ({ ...u, avatar: '', cover: '' })),
-        posts: (raw.posts || []).slice(0, 40).map((p) => ({ ...p, media: (p.media || []).filter((m) => !String(m.url || '').startsWith('data:')) })),
+        messages: (raw.messages || []).slice(-100),
+        notifications: (raw.notifications || []).slice(0, 60),
+        posts: (raw.posts || []).slice(0, 30).map((p) => ({ ...p, media: (p.media || []).filter((m) => !String(m.url || '').startsWith('data:')) })),
         powerPosts: (raw.powerPosts || []).slice(0, 20),
         updatedAt: raw.updatedAt || new Date().toISOString(),
       };
@@ -5876,10 +5878,10 @@ document.addEventListener('DOMContentLoaded', () => {
   updateBanglaTypingUI();
   setInterval(pingPresence, 15000);
 
-  // Real-time auto-live sync (every 25s + instant on tab focus) without interrupting typing
+  // Real-time auto-live sync (safe interval: 5 min on Firebase Direct Drive so 30 MB JSON never freezes browser!)
   let __rtSyncBusy = false;
   let __rtLastSig = '';
-  const runRealTimeAutoSync = async () => {
+  const runRealTimeAutoSync = async (forceDrive = false) => {
     if (__rtSyncBusy || document.hidden) return;
     const ae = document.activeElement;
     if (ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && ae.type !== 'checkbox' && ae.type !== 'radio'))) {
@@ -5887,7 +5889,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     __rtSyncBusy = true;
     try {
-      if (IS_FIREBASE_HOST) {
+      if (IS_FIREBASE_HOST && forceDrive) {
         await loadDirectFromGoogleDrive(true);
       }
       const res = await apiFetch('/api/data');
@@ -5916,9 +5918,13 @@ document.addEventListener('DOMContentLoaded', () => {
       __rtSyncBusy = false;
     }
   };
-  setInterval(runRealTimeAutoSync, 25000);
+  // Use lightweight 25s local check on Firebase; full Drive re-download only every 5 minutes (prevents hanging!)
+  setInterval(() => runRealTimeAutoSync(false), IS_FIREBASE_HOST ? 60000 : 25000);
+  if (IS_FIREBASE_HOST) {
+    setInterval(() => runRealTimeAutoSync(true), 300000);
+  }
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) runRealTimeAutoSync();
+    if (!document.hidden) runRealTimeAutoSync(false);
   });
 
   const postTa = document.getElementById('postContent');
