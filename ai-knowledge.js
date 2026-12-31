@@ -35,8 +35,9 @@ const BANGLA_BOOK_RULES = {
     adminUnlimited: true,
   },
   retentionDays: {
-    feed: 90,
-    own: 180,
+    feed: 45,
+    own: 45,
+    adminData: null, // NEVER auto-removed — Admin deletes manually only
     power: null, // permanent — never auto-deleted
     otherPages: null, // permanent — never auto-deleted
     messenger: 1825,
@@ -150,7 +151,7 @@ const CORE_TRAINING_QA = [
   {
     key: 'post koto din thake retention',
     question: 'Post koto din thake?',
-    answer: 'FEED পোস্ট ৯০ দিন পর এবং OWN পেজ পোস্ট ১৮০ দিন পর মুছে যাবে। কিন্তু POWER পেজ ও অন্য কোনো পেজ থেকে কোনো পোস্ট কখনোই মুছে যাবে না (স্থায়ী)। Messenger মেসেজ ৫ বছর সংরক্ষিত থাকে।',
+    answer: 'সাধারণ ইউজারদের পোস্ট ৪৫ দিন পর অটোমেটিক মুছে যাবে। তবে Admin-এর কোনো ডেটা বা POWER পেজের পোস্ট কখনোই মুছে যাবে না (শুধু Admin নিজে ডিলিট করতে পারবেন)। Messenger মেসেজ ৫ বছর সংরক্ষিত থাকে।',
   },
   {
     key: 'course academic hsc english medium training',

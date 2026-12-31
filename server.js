@@ -735,9 +735,9 @@ function ensure50DemoUsers(data) {
   return data;
 }
 
-const FEED_RETENTION_MS = 90 * 24 * 60 * 60 * 1000; // 90 days for FEED posts
-const OWN_RETENTION_MS = 180 * 24 * 60 * 60 * 1000; // 180 days for OWN posts
-const POWER_RETENTION_MS = Infinity; // POWER page & all other pages: NEVER auto-deleted!
+const FEED_RETENTION_MS = 45 * 24 * 60 * 60 * 1000; // 45 days for non-Admin posts
+const OWN_RETENTION_MS = 45 * 24 * 60 * 60 * 1000; // 45 days for non-Admin OWN posts
+const POWER_RETENTION_MS = Infinity; // POWER page & Admin data: NEVER auto-deleted!
 const CHAT_RETENTION_MS = 5 * 365 * 24 * 60 * 60 * 1000; // 5 years (1,825 days)
 
 function pruneExpiredPowerPosts() {
@@ -769,14 +769,20 @@ function pruneExpiredPosts(data) {
   const keptPosts = [];
 
   for (const post of data.posts) {
+    const isAdminOrPowerPost =
+      post.isPowerPost ||
+      post.page === 'power' ||
+      post.authorId === 'admin-master' ||
+      /admin/i.test(String(post.authorName || '')) ||
+      post.isAnwarAi ||
+      (post.page && post.page !== 'feed' && post.page !== 'own');
     const createdMs = new Date(post.createdAt || 0).getTime();
     const ageMs = now - createdMs;
-    const maxAgeMs =
-      post.isPowerPost || post.page === 'power' || (post.page && post.page !== 'feed' && post.page !== 'own')
-        ? Infinity
-        : post.personalOnly
-        ? OWN_RETENTION_MS
-        : FEED_RETENTION_MS;
+    const maxAgeMs = isAdminOrPowerPost
+      ? Infinity
+      : post.personalOnly
+      ? OWN_RETENTION_MS
+      : FEED_RETENTION_MS;
     if (Number.isFinite(maxAgeMs) && createdMs > 0 && ageMs >= maxAgeMs) {
       removedAny = true;
       // Delete only posting media files (pic, video, audio, file) — NEVER touch user profile/account/wallet
