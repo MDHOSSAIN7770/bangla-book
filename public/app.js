@@ -890,6 +890,8 @@ async function handleDirectDriveWrite(url, options = {}) {
         u.level = lvl;
       }
       if (bodyObj.status !== undefined) u.status = String(bodyObj.status).toLowerCase();
+      if (bodyObj.welcomeEmailSent !== undefined) u.welcomeEmailSent = Boolean(bodyObj.welcomeEmailSent);
+      if (bodyObj.welcomeEmailSentAt !== undefined) u.welcomeEmailSentAt = String(bodyObj.welcomeEmailSentAt || '');
       if (bodyObj.password && String(bodyObj.password).trim()) {
         u.passwordPlain = String(bodyObj.password).trim();
       }
@@ -4175,10 +4177,59 @@ function renderAdminRegistrationData() {
               <td style="padding:7px 10px;">${Number(w.points || 0)}</td>
               <td style="padding:7px 10px;">${friendsCount}</td>
               <td style="padding:7px 10px;">${hasPass}</td>
+              <td style="padding:7px 10px;white-space:nowrap;">
+                ${u.welcomeEmailSent
+                  ? `<span style="color:#059669;font-weight:700;">✅ Sent</span>${u.welcomeEmailSentAt ? `<div class="muted" style="font-size:0.7rem;">${escapeHtml(String(u.welcomeEmailSentAt).slice(0, 10))}</div>` : ''}`
+                  : `<span style="color:#DC2626;font-weight:700;margin-right:6px;">⏳ Not Sent</span>${u.email ? `<button type="button" class="admin-mini-btn" style="background:#DCFCE7;color:#166534;border-color:#86EFAC;font-weight:700;" onclick="adminSendWelcomeEmail('${escapeHtml(u.id)}', '${escapeHtml(u.name || '').replace(/'/g, '&#39;')}', '${escapeHtml(u.email || '')}')">📧 Approve &amp; Send</button>` : ''}`}
+              </td>
             </tr>`;
         })
         .join('')
-    : '<tr><td colspan="16" style="padding:18px;text-align:center;color:#64748B;">No matching registered users found.</td></tr>';
+    : '<tr><td colspan="17" style="padding:18px;text-align:center;color:#64748B;">No matching registered users found.</td></tr>';
+}
+
+async function adminSendWelcomeEmail(userId, userName, userEmail) {
+  if (!adminToken) return showToast('Unlock Admin Panel first.');
+  if (!userEmail || !String(userEmail).includes('@')) {
+    return showToast('This user has no valid email address.');
+  }
+  const ok = confirm(`Approve & send Welcome Email to:\n${userName} (${userEmail})?`);
+  if (!ok) return;
+  try {
+    const res = await fetch('https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'notify_new_user_email',
+        to: userEmail,
+        user: {
+          name: `${userName} — Welcome to BANGLA BOOK! Registration Completed`,
+          roleLevel: 'Your registration is APPROVED & COMPLETED! You can now start training and earning at BANGLA BOOK: https://bangla-book-bd.web.app',
+          whatsapp: '+8801758871568',
+          email: userEmail,
+          addedAt: new Date().toISOString(),
+        },
+      }),
+    });
+    const json = await res.json();
+    if (!json || !json.ok) {
+      return showToast('Could not send Welcome Email.');
+    }
+    const updRes = await apiFetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+      body: JSON.stringify({ welcomeEmailSent: true, welcomeEmailSentAt: new Date().toISOString() }),
+    });
+    if (updRes && updRes.ok) {
+      const updJson = await updRes.json();
+      if (updJson.users) adminOverview.users = updJson.users;
+      if (updJson.data) appData = updJson.data;
+    }
+    renderAdminRegistrationData();
+    showToast(`✅ Welcome Email sent & confirmed for ${userName}!`);
+  } catch (err) {
+    showToast('Email error: ' + err.message);
+  }
 }
 
 function downloadRegisteredUsersCsv() {
@@ -4214,6 +4265,7 @@ function downloadRegisteredUsersCsv() {
     'Telegram',
     'X Handle',
     'Password Set',
+    'Welcome Email Sent',
   ];
   const rows = [headers.map(csvCell).join(',')];
   users.forEach((u, idx) => {
@@ -4242,6 +4294,7 @@ function downloadRegisteredUsersCsv() {
         u.telegram || '',
         u.xHandle || '',
         u.password || u.hasPassword ? 'Yes' : 'No',
+        u.welcomeEmailSent ? `Yes (${String(u.welcomeEmailSentAt || '').slice(0, 10)})` : 'No',
       ]
         .map(csvCell)
         .join(',')
