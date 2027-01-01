@@ -161,6 +161,11 @@ let __driveSyncInFlight = false;
 let __driveSyncPending = false;
 
 function saveDirectToGoogleDrive(raw) {
+  // CRITICAL SAFETY GUARD: Never overwrite Master Google Drive with a partial/stale subset!
+  if (!raw || !Array.isArray(raw.users) || raw.users.length < 60) {
+    console.warn('[DriveDirect] BLOCKED unsafe overwrite (users count too low:', raw && raw.users ? raw.users.length : 0, ')');
+    return Promise.resolve(false);
+  }
   raw.updatedAt = new Date().toISOString();
   __driveFallbackData = raw;
   // Optimistic instant UI: return immediately & sync to Google Drive in background!
@@ -318,23 +323,30 @@ async function handleDirectDriveWrite(url, options = {}) {
       createdAt: nowIso,
     });
     await saveDirectToGoogleDrive(raw);
-    // Fire-and-forget FREE Admin email alert to mrahaman27@gmail.com via Google Apps Script
+    // Fire-and-forget FREE Admin + User welcome emails via Google Apps Script
     try {
-      fetch('https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec', {
+      const emailEndpoint = 'https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec';
+      const userPayload = {
+        name: newUser.name,
+        roleLevel: newUser.roleLevel,
+        whatsapp: newUser.whatsapp,
+        email: newUser.email,
+        addedAt: newUser.addedAt,
+      };
+      // 1) Alert Admin
+      fetch(emailEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          action: 'notify_new_user_email',
-          to: 'mrahaman27@gmail.com',
-          user: {
-            name: newUser.name,
-            roleLevel: newUser.roleLevel,
-            whatsapp: newUser.whatsapp,
-            email: newUser.email,
-            addedAt: newUser.addedAt,
-          },
-        }),
+        body: JSON.stringify({ action: 'notify_new_user_email', to: 'mrahaman27@gmail.com', user: userPayload }),
       }).catch(() => {});
+      // 2) Welcome email to the newly registered user
+      if (newUser.email && newUser.email.includes('@')) {
+        fetch(emailEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'notify_new_user_email', to: newUser.email, user: userPayload }),
+        }).catch(() => {});
+      }
     } catch (_) {}
     return makeJsonResponse({ user: newUser, authToken: `drive-${newUser.id}`, data: buildClientPayloadFromDrive(raw, newUser.id) }, 201);
   }
