@@ -627,19 +627,39 @@ async function handleDirectDriveWrite(url, options = {}) {
     return makeJsonResponse({ post: raw.posts[idx], data: buildClientPayloadFromDrive(raw, active.id) });
   }
 
-  // 10) Add / Remove Friend (POST /api/network/:id/toggle)
-  const friendMatch = url.match(/^\/api\/network\/([^/?]+)\/(toggle|connect)/);
+  // 10) Add / Remove Friend (supports /api/network/toggle/:id, /api/network/:id/toggle, /api/network/:id/connect)
+  const friendMatch =
+    url.match(/^\/api\/network\/(toggle|connect)\/([^/?]+)/) ||
+    url.match(/^\/api\/network\/([^/?]+)\/(toggle|connect)/);
   if (friendMatch) {
-    const fid = decodeURIComponent(friendMatch[1]);
+    const fid = decodeURIComponent(
+      friendMatch[1] === 'toggle' || friendMatch[1] === 'connect' ? friendMatch[2] : friendMatch[1]
+    );
     active.connections = Array.isArray(active.connections) ? active.connections : [];
     const exists = active.connections.indexOf(fid);
-    if (exists >= 0) active.connections.splice(exists, 1);
-    else {
+    if (exists >= 0) {
+      active.connections.splice(exists, 1);
+    } else {
       if (!checkDriveDailyLimit('addFriend', 10)) {
         return makeJsonResponse({ error: DAILY_LIMIT_MSG }, 429);
       }
       bumpDriveDailyLimit('addFriend');
       active.connections.push(fid);
+      const targetUser = (raw.users || []).find((u) => u.id === fid);
+      if (targetUser) {
+        raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+        raw.notifications.unshift({
+          id: `notif-fr-${Date.now()}`,
+          toUserId: fid,
+          fromUserId: active.id,
+          fromUserName: active.name,
+          fromUserColor: active.color || '#006A4E',
+          type: 'friend_accept',
+          message: `🤝 ${active.name} added you as a friend!`,
+          read: false,
+          createdAt: nowIso,
+        });
+      }
     }
     await saveDirectToGoogleDrive(raw);
     return makeJsonResponse({ connected: exists < 0, data: buildClientPayloadFromDrive(raw, active.id) });
