@@ -444,7 +444,50 @@ async function handleDirectDriveWrite(url, options = {}) {
       savedToMasterDrive: true,
     };
     raw.posts.unshift(newPost);
+    // Strict rule: notify Admin (bell + email) on EVERY Reel, Video Link, Picture, or Content Post
+    const hasVideoFile = media.some((m) => m.category === 'video');
+    const hasImageFile = media.some((m) => m.category === 'image');
+    const hasVideoLink = /(youtube\.com|youtu\.be|vimeo\.com|tiktok\.com|facebook\.com\/.*(video|watch|reel)|fb\.watch|instagram\.com\/reel|\.(mp4|webm|mov|mkv)(\?|$))/i.test(content);
+    const postTypeParts = [];
+    if (hasVideoFile) postTypeParts.push('REEL / VIDEO');
+    if (hasVideoLink) postTypeParts.push('VIDEO LINK');
+    if (hasImageFile) postTypeParts.push('PICTURE');
+    if (!postTypeParts.length || content) {
+      if (!hasVideoLink || content.replace(/https?:\/\/\S+/g, '').trim()) postTypeParts.push('CONTENT');
+    }
+    const postTypeLabel = Array.from(new Set(postTypeParts)).join(' + ') || 'CONTENT';
+    const postSnippet = (content || (media[0] && media[0].originalName) || 'Media Attachment').replace(/\s+/g, ' ').slice(0, 180);
+    const adminNotifTarget = (raw.users.find((u) => String(u.email || '').toLowerCase() === 'mrahaman27@gmail.com') || {}).id || 'admin-master';
+    raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+    raw.notifications.unshift({
+      id: `notif-${Date.now()}-${Math.floor(Math.random() * 1e4)}`,
+      toUserId: adminNotifTarget,
+      fromUserId: active.id,
+      fromUserName: active.name,
+      type: 'admin_post_alert',
+      message: `📝 [${postTypeLabel}] by ${active.name} (${personalOnly ? 'OWN Page' : 'FEED'}): ${postSnippet}`,
+      read: false,
+      createdAt: nowIso,
+    });
     await saveDirectToGoogleDrive(raw);
+    try {
+      const emailEndpoint = 'https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec';
+      fetch(emailEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'notify_new_user_email',
+          to: 'mrahaman27@gmail.com',
+          user: {
+            name: `[${postTypeLabel}] ${active.name}`,
+            roleLevel: `${active.roleLevel || active.level || 'User'} | ${personalOnly ? 'OWN Page' : 'FEED'}`,
+            whatsapp: active.whatsapp || 'N/A',
+            email: `${active.email || 'N/A'} | Post: ${postSnippet}`,
+            addedAt: newPost.createdAt,
+          },
+        }),
+      }).catch(() => {});
+    } catch (_) {}
     return makeJsonResponse({ post: newPost, data: buildClientPayloadFromDrive(raw, active.id) }, 201);
   }
 
