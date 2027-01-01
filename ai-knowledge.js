@@ -61,6 +61,11 @@ const BANGLA_BOOK_RULES = {
     requiredLink: 'https://massbd.org/',
     requireAdminApproval: true,
     allowAutoPublishWithoutApproval: false,
+    personas: [
+      { id: 'anwar-ai', name: 'ANWAR AI (Admin)', handle: '@anwar_ai', dailyDraftLimit: 2, requiresAdminApproval: true },
+      { id: 'setu-ai', name: 'SETU AI', handle: '@setu_ai', dailyDraftLimit: 2, requiresAdminApproval: true },
+      { id: 'joya-ai', name: 'JOYA', handle: '@joya_ai', dailyDraftLimit: 2, requiresAdminApproval: true },
+    ],
     topics: [
       'Academic Courses',
       'English Medium',

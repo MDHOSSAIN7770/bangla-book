@@ -63,6 +63,10 @@ Block immediately and report to Admin Review Queue if any post, comment, or shar
 - Topics covered: Academic Courses, English Medium, English Version, HSC Courses, Training Courses, Online Business, Online Income, Trading, Content Writing, Pound Income, Teaching, Online Jobs.
 - Require **Admin Approval** before publishing scheduled drafts.
 - **STRICT EMAIL APPROVAL RULE:** **BEFORE sending ANY email to ANY user, FIRST send an approval request email to Admin (`mrahaman27@gmail.com`) and queue it in `emailApprovalQueue` (`status: 'pending_admin_approval'`).** ONLY after explicit Admin approval may the email be sent to the user!
+- **Active AI Posting Personas (All Require Admin Approval FIRST):**
+  - **`ANWAR AI (Admin)`** (`@anwar_ai`) — up to **2 drafts/day**
+  - **`SETU AI`** (`@setu_ai`) — up to **2 drafts/day**
+  - **`JOYA`** (`@joya_ai`) — up to **2 drafts/day**
 
 ## 8. POWER Page Bangla Instructions Summary
 1. বাংলা অথবা ইংরেজিতে লেখা তৈরি করুন অথবা ফিড (Feed) থেকে সংগ্রহ করুন।

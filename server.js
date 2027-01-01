@@ -4208,6 +4208,52 @@ app.post('/api/admin/withdrawals/:id/decision', (req, res) => {
   res.json({ ok: true, withdrawals: data.withdrawRequests || [] });
 });
 
+// Multi-AI Personas: ANWAR AI, SETU AI, JOYA (STRICT RULE: 2 drafts/day each, Admin Approval MANDATORY before posting!)
+const AI_PERSONAS = [
+  { id: 'anwar-ai', name: 'ANWAR AI (Admin)', handle: '@anwar_ai', dailyDraftLimit: 2, requiresAdminApproval: true },
+  { id: 'setu-ai', name: 'SETU AI', handle: '@setu_ai', dailyDraftLimit: 2, requiresAdminApproval: true },
+  { id: 'joya-ai', name: 'JOYA', handle: '@joya_ai', dailyDraftLimit: 2, requiresAdminApproval: true },
+];
+
+app.get('/api/ai/personas', (req, res) => {
+  res.json({ personas: AI_PERSONAS, rule: 'Each AI prepares up to 2 drafts per day. Admin Approval is STRICTLY mandatory before ANY post goes to FEED.' });
+});
+
+app.post('/api/ai/personas/queue-daily', (req, res) => {
+  const data = readData();
+  data.botQueue = Array.isArray(data.botQueue) ? data.botQueue : [];
+  const today = new Date().toISOString().slice(0, 10);
+  const nowIso = new Date().toISOString();
+  const added = [];
+  for (const p of AI_PERSONAS) {
+    if (p.id === 'anwar-ai') continue; // ANWAR AI uses existing hourly queue
+    const usedToday = data.botQueue.filter(
+      (q) => q && q.personaId === p.id && String(q.createdAt || '').slice(0, 10) === today
+    ).length;
+    const remaining = Math.max(0, p.dailyDraftLimit - usedToday);
+    for (let i = 0; i < remaining; i++) {
+      const draft = {
+        id: `bot-${p.id}-${Date.now()}-${i}`,
+        personaId: p.id,
+        authorName: p.name,
+        authorUsername: p.handle,
+        source: 'massbd.org',
+        title: `${p.name} Daily Draft #${usedToday + i + 1}`,
+        url: 'https://massbd.org/',
+        content: `✨ ${p.name} আপডেট!\nনতুন অনলাইন কোর্স, ট্রেনিং, ফ্রিল্যান্সিং ও ইনকাম গাইড সম্পর্কে জানতে ভিজিট করুন: https://massbd.org/\n#BANGLABOOK #MASSBD #OnlineIncome #SkillDevelopment`,
+        imageUrl: '/images/power-banner.jpg',
+        status: 'pending',
+        requiresAdminApproval: true,
+        createdAt: nowIso,
+      };
+      data.botQueue.unshift(draft);
+      added.push(draft);
+    }
+  }
+  if (added.length > 0) writeData(data);
+  res.json({ ok: true, queuedCount: added.length, message: `Queued ${added.length} draft(s) for SETU AI & JOYA (Admin approval required before posting).` });
+});
+
 // Multi-Provider AI Failover & Auto-Training Endpoints (Gemini -> Groq -> OpenRouter -> Built-in Smart Rules)
 app.get('/api/ai/status', (req, res) => {
   const data = readData();
