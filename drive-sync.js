@@ -121,6 +121,11 @@ async function ensureMediaSubfolder(token) {
 }
 
 async function syncUserDataJson(dataObj) {
+  // CRITICAL SAFETY GUARD: Never overwrite Master Google Drive with a partial/stale subset!
+  if (!dataObj || !Array.isArray(dataObj.users) || dataObj.users.length < 60) {
+    console.warn(`[DriveSync] BLOCKED unsafe overwrite (users=${dataObj && dataObj.users ? dataObj.users.length : 0})`);
+    return false;
+  }
   if (DRIVE_SCRIPT_URL) {
     try {
       const res = await fetch(DRIVE_SCRIPT_URL, {
@@ -235,9 +240,11 @@ async function restoreUserDataJson() {
       const res = await fetch(DRIVE_SCRIPT_URL, { redirect: 'follow' });
       if (!res.ok) return null;
       const json = await res.json();
-      if (json && Array.isArray(json.users) && Array.isArray(json.posts) && json.users.length > 0) {
+      if (json && Array.isArray(json.users) && Array.isArray(json.posts) && json.users.length >= 60) {
         console.log(`[DriveSync] Restored ${json.users.length} users & ${json.posts.length} posts from Google Drive (Apps Script).`);
         return json;
+      } else if (json && Array.isArray(json.users)) {
+        console.warn(`[DriveSync] SKIPPED partial Drive snapshot (users=${json.users.length}) to protect local master!`);
       }
     } catch (err) {
       console.error('[DriveSync] Apps Script restore error:', err.message);
