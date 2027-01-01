@@ -3857,12 +3857,20 @@ async function maybeRunAnwarScheduler() {
         }
       }
 
-      // Final publish strictly from one of the 3 allowed sources
+      // STRICT RULE: ALL AI posts of ANY type MUST seek Admin approval first — NEVER auto-publish directly to FEED!
       if (postText && (postSource === 'massbd.org' || postSource === 'feed-remix')) {
-        publishAnwarAiEntry(data, {
-          text: postText,
-          type: 'post',
-          trigger: postSource,
+        data.botQueue = Array.isArray(data.botQueue) ? data.botQueue : [];
+        const draftId = `bot-approval-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        data.botQueue.unshift({
+          id: draftId,
+          source: postSource,
+          title: postTitle || 'ANWAR AI Draft',
+          url: postUrl || 'https://massbd.org/',
+          content: postText,
+          imageUrl: '/images/power-banner.jpg',
+          status: 'pending',
+          requiresAdminApproval: true,
+          createdAt: nowIso,
         });
         if (postSource === 'massbd.org') {
           data.anwarPostedHistory.push({
@@ -3871,9 +3879,9 @@ async function maybeRunAnwarScheduler() {
             postedAt: nowIso,
           });
         }
-        data.anwarSchedulerConfig.lastStatus = `Published hourly post from ${postSource}: ${postTitle}`;
+        data.anwarSchedulerConfig.lastStatus = `Queued draft from ${postSource} for Admin Approval (auto-publish disabled).`;
       } else {
-        data.anwarSchedulerConfig.lastStatus = 'Waiting for next scheduled post, new www.massbd.org article, or clean FEED post to remix.';
+        data.anwarSchedulerConfig.lastStatus = 'Waiting for next scheduled post, new www.massbd.org article, or clean FEED post to remix (Admin approval required).';
       }
       data.anwarSchedulerConfig.lastPostedAt = nowIso;
       data.updatedAt = nowIso;

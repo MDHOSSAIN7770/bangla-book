@@ -55,11 +55,12 @@ const BANGLA_BOOK_RULES = {
     supportLanguages: ['Bangla', 'English'],
   },
   anwarAiPostingRules: {
-    frequency: '1 post per hour',
+    frequency: 'drafts queued hourly — NEVER auto-published without Admin approval',
     allowedSources: ['Admin Schedule Queue', 'www.massbd.org', 'Clean FEED Remix'],
     cleanPromoTextOnly: true,
     requiredLink: 'https://massbd.org/',
     requireAdminApproval: true,
+    allowAutoPublishWithoutApproval: false,
     topics: [
       'Academic Courses',
       'English Medium',
