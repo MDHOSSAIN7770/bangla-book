@@ -4434,7 +4434,7 @@ function renderAdminPromoSection() {
 async function saveBotAutoReplyConfig() {
   if (!adminToken) return;
   const enabled = Boolean(document.getElementById('botAutoReplyToggle')?.checked);
-  const res = await fetch('/api/admin/bot/auto-reply-config', {
+  const res = await apiFetch('/api/admin/bot/auto-reply-config', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
     body: JSON.stringify({ enabled }),
@@ -4454,7 +4454,7 @@ async function runBotSlangScan() {
     btn.textContent = '⏳ Scanning all posts, comments & messages...';
   }
   try {
-    const res = await fetch('/api/admin/bot/scan-slang', {
+    const res = await apiFetch('/api/admin/bot/scan-slang', {
       method: 'POST',
       headers: { 'x-admin-token': adminToken },
     });
@@ -4481,7 +4481,7 @@ async function runBotSlangScan() {
 
 async function generateBotPromoDraft() {
   if (!adminToken) return;
-  const res = await fetch('/api/admin/promo/draft-bot', {
+  const res = await apiFetch('/api/admin/promo/draft-bot', {
     method: 'POST',
     headers: { 'x-admin-token': adminToken },
   });
@@ -4498,7 +4498,7 @@ async function createPromoDraft(e) {
   const title = (document.getElementById('promoTitleInput')?.value || '').trim();
   const text = (document.getElementById('promoTextInput')?.value || '').trim();
   if (!text) return showToast('Enter promotional text first.');
-  const res = await fetch('/api/admin/promo', {
+  const res = await apiFetch('/api/admin/promo', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
     body: JSON.stringify({ title, text }),
@@ -4599,7 +4599,7 @@ async function saveAnwarSchedulerConfig() {
     endHour: Number(document.getElementById('anwarSchEndHour')?.value ?? 23),
     loopQueue: Boolean(document.getElementById('anwarSchLoop')?.checked),
   };
-  const res = await fetch('/api/admin/anwar-schedule/config', {
+  const res = await apiFetch('/api/admin/anwar-schedule/config', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
     body: JSON.stringify(payload),
@@ -4618,7 +4618,7 @@ async function addAnwarScheduleItem(e) {
   const type = document.getElementById('anwarSchType')?.value || 'sms';
   const scheduledAt = document.getElementById('anwarSchAt')?.value || '';
   if (!text) return showToast('Please write a message first.');
-  const res = await fetch('/api/admin/anwar-schedule', {
+  const res = await apiFetch('/api/admin/anwar-schedule', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
     body: JSON.stringify({ text, type, scheduledAt }),
@@ -4762,7 +4762,7 @@ async function sendAdminUserNotification(e) {
   const resEl = document.getElementById('adminNotifyResultMsg');
   if (!userId || !message) return showToast('Select a user and enter a message.');
 
-  const res = await fetch('/api/admin/notify', {
+  const res = await apiFetch('/api/admin/notify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
     body: JSON.stringify({ userId, message }),
@@ -4785,7 +4785,7 @@ async function sendAdminUserNotification(e) {
 async function generateInstantBotPost(addToSchedule = false) {
   if (!adminToken) return;
   const topic = (document.getElementById('adminBotTopicInput')?.value || '').trim();
-  const res = await fetch('/api/admin/bot/generate', {
+  const res = await apiFetch('/api/admin/bot/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
     body: JSON.stringify({ topic, addToSchedule }),
@@ -4824,7 +4824,7 @@ async function runMassbdBotNow() {
     btn.textContent = '⏳ Fetching from massbd.org...';
   }
   try {
-    const res = await fetch('/api/admin/bot/run', {
+    const res = await apiFetch('/api/admin/bot/run', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -4863,7 +4863,7 @@ async function saveMassbdBotConfig() {
   if (!adminToken) return;
   const enabled = Boolean(document.getElementById('adminBotEnabled')?.checked);
   const intervalHours = Number(document.getElementById('adminBotInterval')?.value || 6);
-  const res = await fetch('/api/admin/bot/config', {
+  const res = await apiFetch('/api/admin/bot/config', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
