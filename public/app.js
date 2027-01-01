@@ -769,6 +769,26 @@ async function handleDirectDriveWrite(url, options = {}) {
     }
     u.powerWallet.lastApprovedAt = nowIso;
     u.powerWallet.note = String(bodyObj.note || `Updated by Admin (${mode})`).trim();
+    // Auto-email user whenever Admin adds bonus/payment TK
+    if (bdt > 0 && u.email && String(u.email).includes('@')) {
+      try {
+        fetch('https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'notify_new_user_email',
+            to: u.email,
+            user: {
+              name: `${u.name} — 🎉 You received +৳${bdt.toFixed(2)} TK on BANGLA BOOK!`,
+              roleLevel: `${u.powerWallet.note} | New Balance: ৳${u.powerWallet.bdt.toFixed(2)} BDT`,
+              whatsapp: u.whatsapp || '',
+              email: u.email,
+              addedAt: nowIso,
+            },
+          }),
+        }).catch(() => {});
+      } catch (_) {}
+    }
     await saveDirectToGoogleDrive(raw);
     return makeJsonResponse({ ok: true, user: u, users: raw.users, data: buildClientPayloadFromDrive(raw, active.id) });
   }
