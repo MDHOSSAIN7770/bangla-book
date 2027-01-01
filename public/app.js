@@ -806,6 +806,61 @@ async function handleDirectDriveWrite(url, options = {}) {
     }
   }
 
+  // 16) Admin Pay & Approve Post (POST /api/admin/posts/:id/pay)
+  const admPayPostMatch = url.match(/^\/api\/admin\/posts\/([^/?]+)\/pay/);
+  if (admPayPostMatch) {
+    const pid = decodeURIComponent(admPayPostMatch[1]);
+    const post = (raw.posts || []).find((p) => p.id === pid);
+    if (!post) return makeJsonResponse({ error: 'Post not found.' }, 404);
+    const amountBdt = Number(bodyObj.amountBdt || 0);
+    if (!Number.isFinite(amountBdt) || amountBdt < 0) {
+      return makeJsonResponse({ error: 'Enter a valid TK amount.' }, 400);
+    }
+    const author = (raw.users || []).find((u) => u.id === post.authorId);
+    if (author && amountBdt > 0) {
+      author.powerWallet = author.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+      author.powerWallet.bdt = Number(((author.powerWallet.bdt || 0) + amountBdt).toFixed(2));
+      author.powerWallet.lastApprovedAt = nowIso;
+      author.powerWallet.note = `Approved post payment: +৳${amountBdt.toFixed(2)} BDT`;
+    }
+    post.approvalStatus = 'approved';
+    post.paidAmountBdt = Number(((post.paidAmountBdt || 0) + amountBdt).toFixed(2));
+    post.paidAt = nowIso;
+    raw.paymentLedger = Array.isArray(raw.paymentLedger) ? raw.paymentLedger : [];
+    raw.paymentLedger.unshift({
+      id: `pay-${Date.now()}`,
+      postId: post.id,
+      userId: post.authorId,
+      userName: author ? author.name : (post.authorName || 'User'),
+      amountBdt: Number(amountBdt.toFixed(2)),
+      note: `Pay & Approve post (${post.id})`,
+      createdAt: nowIso,
+    });
+    if (author && amountBdt > 0) {
+      raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+      raw.notifications.unshift({
+        id: `notif-pay-${Date.now()}`,
+        toUserId: author.id,
+        fromUserId: 'admin-master',
+        fromUserName: 'Admin (BANGLA BOOK)',
+        fromUserColor: '#DA291C',
+        type: 'payment_approved',
+        message: `💰 Admin approved your post & added +৳${amountBdt.toFixed(2)} BDT to your wallet!`,
+        read: false,
+        createdAt: nowIso,
+      });
+    }
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({
+      ok: true,
+      post,
+      users: raw.users,
+      posts: raw.posts,
+      paymentLedger: raw.paymentLedger,
+      data: buildClientPayloadFromDrive(raw, active.id),
+    });
+  }
+
   return null;
 }
 
@@ -5190,7 +5245,7 @@ async function adminPaySelectedPost(postId) {
   if (!Number.isFinite(amountBdt) || amountBdt < 0) {
     return showToast('Enter a valid TK amount.');
   }
-  const res = await fetch(`/api/admin/posts/${encodeURIComponent(postId)}/pay`, {
+  const res = await apiFetch(`/api/admin/posts/${encodeURIComponent(postId)}/pay`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
     body: JSON.stringify({ amountBdt }),
