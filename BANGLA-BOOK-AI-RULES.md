@@ -62,6 +62,7 @@ Block immediately and report to Admin Review Queue if any post, comment, or shar
 - Always include the link **`https://massbd.org/`** and attach a relevant image (e.g. `/images/power-banner.jpg`).
 - Topics covered: Academic Courses, English Medium, English Version, HSC Courses, Training Courses, Online Business, Online Income, Trading, Content Writing, Pound Income, Teaching, Online Jobs.
 - Require **Admin Approval** before publishing scheduled drafts.
+- **STRICT EMAIL APPROVAL RULE:** **BEFORE sending ANY email to ANY user, FIRST send an approval request email to Admin (`mrahaman27@gmail.com`) and queue it in `emailApprovalQueue` (`status: 'pending_admin_approval'`).** ONLY after explicit Admin approval may the email be sent to the user!
 
 ## 8. POWER Page Bangla Instructions Summary
 1. বাংলা অথবা ইংরেজিতে লেখা তৈরি করুন অথবা ফিড (Feed) থেকে সংগ্রহ করুন।
