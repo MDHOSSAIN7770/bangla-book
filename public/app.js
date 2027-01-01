@@ -586,6 +586,19 @@ async function handleDirectDriveWrite(url, options = {}) {
     const text = String(bodyObj.text || '').trim();
     const msg = { id: `msg-${Date.now()}`, fromUserId: active.id, fromName: active.name, toUserId: peer.id, toName: peer.name, text, createdAt: nowIso, read: false };
     raw.messages.push(msg);
+    // Notify recipient in Bell Notification (🔔) immediately when a message is sent
+    raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+    raw.notifications.unshift({
+      id: `notif-msg-${Date.now()}`,
+      toUserId: peer.id,
+      fromUserId: active.id,
+      fromUserName: active.name,
+      fromUserColor: active.color || '#006A4E',
+      type: 'new_message',
+      message: `💬 ${active.name} sent you a message: "${text.slice(0, 60)}${text.length > 60 ? '...' : ''}"`,
+      read: false,
+      createdAt: nowIso,
+    });
     const thread = raw.messages.filter((m) => (m.fromUserId === active.id && m.toUserId === peerId) || (m.fromUserId === peerId && m.toUserId === active.id));
     await saveDirectToGoogleDrive(raw);
     return makeJsonResponse({ message: msg, messages: thread }, 201);
