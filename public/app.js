@@ -1004,6 +1004,60 @@ async function handleDirectDriveWrite(url, options = {}) {
     });
   }
 
+  // 18) Admin Bulk Auto-Register (POST /api/admin/users/bulk-register)
+  if (/^\/api\/admin\/users\/bulk-register/.test(url)) {
+    const entries = Array.isArray(bodyObj.entries) ? bodyObj.entries : [];
+    let addedCount = 0;
+    let skippedCount = 0;
+    raw.users = Array.isArray(raw.users) ? raw.users : [];
+    for (const entry of entries) {
+      const email = String(entry.email || '').trim().toLowerCase();
+      const wa = String(entry.whatsapp || '').trim();
+      const mob11 = normMobile11Client(wa);
+      const dupEmail = email && raw.users.some((u) => String(u.email || '').toLowerCase() === email);
+      const dupMob = mob11 && raw.users.some((u) => normMobile11Client(u.whatsapp) === mob11);
+      if (dupEmail || dupMob || (!email && !wa)) {
+        skippedCount++;
+        continue;
+      }
+      const name = String(entry.name || (email ? email.split('@')[0] : 'Member')).trim();
+      const lvl = String(entry.roleLevel || 'User').trim();
+      raw.users.unshift({
+        id: `user-${Date.now()}-${addedCount}-${Math.floor(Math.random() * 1e3)}`,
+        name,
+        username: `@${name.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'user'}`,
+        email,
+        whatsapp: wa,
+        status: 'active',
+        statusReason: '',
+        roleLevel: lvl,
+        level: lvl,
+        addedByUserId: 'admin-master',
+        addedAt: nowIso,
+        welcomeEmailSent: false,
+        powerWallet: { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' },
+        headline: `${lvl} on BANGLA BOOK`,
+        bio: `${lvl} member of BANGLA BOOK.`,
+        location: 'Bangladesh',
+        joined: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        avatar: '',
+        cover: '',
+        color: addedCount % 2 === 0 ? '#006A4E' : '#DA291C',
+        connections: ['admin-master'],
+        privacy: { showEmail: false, showMobile: false },
+      });
+      addedCount++;
+    }
+    if (addedCount > 0) await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({
+      ok: true,
+      addedCount,
+      skippedCount,
+      users: raw.users,
+      data: buildClientPayloadFromDrive(raw, active.id),
+    });
+  }
+
   return null;
 }
 
@@ -4092,6 +4146,8 @@ function switchAdminTab(tab) {
   if (aiTrainTabBtn) aiTrainTabBtn.classList.toggle('active', tab === 'aitrain');
   const withdrawTabBtn = document.getElementById('adminTabWithdraw');
   if (withdrawTabBtn) withdrawTabBtn.classList.toggle('active', tab === 'withdraw');
+  const bulkEmailTabBtn = document.getElementById('adminTabBulkEmail');
+  if (bulkEmailTabBtn) bulkEmailTabBtn.classList.toggle('active', tab === 'bulkemail');
   document.getElementById('adminUsersList').classList.toggle('hidden', tab !== 'users');
   const newUsersListEl = document.getElementById('adminNewUsersList');
   if (newUsersListEl) newUsersListEl.classList.toggle('hidden', tab !== 'newusers');
@@ -4112,11 +4168,100 @@ function switchAdminTab(tab) {
   if (aiTrainSection) aiTrainSection.classList.toggle('hidden', tab !== 'aitrain');
   const withdrawSection = document.getElementById('adminWithdrawSection');
   if (withdrawSection) withdrawSection.classList.toggle('hidden', tab !== 'withdraw');
+  const bulkEmailSection = document.getElementById('adminBulkEmailSection');
+  if (bulkEmailSection) bulkEmailSection.classList.toggle('hidden', tab !== 'bulkemail');
   if (tab === 'notify') populateAdminNotifyUsers();
   if (tab === 'aitrain') loadAdminAiTraining();
   if (tab === 'withdraw') loadAdminWithdrawals();
   if (tab === 'regdata') renderAdminRegistrationData();
+  if (tab === 'bulkemail') renderAdminBulkEmailTools();
   renderAdminDashboard();
+}
+
+function renderAdminBulkEmailTools() {
+  const users = getAdminRegisteredUsersList();
+  const emails = users.map((u) => String(u.email || '').trim().toLowerCase()).filter((e) => e.includes('@'));
+  const uniqueEmails = Array.from(new Set(emails));
+  const box = document.getElementById('adminAllEmailsBox');
+  const countEl = document.getElementById('adminBulkEmailsCount');
+  if (box) box.value = uniqueEmails.join(', ');
+  if (countEl) countEl.textContent = `${uniqueEmails.length} unique email(s) ready`;
+}
+
+async function copyAllRegisteredEmails(sep = ', ') {
+  const users = getAdminRegisteredUsersList();
+  const uniqueEmails = Array.from(
+    new Set(users.map((u) => String(u.email || '').trim().toLowerCase()).filter((e) => e.includes('@')))
+  );
+  if (!uniqueEmails.length) return showToast('No emails found to copy.');
+  const text = uniqueEmails.join(sep);
+  const box = document.getElementById('adminAllEmailsBox');
+  if (box) box.value = text;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (_) {
+    if (box) { box.select(); document.execCommand('copy'); }
+  }
+  showToast(`📋 Copied ${uniqueEmails.length} user email(s)! Ready to paste in Bulk Email tool.`);
+}
+
+async function copyAllRegisteredMobiles() {
+  const users = getAdminRegisteredUsersList();
+  const uniqueMobs = Array.from(
+    new Set(users.map((u) => String(u.whatsapp || '').trim()).filter((m) => /\d{10,}/.test(m)))
+  );
+  if (!uniqueMobs.length) return showToast('No mobile numbers found to copy.');
+  const text = uniqueMobs.join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (_) {}
+  showToast(`📱 Copied ${uniqueMobs.length} mobile number(s)!`);
+}
+
+async function runAdminBulkAutoRegister() {
+  if (!adminToken) return showToast('Unlock Admin Panel first.');
+  const rawInput = (document.getElementById('adminBulkRegisterInput')?.value || '').trim();
+  const roleLevel = document.getElementById('adminBulkRegisterLevel')?.value || 'User';
+  const resEl = document.getElementById('adminBulkRegisterResult');
+  if (!rawInput) return showToast('Paste at least 1 email or mobile number.');
+
+  const lines = rawInput.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const entries = [];
+  for (const line of lines) {
+    const parts = line.split(/[,;\t|]+/).map((p) => p.trim()).filter(Boolean);
+    let email = '';
+    let whatsapp = '';
+    let name = '';
+    for (const p of parts) {
+      if (!email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p)) email = p.toLowerCase();
+      else if (!whatsapp && /^\+?\d[\d\s-]{8,15}$/.test(p)) whatsapp = p.replace(/[\s-]+/g, '');
+      else if (!name) name = p;
+    }
+    if (!email && !whatsapp) continue;
+    if (!name) name = email ? email.split('@')[0] : `Member ${whatsapp.slice(-4)}`;
+    entries.push({ name, email, whatsapp, roleLevel });
+  }
+  if (!entries.length) {
+    return showToast('No valid email or mobile number found.');
+  }
+  const res = await apiFetch('/api/admin/users/bulk-register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+    body: JSON.stringify({ entries }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Bulk registration failed.');
+  if (json.users) adminOverview.users = json.users;
+  if (json.data) {
+    appData = json.data;
+    renderAll();
+  }
+  renderAdminDashboard();
+  renderAdminBulkEmailTools();
+  const msg = `✅ Added ${json.addedCount} new user(s) | Skipped ${json.skippedCount} duplicate(s)!`;
+  if (resEl) resEl.textContent = msg;
+  showToast(msg);
+  if (json.addedCount > 0) document.getElementById('adminBulkRegisterInput').value = '';
 }
 
 function getAdminRegisteredUsersList() {
