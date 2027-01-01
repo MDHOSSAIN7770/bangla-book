@@ -769,18 +769,31 @@ async function handleDirectDriveWrite(url, options = {}) {
     }
     u.powerWallet.lastApprovedAt = nowIso;
     u.powerWallet.note = String(bodyObj.note || `Updated by Admin (${mode})`).trim();
-    // Auto-email user whenever Admin adds bonus/payment TK
+    // STRICT RULE: NEVER email a user directly without Admin approval first!
+    // First send an approval request email to Admin (mrahaman27@gmail.com) and queue in emailApprovalQueue.
     if (bdt > 0 && u.email && String(u.email).includes('@')) {
+      raw.emailApprovalQueue = Array.isArray(raw.emailApprovalQueue) ? raw.emailApprovalQueue : [];
+      const draftId = `email-appr-${Date.now()}`;
+      const subjectLine = `You received +৳${bdt.toFixed(2)} TK on BANGLA BOOK!`;
+      raw.emailApprovalQueue.unshift({
+        id: draftId,
+        toUserEmail: u.email,
+        toUserName: u.name,
+        subject: subjectLine,
+        note: `${u.powerWallet.note} | New Balance: ৳${u.powerWallet.bdt.toFixed(2)} BDT`,
+        status: 'pending_admin_approval',
+        createdAt: nowIso,
+      });
       try {
         fetch('https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec', {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'notify_new_user_email',
-            to: u.email,
+            to: 'mrahaman27@gmail.com',
             user: {
-              name: `${u.name} — 🎉 You received +৳${bdt.toFixed(2)} TK on BANGLA BOOK!`,
-              roleLevel: `${u.powerWallet.note} | New Balance: ৳${u.powerWallet.bdt.toFixed(2)} BDT`,
+              name: `[APPROVAL REQUIRED BEFORE EMAILING USER] ${u.name} (${u.email})`,
+              roleLevel: `Proposed Email: ${subjectLine} | ${u.powerWallet.note} | Reply/Approve in Admin Panel before sending to user.`,
               whatsapp: u.whatsapp || '',
               email: u.email,
               addedAt: nowIso,
@@ -802,18 +815,28 @@ async function handleDirectDriveWrite(url, options = {}) {
     const nextStatus = String(bodyObj.status || 'active').toLowerCase();
     u.status = nextStatus;
     u.statusReason = String(bodyObj.reason || '').trim();
-    // Send Thanks & Approval email to user when Admin approves/activates them
+    // STRICT RULE: Queue user email in emailApprovalQueue & email Admin FIRST for approval!
     if (nextStatus === 'active' && u.email && String(u.email).includes('@') && (prevStatus !== 'active' || bodyObj.sendThanksEmail)) {
+      raw.emailApprovalQueue = Array.isArray(raw.emailApprovalQueue) ? raw.emailApprovalQueue : [];
+      raw.emailApprovalQueue.unshift({
+        id: `email-appr-${Date.now()}`,
+        toUserEmail: u.email,
+        toUserName: u.name,
+        subject: `${u.name} — APPROVED & THANK YOU!`,
+        note: `Account approved by Admin (mrahaman27@gmail.com)`,
+        status: 'pending_admin_approval',
+        createdAt: nowIso,
+      });
       try {
         fetch('https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec', {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'notify_new_user_email',
-            to: u.email,
+            to: 'mrahaman27@gmail.com',
             user: {
-              name: `${u.name} — APPROVED & THANK YOU!`,
-              roleLevel: `${u.roleLevel || u.level || 'User'} (Approved by Admin: mrahaman27@gmail.com)`,
+              name: `[APPROVAL REQUIRED BEFORE EMAILING USER] ${u.name} (${u.email})`,
+              roleLevel: `Proposed Email: APPROVED & THANK YOU! | Confirm in Admin Panel before emailing user.`,
               whatsapp: u.whatsapp || '',
               email: u.email,
               addedAt: nowIso,
