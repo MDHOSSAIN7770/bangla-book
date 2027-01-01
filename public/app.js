@@ -323,7 +323,7 @@ async function handleDirectDriveWrite(url, options = {}) {
       createdAt: nowIso,
     });
     await saveDirectToGoogleDrive(raw);
-    // Fire-and-forget FREE Admin + User welcome emails via Google Apps Script
+    // Notify Admin (mrahaman27@gmail.com) for approval — user gets Thanks email AFTER Admin approves!
     try {
       const emailEndpoint = 'https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec';
       const userPayload = {
@@ -333,20 +333,15 @@ async function handleDirectDriveWrite(url, options = {}) {
         email: newUser.email,
         addedAt: newUser.addedAt,
       };
-      // 1) Alert Admin
       fetch(emailEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'notify_new_user_email', to: 'mrahaman27@gmail.com', user: userPayload }),
+        body: JSON.stringify({
+          action: 'notify_new_user_email',
+          to: 'mrahaman27@gmail.com',
+          user: userPayload,
+        }),
       }).catch(() => {});
-      // 2) Welcome email to the newly registered user
-      if (newUser.email && newUser.email.includes('@')) {
-        fetch(emailEndpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'notify_new_user_email', to: newUser.email, user: userPayload }),
-        }).catch(() => {});
-      }
     } catch (_) {}
     return makeJsonResponse({ user: newUser, authToken: `drive-${newUser.id}`, data: buildClientPayloadFromDrive(raw, newUser.id) }, 201);
   }
@@ -783,8 +778,30 @@ async function handleDirectDriveWrite(url, options = {}) {
     const uid = decodeURIComponent(admStatusMatch[1]);
     const u = raw.users.find((x) => x.id === uid);
     if (!u) return makeJsonResponse({ error: 'User not found.' }, 404);
-    u.status = String(bodyObj.status || 'active').toLowerCase();
+    const prevStatus = String(u.status || '').toLowerCase();
+    const nextStatus = String(bodyObj.status || 'active').toLowerCase();
+    u.status = nextStatus;
     u.statusReason = String(bodyObj.reason || '').trim();
+    // Send Thanks & Approval email to user when Admin approves/activates them
+    if (nextStatus === 'active' && u.email && String(u.email).includes('@') && (prevStatus !== 'active' || bodyObj.sendThanksEmail)) {
+      try {
+        fetch('https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'notify_new_user_email',
+            to: u.email,
+            user: {
+              name: `${u.name} — APPROVED & THANK YOU!`,
+              roleLevel: `${u.roleLevel || u.level || 'User'} (Approved by Admin: mrahaman27@gmail.com)`,
+              whatsapp: u.whatsapp || '',
+              email: u.email,
+              addedAt: nowIso,
+            },
+          }),
+        }).catch(() => {});
+      } catch (_) {}
+    }
     await saveDirectToGoogleDrive(raw);
     return makeJsonResponse({ ok: true, user: u, users: raw.users, data: buildClientPayloadFromDrive(raw, active.id) });
   }
