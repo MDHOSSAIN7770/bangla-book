@@ -953,6 +953,42 @@ async function handleDirectDriveWrite(url, options = {}) {
     });
   }
 
+  // 17) Admin Send Bell Notification to 1 user or ALL users (POST /api/admin/notify)
+  if (/^\/api\/admin\/notify(\?|$)/.test(url)) {
+    const targetUserId = String(bodyObj.userId || '').trim();
+    const message = String(bodyObj.message || '').trim();
+    if (!targetUserId || !message) {
+      return makeJsonResponse({ error: 'Select a user and enter a message.' }, 400);
+    }
+    raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+    const recipients =
+      targetUserId === 'ALL'
+        ? (raw.users || [])
+        : (raw.users || []).filter((u) => u.id === targetUserId);
+    if (!recipients.length) {
+      return makeJsonResponse({ error: 'Recipient user not found.' }, 404);
+    }
+    for (const r of recipients) {
+      raw.notifications.unshift({
+        id: `notif-adm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        toUserId: r.id,
+        fromUserId: 'admin-master',
+        fromUserName: 'Admin (BANGLA BOOK)',
+        fromUserColor: '#DA291C',
+        type: 'admin_notice',
+        message: `🔔 ${message}`,
+        read: false,
+        createdAt: nowIso,
+      });
+    }
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({
+      ok: true,
+      sentCount: recipients.length,
+      data: buildClientPayloadFromDrive(raw, active.id),
+    });
+  }
+
   return null;
 }
 
