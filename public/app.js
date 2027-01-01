@@ -1153,21 +1153,42 @@ async function autoSyncCloudDrives() {
 }
 
 async function loadInitial() {
-  const [dataRes, cfgRes] = await Promise.all([apiFetch('/api/data'), apiFetch('/api/config')]);
-  appData = await dataRes.json();
+  // 1) INSTANT PAINT (<0.1s): Render immediately from local cache so page refresh feels lightning fast!
+  if (IS_FIREBASE_HOST) {
+    try {
+      const cachedRaw = localStorage.getItem('bb_drive_cache_lite');
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (cached && Array.isArray(cached.users) && cached.users.length > 0) {
+          appData = buildClientPayloadFromDrive(cached, activeUserId);
+          appConfig = { masterStorageDir: 'Google Drive (Direct Cloud Live)', driveConnected: true };
+          renderAll();
+          updateAuthUI();
+        }
+      }
+    } catch (_) {}
+  }
+
+  // 2) LIVE REVALIDATE: Fetch fresh full data from Google Drive / backend and update smoothly!
   try {
-    appConfig = await cfgRes.json();
-  } catch (_) {
-    appConfig = { masterStorageDir: 'Google Drive (Direct Cloud Live)', driveConnected: true };
-  }
-  if (appData.profile && appData.profile.id) {
-    activeUserId = appData.profile.id;
-    localStorage.setItem('bb_active_user_id', activeUserId);
-  }
-  renderAll();
-  updateAuthUI();
-  if (appData && appData.source === 'google-drive-direct') {
-    showToast(`☁ Loaded ${(appData.users || []).length} users & ${(appData.posts || []).length} posts directly from Google Drive!`);
+    const [dataRes, cfgRes] = await Promise.all([apiFetch('/api/data'), apiFetch('/api/config')]);
+    appData = await dataRes.json();
+    try {
+      appConfig = await cfgRes.json();
+    } catch (_) {
+      appConfig = { masterStorageDir: 'Google Drive (Direct Cloud Live)', driveConnected: true };
+    }
+    if (appData.profile && appData.profile.id) {
+      activeUserId = appData.profile.id;
+      localStorage.setItem('bb_active_user_id', activeUserId);
+    }
+    renderAll();
+    updateAuthUI();
+    if (appData && appData.source === 'google-drive-direct') {
+      showToast(`☁ Live synced: ${(appData.users || []).length} users & ${(appData.posts || []).length} posts!`);
+    }
+  } catch (err) {
+    if (!appData) console.error('[loadInitial] error:', err.message);
   }
 }
 
