@@ -652,6 +652,26 @@ async function handleDirectDriveWrite(url, options = {}) {
     return makeJsonResponse({ post, data: buildClientPayloadFromDrive(raw, active.id) });
   }
 
+  // 7b) Messenger Edit Sent Message (PUT /api/messages/:peerId/:msgId)
+  const msgEditMatch = url.match(/^\/api\/messages\/([^/?]+)\/([^/?]+)/);
+  if (msgEditMatch && options.method === 'PUT') {
+    const peerId = decodeURIComponent(msgEditMatch[1]);
+    const msgId = decodeURIComponent(msgEditMatch[2]);
+    const msg = (raw.messages || []).find((m) => m.id === msgId);
+    if (!msg) return makeJsonResponse({ error: 'Message not found' }, 404);
+    const isDriveAdminMsg = String(active.email || '').toLowerCase() === 'mrahaman27@gmail.com';
+    if (msg.fromUserId !== active.id && !isDriveAdminMsg) {
+      return makeJsonResponse({ error: 'You can only edit your own messages.' }, 403);
+    }
+    const newText = String(bodyObj.text || '').trim();
+    if (!newText) return makeJsonResponse({ error: 'Message cannot be empty.' }, 400);
+    msg.text = newText;
+    msg.editedAt = nowIso;
+    const thread = raw.messages.filter((m) => (m.fromUserId === active.id && m.toUserId === peerId) || (m.fromUserId === peerId && m.toUserId === active.id));
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, message: msg, messages: thread });
+  }
+
   // 7) Messenger Send (POST /api/messages/:peerId)
   const msgMatch = url.match(/^\/api\/messages\/([^/?]+)/);
   if (msgMatch) {
@@ -3922,6 +3942,10 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
       const autoPill = activeBadge
         ? `<span class="msg-auto-react-pill" title="${emotion ? emotion.label : 'Reaction'}" onclick="triggerChatCelebration(['${activeBadge}','✨'], 9); playChatSound('pop');">${activeBadge}${emotion && !customEmoji ? ` <span style="font-size:0.65rem;color:#9a3412;">${emotion.label}</span>` : ''}</span>`
         : '';
+      const canEditMsg = mine || String((appData && appData.profile && appData.profile.email) || '').toLowerCase() === 'mrahaman27@gmail.com';
+      const editBtnHtml = canEditMsg
+        ? `<button type="button" class="msg-quick-react-btn" style="font-size:11px;font-weight:700;padding:2px 7px;border:1px solid rgba(0,106,78,0.35);border-radius:999px;background:#fff;color:#006A4E;cursor:pointer;" onclick="editMessengerMessage('${escapeHtml(m.id)}')" title="Edit message">✏️ Edit</button>`
+        : '';
       const quickBar = `
         <div class="msg-react-row">
           ${autoPill}
@@ -3930,17 +3954,47 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
           <button type="button" class="msg-quick-react-btn" onclick="toggleMsgManualReaction('${escapeHtml(m.id)}','😂')" title="Laugh">😂</button>
           <button type="button" class="msg-quick-react-btn" onclick="toggleMsgManualReaction('${escapeHtml(m.id)}','🎉')" title="Celebrate">🎉</button>
           <button type="button" class="msg-quick-react-btn" onclick="toggleMsgManualReaction('${escapeHtml(m.id)}','🔥')" title="Fire">🔥</button>
+          ${editBtnHtml}
         </div>`;
+      const editedTag = m.editedAt ? ' <span style="opacity:0.7;font-style:italic;">(edited)</span>' : '';
       return `
-        <div class="msg-bubble-row ${mine ? 'mine' : 'theirs'}">
+        <div class="msg-bubble-row ${mine ? 'mine' : 'theirs'}" data-msg-id="${escapeHtml(m.id)}">
           ${senderLabel}
-          <div class="msg-bubble">${escapeHtml(m.text)}${audioHtml}${mediaHtml}</div>
+          <div class="msg-bubble" id="msgBubble_${escapeHtml(m.id)}">${escapeHtml(m.text)}${audioHtml}${mediaHtml}</div>
           ${quickBar}
-          <div class="msg-time">${formatTime(m.createdAt)}</div>
+          <div class="msg-time">${formatTime(m.createdAt)}${editedTag}</div>
         </div>`;
     })
     .join('');
   if (scrollToBottom) box.scrollTop = box.scrollHeight;
+}
+
+async function editMessengerMessage(msgId) {
+  if (!activeMessengerPeerId || !msgId) return;
+  const bubble = document.getElementById(`msgBubble_${msgId}`);
+  const currentText = bubble ? bubble.childNodes[0]?.nodeValue || bubble.textContent || '' : '';
+  const updated = prompt('Edit your message:', String(currentText).trim());
+  if (updated === null) return;
+  const cleanText = String(updated).trim();
+  if (!cleanText) {
+    showToast('Message cannot be empty.');
+    return;
+  }
+  const res = await apiFetch(
+    `/api/messages/${encodeURIComponent(activeMessengerPeerId)}/${encodeURIComponent(msgId)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: cleanText }),
+    }
+  );
+  const json = await res.json();
+  if (!res.ok) {
+    showToast(json.error || 'Could not edit message.');
+    return;
+  }
+  renderMessengerMessages(json.messages || [], false);
+  showToast('Message updated ✓');
 }
 
 let msgVoiceRec = null;
