@@ -138,7 +138,11 @@ function buildClientPayloadFromDrive(raw, uid) {
       requestSent: Array.isArray(active.pendingSent) && active.pendingSent.includes(u.id),
       requestReceived: Array.isArray(active.pendingReceived) && active.pendingReceived.includes(u.id),
       lastSeenAt: u.lastSeenAt || u.lastLoginAt || u.addedAt || '',
-      isOnline: Boolean(u.lastSeenAt && Date.now() - new Date(u.lastSeenAt).getTime() < 5 * 60 * 1000),
+      isOnline: Boolean(
+        u.lastSeenAt &&
+        !/(@banglabook\.com|@example\.com)$/i.test(String(u.email || '')) &&
+        Date.now() - new Date(u.lastSeenAt).getTime() < 5 * 60 * 1000
+      ),
     }));
   const isAdminUser = String(active.email || '').toLowerCase() === 'mrahaman27@gmail.com';
   // Global Logout-From-All-Devices Checker: if user logged out on another device, force logout here too!
@@ -427,6 +431,8 @@ async function handleDirectDriveWrite(url, options = {}) {
     }
       user.lastSeenAt = nowIso;
       user.lastLoginAt = nowIso;
+      // Persist real user's login & Last Seen timestamp immediately to Google Drive (non-blocking)
+      saveDirectToGoogleDrive(raw).catch(() => {});
       const curVer = Number(user.tokenVersion || 0);
     const verTok = isAdminCred ? `drive-admin-master-v${curVer}` : `drive-${user.id}-v${curVer}`;
     return makeJsonResponse({
@@ -444,6 +450,8 @@ async function handleDirectDriveWrite(url, options = {}) {
     if (active) {
       active.tokenVersion = Number(active.tokenVersion || 0) + 1;
       active.loggedOutAllAt = nowIso;
+      // Clear online window immediately on logout so user shows Offline right away
+      active.lastSeenAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
       await saveDirectToGoogleDrive(raw);
     }
     return makeJsonResponse({ ok: true, loggedOutAllDevices: true });
