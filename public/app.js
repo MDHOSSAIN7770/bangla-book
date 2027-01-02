@@ -248,6 +248,13 @@ async function handleDirectDriveWrite(url, options = {}) {
   }
   raw.posts = Array.isArray(raw.posts) ? raw.posts : [];
   raw.messages = Array.isArray(raw.messages) ? raw.messages : [];
+  // Strict rule: do NOT preserve chat messages older than 90 days
+  const chatCutoffMs = Date.now() - 90 * 24 * 60 * 60 * 1000;
+  raw.messages = raw.messages.filter((m) => {
+    if (!m || !m.createdAt) return true;
+    const t = new Date(m.createdAt).getTime();
+    return Number.isNaN(t) || t >= chatCutoffMs;
+  });
   raw.powerPosts = Array.isArray(raw.powerPosts) ? raw.powerPosts : [];
   raw.withdrawRequests = Array.isArray(raw.withdrawRequests) ? raw.withdrawRequests : [];
 
