@@ -1292,6 +1292,45 @@ async function handleDirectDriveWrite(url, options = {}) {
     }
   }
 
+  // 16b) Admin Edit / Delete Post (PUT/DELETE /api/admin/posts/:id)
+  const admPostEditDelMatch = url.match(/^\/api\/admin\/posts\/([^/?]+)(\?|$)/);
+  if (admPostEditDelMatch && (options.method === 'DELETE' || options.method === 'PUT')) {
+    const pid = decodeURIComponent(admPostEditDelMatch[1]);
+    raw.posts = Array.isArray(raw.posts) ? raw.posts : [];
+    const idx = raw.posts.findIndex((p) => p.id === pid);
+    if (idx === -1) return makeJsonResponse({ error: 'Post not found.' }, 404);
+    if (options.method === 'DELETE') {
+      raw.posts.splice(idx, 1);
+      // Also remove from powerPosts & clean up related notifications so it is FULLY removed from the system!
+      if (Array.isArray(raw.powerPosts)) {
+        raw.powerPosts = raw.powerPosts.filter((pp) => pp && pp.id !== pid && `post-${pp.id}` !== pid);
+      }
+      if (Array.isArray(raw.notifications)) {
+        raw.notifications = raw.notifications.filter((n) => !n || n.postId !== pid);
+      }
+      await saveDirectToGoogleDrive(raw);
+      return makeJsonResponse({
+        ok: true,
+        deletedId: pid,
+        users: raw.users,
+        posts: raw.posts,
+        data: buildClientPayloadFromDrive(raw, active.id),
+      });
+    }
+    const newContent = String(bodyObj.content || '').trim();
+    if (!newContent) return makeJsonResponse({ error: 'Post content cannot be empty.' }, 400);
+    raw.posts[idx].content = newContent;
+    raw.posts[idx].editedAt = nowIso;
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({
+      ok: true,
+      post: raw.posts[idx],
+      users: raw.users,
+      posts: raw.posts,
+      data: buildClientPayloadFromDrive(raw, active.id),
+    });
+  }
+
   // 16) Admin Pay & Approve Post (POST /api/admin/posts/:id/pay)
   const admPayPostMatch = url.match(/^\/api\/admin\/posts\/([^/?]+)\/pay/);
   if (admPayPostMatch) {
@@ -6685,6 +6724,7 @@ async function adminEditPost(postId) {
 }
 
 async function adminDeletePost(postId) {
+  if (!confirm('Delete this post permanently from the entire system (FEED, OWN, Admin Panel & Google Drive)?')) return;
   const res = await apiFetch(`/api/admin/posts/${encodeURIComponent(postId)}`, {
     method: 'DELETE',
     headers: { 'x-admin-token': adminToken },
@@ -6692,11 +6732,16 @@ async function adminDeletePost(postId) {
   const json = await res.json();
   if (res.ok) {
     appData = json.data;
-    adminOverview = { users: json.users || [], posts: json.posts || [] };
+    adminOverview = {
+      ...adminOverview,
+      users: json.users || adminOverview.users || [],
+      posts: json.posts || [],
+    };
     renderAdminDashboard();
     renderAll();
-    await autoSyncCloudDrives();
-    showToast('Post deleted by Admin!');
+    showToast('Post permanently deleted from the entire system! 🗑️');
+  } else {
+    showToast(json.error || 'Could not delete post.');
   }
 }
 
