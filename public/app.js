@@ -3830,7 +3830,11 @@ function openOthersCategory(category) {
 // Admin Panel Functions
 async function openAdminModal() {
   document.getElementById('adminErrorMsg').textContent = '';
-  document.getElementById('adminModal').classList.remove('hidden');
+  const am = document.getElementById('adminModal');
+  if (am) {
+    am.style.display = '';
+    am.classList.remove('hidden');
+  }
   if (adminToken) {
     const ok = await loadAdminUsers();
     if (ok) {
@@ -3846,7 +3850,23 @@ async function openAdminModal() {
 }
 
 function closeAdminModal() {
-  document.getElementById('adminModal').classList.add('hidden');
+  const m = document.getElementById('adminModal');
+  if (m) {
+    m.classList.add('hidden');
+    m.style.display = 'none';
+  }
+}
+
+function goToFeedFromAdmin() {
+  closeAdminModal();
+  if (typeof switchPage === 'function') {
+    switchPage('common');
+  } else {
+    document.querySelectorAll('.page-section').forEach((s) => s.classList.remove('active'));
+    const feed = document.getElementById('page-common');
+    if (feed) feed.classList.add('active');
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 // Chat Modal: Direct WhatsApp & Telegram messaging to other users

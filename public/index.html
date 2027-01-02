@@ -1738,7 +1738,10 @@
           </span>
           <h3 style="color:#ffffff;">BANGLA BOOK — Admin Control Panel</h3>
         </div>
-        <button class="btn btn-red" onclick="closeAdminModal()">✕ Close Admin Panel</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn" style="background:#ffffff;color:#006A4E;font-weight:800;border:2px solid #fbbf24;" onclick="goToFeedFromAdmin()">🏠 Go to FEED</button>
+          <button type="button" class="btn btn-red" onclick="closeAdminModal()">✕ Close Admin Panel</button>
+        </div>
       </div>
       <div class="modal-body admin-fullpage-body">
         <!-- Admin Login View -->
@@ -2367,6 +2370,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20270102pts01"></script>
+  <script src="app.js?v=20270102admfeed"></script>
 </body>
 </html>
