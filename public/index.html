@@ -27,7 +27,7 @@
   <meta name="theme-color" content="#006A4E" />
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="/images/bangla-book-og.jpg" />
-  <link rel="stylesheet" href="styles.css?v=20270103liveglow" />
+  <link rel="stylesheet" href="styles.css?v=20270103livedock" />
 </head>
 <body>
   <!-- Top Navigation Bar -->
@@ -2374,6 +2374,15 @@
         <button type="button" class="btn btn-green" onclick="submitCreateChatGroup()">✅ Create Group</button>
       </div>
     </div>
+  </div>
+
+  <!-- Floating Bottom-Right LIVE + LOG OUT Dock (Visible on ALL Pages) -->
+  <div id="bbFloatingLiveDock" class="bb-floating-live-dock" role="region" aria-label="Live Status and Logout">
+    <span class="bb-live-radar-pill" title="BANGLA BOOK is LIVE">
+      <span class="bb-live-radar-dot"></span>
+      <span class="bb-live-radar-label">LIVE</span>
+    </span>
+    <button type="button" class="bb-floating-logout-btn" onclick="if (typeof handleAuthButton === 'function') handleAuthButton();" title="Log out from all devices">LOG OUT</button>
   </div>
 
   <script src="app.js?v=20270103seenrx"></script>

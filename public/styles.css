@@ -123,6 +123,57 @@ body {
   }
 }
 
+/* Floating Bottom-Right LIVE + LOG OUT Dock (Visible on ALL Pages) */
+.bb-floating-live-dock {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  background: rgba(13, 21, 34, 0.94);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+}
+
+.bb-floating-logout-btn {
+  border: none;
+  border-radius: 9px;
+  padding: 7px 14px;
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.38);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.bb-floating-logout-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+@media (max-width: 600px) {
+  .bb-floating-live-dock {
+    right: 10px;
+    bottom: 10px;
+    padding: 5px 6px;
+    gap: 6px;
+  }
+  .bb-floating-logout-btn {
+    padding: 6px 11px;
+    font-size: 0.72rem;
+  }
+}
+
 /* Topbar — STRICTLY LOCKED at the very top (never moves even 1px!) */
 body {
   padding-top: 78px !important;
