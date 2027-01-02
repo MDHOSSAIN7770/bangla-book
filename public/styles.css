@@ -1466,22 +1466,44 @@ body {
 
 .upload-options {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: clamp(4px, 0.7vw, 7px);
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  max-width: 100%;
+  flex: 1 1 100%;
+  padding-bottom: 2px;
+}
+
+.upload-options::-webkit-scrollbar {
+  display: none;
 }
 
 .upload-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border-radius: 10px;
-  font-size: 0.86rem;
-  font-weight: 600;
+  justify-content: center;
+  gap: clamp(3px, 0.4vw, 5px);
+  padding: clamp(5px, 0.6vw, 7px) clamp(6px, 0.8vw, 10px);
+  border-radius: 9px;
+  font-size: clamp(0.70rem, 0.82vw, 0.80rem);
+  font-weight: 700;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
   cursor: pointer;
   border: 1.5px solid var(--line-subtle);
   background: #ffffff;
   transition: all 0.15s ease;
+}
+
+.upload-btn svg {
+  width: clamp(13px, 1.1vw, 16px);
+  height: clamp(13px, 1.1vw, 16px);
+  flex-shrink: 0;
 }
 
 .upload-photo { color: var(--bb-green); border-color: var(--bb-green); }
