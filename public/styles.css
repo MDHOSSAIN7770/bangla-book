@@ -2275,6 +2275,128 @@ body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  background: #ffffff;
+}
+
+/* Facebook Messenger Upgrade */
+.messenger-messages-box {
+  background: #f0f2f5 !important;
+  scroll-behavior: smooth;
+}
+
+.msg-date-divider {
+  align-self: center;
+  margin: 12px 0 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  color: #65676b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.msg-bubble-row.mine .msg-bubble {
+  background: linear-gradient(135deg, #0084ff 0%, #006a4e 100%) !important;
+  color: #ffffff !important;
+  border-radius: 18px 18px 4px 18px !important;
+  box-shadow: 0 2px 8px rgba(0, 132, 255, 0.22);
+  max-width: min(74vw, 520px);
+  word-wrap: break-word;
+}
+
+.msg-bubble-row.theirs .msg-bubble {
+  background: #e4e6eb !important;
+  color: #050505 !important;
+  border: none !important;
+  border-radius: 18px 18px 18px 4px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  max-width: min(74vw, 520px);
+  word-wrap: break-word;
+}
+
+.msg-reply-quote {
+  font-size: 11.5px;
+  line-height: 1.3;
+  padding: 5px 10px;
+  margin-bottom: 4px;
+  border-radius: 10px;
+  border-left: 3px solid #0084ff;
+  background: rgba(0, 0, 0, 0.08);
+  color: inherit;
+  max-width: 100%;
+  opacity: 0.94;
+}
+.msg-bubble-row.mine .msg-reply-quote {
+  border-left-color: #fde047;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.msg-status-tick {
+  font-size: 10.5px;
+  font-weight: 700;
+  margin-left: 4px;
+  color: #0084ff;
+}
+.msg-status-tick.sent {
+  color: #65676b;
+}
+
+.msg-action-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: #ffffff;
+  color: #050505;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.msg-action-chip:hover {
+  background: #e7f3ff;
+  color: #006a4e;
+  transform: translateY(-1px);
+}
+.msg-action-chip.danger:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.messenger-reply-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: #e7f3ff;
+  border-top: 1px solid #bfdbfe;
+  color: #0f172a;
+  font-size: 12.5px;
+}
+.messenger-reply-banner.hidden {
+  display: none;
+}
+
+.messenger-contact-item {
+  border-radius: 12px !important;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+.messenger-contact-item:hover {
+  background: #f2f3f5 !important;
+}
+.messenger-contact-item.active {
+  background: #e7f3ff !important;
+  border-color: #0084ff !important;
+}
+
+.messenger-input-bar input {
+  background: #f0f2f5 !important;
+  border: 1px solid #d0d7de !important;
+  border-radius: 999px !important;
+  padding: 10px 16px !important;
 }
 
 .messenger-sidebar {

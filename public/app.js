@@ -672,6 +672,23 @@ async function handleDirectDriveWrite(url, options = {}) {
     return makeJsonResponse({ ok: true, message: msg, messages: thread });
   }
 
+  // 7c) Messenger Unsend / Delete Sent Message (DELETE /api/messages/:peerId/:msgId)
+  if (msgEditMatch && options.method === 'DELETE') {
+    const peerId = decodeURIComponent(msgEditMatch[1]);
+    const msgId = decodeURIComponent(msgEditMatch[2]);
+    const idx = (raw.messages || []).findIndex((m) => m.id === msgId);
+    if (idx === -1) return makeJsonResponse({ error: 'Message not found' }, 404);
+    const msg = raw.messages[idx];
+    const isDriveAdminMsg = String(active.email || '').toLowerCase() === 'mrahaman27@gmail.com';
+    if (msg.fromUserId !== active.id && !isDriveAdminMsg) {
+      return makeJsonResponse({ error: 'You can only unsend your own messages.' }, 403);
+    }
+    raw.messages.splice(idx, 1);
+    const thread = raw.messages.filter((m) => (m.fromUserId === active.id && m.toUserId === peerId) || (m.fromUserId === peerId && m.toUserId === active.id));
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, deletedId: msgId, messages: thread });
+  }
+
   // 7) Messenger Send (POST /api/messages/:peerId)
   const msgMatch = url.match(/^\/api\/messages\/([^/?]+)/);
   if (msgMatch) {
@@ -679,7 +696,12 @@ async function handleDirectDriveWrite(url, options = {}) {
     const peer = raw.users.find((u) => u.id === peerId);
     if (!peer) return makeJsonResponse({ error: 'User not found' }, 404);
     const text = String(bodyObj.text || '').trim();
-    const msg = { id: `msg-${Date.now()}`, fromUserId: active.id, fromName: active.name, toUserId: peer.id, toName: peer.name, text, createdAt: nowIso, read: false };
+    const replyTo = bodyObj.replyTo && typeof bodyObj.replyTo === 'object' ? {
+      id: String(bodyObj.replyTo.id || ''),
+      senderName: String(bodyObj.replyTo.senderName || ''),
+      text: String(bodyObj.replyTo.text || '').slice(0, 120),
+    } : null;
+    const msg = { id: `msg-${Date.now()}`, fromUserId: active.id, fromName: active.name, toUserId: peer.id, toName: peer.name, text, ...(replyTo ? { replyTo } : {}), createdAt: nowIso, read: false };
     raw.messages.push(msg);
     // Notify recipient in Bell Notification (🔔) immediately when a message is sent
     raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
@@ -3907,6 +3929,61 @@ function toggleMsgManualReaction(msgId, emoji) {
   }
 }
 
+let activeReplyTarget = null;
+
+function formatMsgDateLabel(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const today = new Date();
+  const yest = new Date(today.getTime() - 86400000);
+  if (d.toDateString() === today.toDateString()) return 'Today';
+  if (d.toDateString() === yest.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function setMessengerReply(msgId, senderName) {
+  const bubble = document.getElementById(`msgBubble_${msgId}`);
+  const snippet = bubble ? String(bubble.innerText || bubble.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90) : '';
+  activeReplyTarget = { id: msgId, senderName: senderName || 'User', text: snippet };
+  const box = document.getElementById('messengerMessagesBox');
+  let banner = document.getElementById('messengerReplyBanner');
+  if (!banner && box && box.parentNode) {
+    banner = document.createElement('div');
+    banner.id = 'messengerReplyBanner';
+    banner.className = 'messenger-reply-banner';
+    box.parentNode.insertBefore(banner, box.nextSibling);
+  }
+  if (banner) {
+    banner.classList.remove('hidden');
+    banner.innerHTML = `<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">↩️ Replying to <strong>${escapeHtml(activeReplyTarget.senderName)}</strong>: “${escapeHtml(activeReplyTarget.text)}”</div><button type="button" class="msg-action-chip" onclick="clearMessengerReply()">✕ Cancel</button>`;
+  }
+  const inp = document.getElementById('messengerTextInput');
+  if (inp) inp.focus();
+}
+
+function clearMessengerReply() {
+  activeReplyTarget = null;
+  const banner = document.getElementById('messengerReplyBanner');
+  if (banner) banner.classList.add('hidden');
+}
+
+async function deleteMessengerMessage(msgId) {
+  if (!activeMessengerPeerId || !msgId) return;
+  if (!confirm('Unsend / delete this message permanently?')) return;
+  const res = await apiFetch(
+    `/api/messages/${encodeURIComponent(activeMessengerPeerId)}/${encodeURIComponent(msgId)}`,
+    { method: 'DELETE' }
+  );
+  const json = await res.json();
+  if (!res.ok) {
+    showToast(json.error || 'Could not delete message.');
+    return;
+  }
+  renderMessengerMessages(json.messages || [], false);
+  showToast('Message unsent ✓');
+}
+
 function renderMessengerMessages(messages, scrollToBottom = true) {
   const box = document.getElementById('messengerMessagesBox');
   if (!box) return;
@@ -3916,9 +3993,18 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
   }
   const soundBtn = document.getElementById('messengerSoundToggleBtn');
   if (soundBtn) soundBtn.textContent = messengerSoundEnabled ? '🔊 Sound ON' : '🔇 Muted';
+  let lastDateLabel = '';
   box.innerHTML = messages
     .map((m) => {
       const mine = m.fromUserId === appData.profile.id;
+      const dateLabel = formatMsgDateLabel(m.createdAt);
+      const dateDividerHtml = dateLabel && dateLabel !== lastDateLabel
+        ? `<div class="msg-date-divider">${escapeHtml(dateLabel)}</div>`
+        : '';
+      lastDateLabel = dateLabel;
+      const replyQuoteHtml = m.replyTo && m.replyTo.text
+        ? `<div class="msg-reply-quote">↩️ <strong>${escapeHtml(m.replyTo.senderName || 'Reply')}:</strong> ${escapeHtml(m.replyTo.text)}</div>`
+        : '';
       const audioHtml =
         m.audioUrl && String(m.audioUrl).startsWith('data:audio/')
           ? `<audio controls src="${escapeHtml(m.audioUrl)}" style="max-width:240px;height:34px;margin-top:4px;display:block;"></audio>`
@@ -3943,8 +4029,12 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
         ? `<span class="msg-auto-react-pill" title="${emotion ? emotion.label : 'Reaction'}" onclick="triggerChatCelebration(['${activeBadge}','✨'], 9); playChatSound('pop');">${activeBadge}${emotion && !customEmoji ? ` <span style="font-size:0.65rem;color:#9a3412;">${emotion.label}</span>` : ''}</span>`
         : '';
       const canEditMsg = mine || String((appData && appData.profile && appData.profile.email) || '').toLowerCase() === 'mrahaman27@gmail.com';
+      const replyBtnHtml = `<button type="button" class="msg-action-chip" onclick="setMessengerReply('${escapeHtml(m.id)}','${escapeHtml(mine ? 'You' : (safeSenderName || m.fromName || 'User'))}')" title="Reply to message">↩️ Reply</button>`;
       const editBtnHtml = canEditMsg
-        ? `<button type="button" class="msg-quick-react-btn" style="font-size:11px;font-weight:700;padding:2px 7px;border:1px solid rgba(0,106,78,0.35);border-radius:999px;background:#fff;color:#006A4E;cursor:pointer;" onclick="editMessengerMessage('${escapeHtml(m.id)}')" title="Edit message">✏️ Edit</button>`
+        ? `<button type="button" class="msg-action-chip" onclick="editMessengerMessage('${escapeHtml(m.id)}')" title="Edit message">✏️ Edit</button>`
+        : '';
+      const delBtnHtml = canEditMsg
+        ? `<button type="button" class="msg-action-chip danger" onclick="deleteMessengerMessage('${escapeHtml(m.id)}')" title="Unsend / Delete message">🗑️</button>`
         : '';
       const quickBar = `
         <div class="msg-react-row">
@@ -3954,15 +4044,19 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
           <button type="button" class="msg-quick-react-btn" onclick="toggleMsgManualReaction('${escapeHtml(m.id)}','😂')" title="Laugh">😂</button>
           <button type="button" class="msg-quick-react-btn" onclick="toggleMsgManualReaction('${escapeHtml(m.id)}','🎉')" title="Celebrate">🎉</button>
           <button type="button" class="msg-quick-react-btn" onclick="toggleMsgManualReaction('${escapeHtml(m.id)}','🔥')" title="Fire">🔥</button>
-          ${editBtnHtml}
+          ${replyBtnHtml}${editBtnHtml}${delBtnHtml}
         </div>`;
       const editedTag = m.editedAt ? ' <span style="opacity:0.7;font-style:italic;">(edited)</span>' : '';
+      const seenTick = mine
+        ? `<span class="msg-status-tick ${m.read ? '' : 'sent'}" title="${m.read ? 'Seen' : 'Sent'}">${m.read ? '✓✓ Seen' : '✓ Sent'}</span>`
+        : '';
       return `
+        ${dateDividerHtml}
         <div class="msg-bubble-row ${mine ? 'mine' : 'theirs'}" data-msg-id="${escapeHtml(m.id)}">
           ${senderLabel}
-          <div class="msg-bubble" id="msgBubble_${escapeHtml(m.id)}">${escapeHtml(m.text)}${audioHtml}${mediaHtml}</div>
+          <div class="msg-bubble" id="msgBubble_${escapeHtml(m.id)}">${replyQuoteHtml}${escapeHtml(m.text)}${audioHtml}${mediaHtml}</div>
           ${quickBar}
-          <div class="msg-time">${formatTime(m.createdAt)}${editedTag}</div>
+          <div class="msg-time">${formatTime(m.createdAt)}${editedTag}${seenTick}</div>
         </div>`;
     })
     .join('');
@@ -6636,7 +6730,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await apiFetch(`/api/messages/${encodeURIComponent(activeMessengerPeerId)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, ...(activeReplyTarget ? { replyTo: activeReplyTarget } : {}) }),
       });
       const json = await res.json();
       if (res.ok) {
