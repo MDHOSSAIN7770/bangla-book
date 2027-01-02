@@ -6320,6 +6320,20 @@ function renderAdminDashboard() {
     return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
   });
 
+  const getPostTypeBadge = (p) => {
+    const media = Array.isArray(p.media) ? p.media : [];
+    const txt = String(p.content || '');
+    const tags = [];
+    if (media.some((m) => m.category === 'video')) tags.push('🎬 REEL/VIDEO');
+    if (/(youtube\.com|youtu\.be|vimeo\.com|tiktok\.com|facebook\.com\/.*(video|watch|reel)|fb\.watch|instagram\.com\/reel|\.(mp4|webm|mov|mkv)(\?|$))/i.test(txt)) tags.push('▶️ VIDEO LINK');
+    if (media.some((m) => m.category === 'image')) tags.push('🖼️ PICTURE');
+    if (/https?:\/\/\S+/i.test(txt) && !tags.includes('▶️ VIDEO LINK')) tags.push('🔗 LINK/URL');
+    if (!tags.length || (txt.replace(/https?:\/\/\S+/g, '').trim().length > 0 && tags.length <= 1 && !tags.includes('🎬 REEL/VIDEO'))) {
+      if (!tags.includes('📝 TEXT')) tags.push('📝 TEXT');
+    }
+    return tags.map((t) => `<span style="display:inline-block;margin-left:5px;padding:1px 7px;border-radius:999px;background:#EFF6FF;border:1px solid #93C5FD;color:#1D4ED8;font-size:0.70rem;font-weight:800;">${t}</span>`).join('');
+  };
+
   document.getElementById('adminPostsList').innerHTML = filteredPosts.length
     ? filteredPosts
         .map(
@@ -6329,6 +6343,7 @@ function renderAdminDashboard() {
               <span class="friend-dir-name">
                 ${escapeHtml(p.authorName)}
                 <span class="muted small">• ${formatTime(p.createdAt)}</span>
+                ${getPostTypeBadge(p)}
                 <span class="${p.approvalStatus === 'pending' ? 'status-badge-restricted' : 'status-badge-active'}" style="margin-left:6px;">
                   ${p.approvalStatus === 'pending' ? 'PENDING' : 'APPROVED ✓'}
                 </span>
@@ -6346,11 +6361,12 @@ function renderAdminDashboard() {
                       <option value="1">1 TK</option>
                       <option value="3">3 TK</option>
                       <option value="5">5 TK</option>
-                      <option value="7">7 TK</option>
-                      <option value="12">12 TK</option>
+                      <option value="6">6 TK</option>
                       <option value="15">15 TK</option>
                       <option value="18">18 TK</option>
                       <option value="20">20 TK</option>
+                      <option value="30">30 TK</option>
+                      <option value="50">50 TK</option>
                       <option value="manual">Manual...</option>
                     </select>
                     <input type="number" id="adminPostPayManual_${escapeHtml(p.id)}" class="text-input hidden" step="0.01" min="0" placeholder="TK" style="width:74px;padding:4px 6px;font-size:0.78rem;" />
