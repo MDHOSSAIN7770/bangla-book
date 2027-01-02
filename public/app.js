@@ -3879,6 +3879,9 @@ async function selectMessengerPeer(peerId) {
   const peer = (appData && appData.network || []).find((m) => m.id === peerId);
   if (!peer) return;
 
+  const rawUserPeer = (appData && appData.users || []).find((u) => u.id === peerId) || {};
+  const peerPhone = String(peer.whatsapp || rawUserPeer.whatsapp || '').trim();
+  const safePeerPhone = escapeHtml(peerPhone);
   header.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;">
       <div class="online-avatar-wrap">
@@ -3890,10 +3893,12 @@ async function selectMessengerPeer(peerId) {
         <div class="small muted">${peer.isOnline ? '<span style="color:#16A34A;font-weight:700;">🟢 Live</span>' : '<span style="color:#6B7280;font-weight:600;">⚪ Offline</span>'} • ${escapeHtml(peer.username || '')}</div>
       </div>
     </div>
-    <div class="admin-action-bar">
+    <div class="admin-action-bar" style="flex-wrap:wrap;gap:5px;">
+      <button type="button" class="social-btn" style="background:#006A4E;color:#fff;padding:4px 10px;font-size:0.74rem;font-weight:800;" onclick="callUserMobile('${safePeerPhone}', '${escapeHtml(peer.name)}')" title="Direct Mobile Call">📞 Call</button>
+      <button type="button" class="social-btn" style="background:#16A34A;color:#fff;padding:4px 10px;font-size:0.74rem;font-weight:800;" onclick="callUserWhatsApp('${safePeerPhone}', '${escapeHtml(peer.name)}')" title="WhatsApp Call / Chat">🟢 WA Call</button>
       <button type="button" class="social-btn" style="background:#1D4ED8;color:#fff;padding:4px 9px;font-size:0.74rem;" onclick="sendChatInvite('${escapeHtml(peer.id)}', '${escapeHtml(peer.name)}')" title="Send chat invite notification">🔔 Invite</button>
-      <button type="button" class="social-btn social-wa" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserWhatsApp('${escapeHtml(peer.whatsapp || '')}', '${escapeHtml(peer.name)}')">WA</button>
-      <button type="button" class="social-btn social-tg" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserTelegram('${escapeHtml(peer.telegram || '')}', '${escapeHtml(peer.whatsapp || '')}', '${escapeHtml(peer.name)}')">TG</button>
+      <button type="button" class="social-btn social-wa" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserWhatsApp('${safePeerPhone}', '${escapeHtml(peer.name)}')">WA</button>
+      <button type="button" class="social-btn social-tg" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserTelegram('${escapeHtml(peer.telegram || '')}', '${safePeerPhone}', '${escapeHtml(peer.name)}')">TG</button>
       <button type="button" class="social-btn social-fb" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserFacebook('${escapeHtml(peer.facebookHandle || '')}', '${escapeHtml(peer.name)}')">FB</button>
       <button type="button" class="social-btn social-x" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserX('${escapeHtml(peer.xHandle || '')}', '${escapeHtml(peer.name)}')">X</button>
       <button type="button" class="social-btn social-ig" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserInstagram('${escapeHtml(peer.instagramHandle || '')}', '${escapeHtml(peer.name)}')">IG</button>
@@ -4554,6 +4559,32 @@ async function deleteChatGroup(groupId) {
   document.getElementById('messengerMessagesBox').innerHTML = '<div class="empty-state">Select a person or group on the left to chat.</div>';
   document.getElementById('messengerSendForm').classList.add('hidden');
   showToast('Group deleted ✓');
+}
+
+function normalizeCallDigits(rawPhone) {
+  let digits = String(rawPhone || '').replace(/[^\d]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('01') && digits.length === 11) digits = `88${digits}`;
+  else if (digits.startsWith('1') && digits.length === 10) digits = `880${digits}`;
+  return digits;
+}
+
+function callUserMobile(rawPhone, name) {
+  const digits = normalizeCallDigits(rawPhone);
+  if (!digits) {
+    showToast(`${name || 'User'}-এর মোবাইল নম্বর এখনো যুক্ত করা হয়নি।`);
+    return;
+  }
+  window.location.href = `tel:+${digits}`;
+}
+
+function callUserWhatsApp(rawPhone, name) {
+  const digits = normalizeCallDigits(rawPhone);
+  if (!digits) {
+    showToast(`${name || 'User'}-এর WhatsApp নম্বর এখনো যুক্ত করা হয়নি।`);
+    return;
+  }
+  window.open(`https://wa.me/${digits}`, '_blank', 'noopener,noreferrer');
 }
 
 async function loadAdminUsers() {
