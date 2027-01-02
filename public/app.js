@@ -133,11 +133,16 @@ function buildClientPayloadFromDrive(raw, uid) {
       isOnline: false,
     }));
   const isAdminUser = String(active.email || '').toLowerCase() === 'mrahaman27@gmail.com';
+  const allGroups = Array.isArray(raw && raw.chatGroups) ? raw.chatGroups : [];
+  const chatGroups = isAdminUser
+    ? allGroups
+    : allGroups.filter((g) => g && (g.createdBy === active.id || (Array.isArray(g.memberIds) && g.memberIds.includes(active.id))));
   return {
     profile: { ...active, dailyPostLimit: isAdminUser ? 999999 : 3, postsToday: 0, levelLabel: active.roleLevel || 'User' },
     users,
     posts: visiblePosts,
     network,
+    chatGroups,
     powerPosts: Array.isArray(raw && raw.powerPosts) ? raw.powerPosts : [],
     marketingSubmissions: Array.isArray(raw && raw.marketingSubmissions) ? raw.marketingSubmissions : [],
     notifications: Array.isArray(raw && raw.notifications)
@@ -659,6 +664,57 @@ async function handleDirectDriveWrite(url, options = {}) {
     return makeJsonResponse({ post, data: buildClientPayloadFromDrive(raw, active.id) });
   }
 
+  // 7a) Chat Groups Create / Delete (POST /api/chat-groups, DELETE /api/chat-groups/:id)
+  raw.chatGroups = Array.isArray(raw.chatGroups) ? raw.chatGroups : [];
+  if (/^\/api\/chat-groups(\?|$)/.test(url) && options.method === 'POST') {
+    const name = String(bodyObj.name || '').trim();
+    const rawMembers = Array.isArray(bodyObj.memberIds) ? bodyObj.memberIds : [];
+    const memberIds = Array.from(new Set([active.id, ...rawMembers.filter(Boolean)]));
+    if (!name) return makeJsonResponse({ error: 'Please enter a group name.' }, 400);
+    if (memberIds.length < 2) return makeJsonResponse({ error: 'Please select at least 1 other member.' }, 400);
+    const group = {
+      id: `grp-${Date.now()}-${Math.floor(Math.random() * 1e3)}`,
+      name,
+      createdBy: active.id,
+      createdByName: active.name,
+      memberIds,
+      createdAt: nowIso,
+    };
+    raw.chatGroups.unshift(group);
+    raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+    for (const mid of memberIds) {
+      if (mid !== active.id) {
+        raw.notifications.unshift({
+          id: `notif-grp-${Date.now()}-${Math.floor(Math.random() * 1e4)}`,
+          toUserId: mid,
+          fromUserId: active.id,
+          fromUserName: active.name,
+          fromUserColor: '#006A4E',
+          type: 'chat_group_added',
+          message: `👥 ${active.name} added you to group "${name}"!`,
+          read: false,
+          createdAt: nowIso,
+        });
+      }
+    }
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, group, data: buildClientPayloadFromDrive(raw, active.id) }, 201);
+  }
+  const grpDelMatch = url.match(/^\/api\/chat-groups\/([^/?]+)/);
+  if (grpDelMatch && options.method === 'DELETE') {
+    const gid = decodeURIComponent(grpDelMatch[1]);
+    const idx = raw.chatGroups.findIndex((g) => g.id === gid);
+    if (idx === -1) return makeJsonResponse({ error: 'Group not found' }, 404);
+    const isAdminGrp = String(active.email || '').toLowerCase() === 'mrahaman27@gmail.com';
+    if (raw.chatGroups[idx].createdBy !== active.id && !isAdminGrp) {
+      return makeJsonResponse({ error: 'Only the group creator or Admin can delete this group.' }, 403);
+    }
+    raw.chatGroups.splice(idx, 1);
+    raw.messages = raw.messages.filter((m) => m.toUserId !== gid);
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, data: buildClientPayloadFromDrive(raw, active.id) });
+  }
+
   // 7b) Messenger Edit Sent Message (PUT /api/messages/:peerId/:msgId)
   const msgEditMatch = url.match(/^\/api\/messages\/([^/?]+)\/([^/?]+)/);
   if (msgEditMatch && options.method === 'PUT') {
@@ -674,7 +730,10 @@ async function handleDirectDriveWrite(url, options = {}) {
     if (!newText) return makeJsonResponse({ error: 'Message cannot be empty.' }, 400);
     msg.text = newText;
     msg.editedAt = nowIso;
-    const thread = raw.messages.filter((m) => (m.fromUserId === active.id && m.toUserId === peerId) || (m.fromUserId === peerId && m.toUserId === active.id));
+    const isGroupMsg = peerId.startsWith('grp-');
+    const thread = isGroupMsg
+      ? raw.messages.filter((m) => m.toUserId === peerId)
+      : raw.messages.filter((m) => (m.fromUserId === active.id && m.toUserId === peerId) || (m.fromUserId === peerId && m.toUserId === active.id));
     await saveDirectToGoogleDrive(raw);
     return makeJsonResponse({ ok: true, message: msg, messages: thread });
   }
@@ -700,6 +759,38 @@ async function handleDirectDriveWrite(url, options = {}) {
   const msgMatch = url.match(/^\/api\/messages\/([^/?]+)/);
   if (msgMatch) {
     const peerId = decodeURIComponent(msgMatch[1]);
+    const isGroupSend = peerId.startsWith('grp-');
+    if (isGroupSend) {
+      const grp = (raw.chatGroups || []).find((g) => g.id === peerId);
+      if (!grp) return makeJsonResponse({ error: 'Group not found' }, 404);
+      const text = String(bodyObj.text || '').trim();
+      const replyTo = bodyObj.replyTo && typeof bodyObj.replyTo === 'object' ? {
+        id: String(bodyObj.replyTo.id || ''),
+        senderName: String(bodyObj.replyTo.senderName || ''),
+        text: String(bodyObj.replyTo.text || '').slice(0, 120),
+      } : null;
+      const msg = { id: `msg-${Date.now()}`, fromUserId: active.id, fromName: active.name, toUserId: grp.id, toName: grp.name, isGroup: true, text, ...(replyTo ? { replyTo } : {}), createdAt: nowIso, read: false };
+      raw.messages.push(msg);
+      raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+      for (const mid of grp.memberIds || []) {
+        if (mid !== active.id) {
+          raw.notifications.unshift({
+            id: `notif-gmsg-${Date.now()}-${Math.floor(Math.random() * 1e4)}`,
+            toUserId: mid,
+            fromUserId: active.id,
+            fromUserName: active.name,
+            fromUserColor: '#006A4E',
+            type: 'new_message',
+            message: `👥 [${grp.name}] ${active.name}: "${text.slice(0, 60)}${text.length > 60 ? '...' : ''}"`,
+            read: false,
+            createdAt: nowIso,
+          });
+        }
+      }
+      const thread = raw.messages.filter((m) => m.toUserId === grp.id);
+      await saveDirectToGoogleDrive(raw);
+      return makeJsonResponse({ message: msg, messages: thread }, 201);
+    }
     const peer = raw.users.find((u) => u.id === peerId);
     if (!peer) return makeJsonResponse({ error: 'User not found' }, 404);
     const text = String(bodyObj.text || '').trim();
@@ -1219,7 +1310,9 @@ async function apiFetch(url, options = {}) {
         const peerId = decodeURIComponent(url.match(/^\/api\/messages\/([^/?]+)/)[1]);
         const raw = await loadDirectFromGoogleDrive();
         const allMsgs = Array.isArray(raw && raw.messages) ? raw.messages : [];
-        const thread = allMsgs.filter((m) => (m.fromUserId === activeUserId && m.toUserId === peerId) || (m.fromUserId === peerId && m.toUserId === activeUserId));
+        const thread = String(peerId || '').startsWith('grp-')
+          ? allMsgs.filter((m) => m.toUserId === peerId)
+          : allMsgs.filter((m) => (m.fromUserId === activeUserId && m.toUserId === peerId) || (m.fromUserId === peerId && m.toUserId === activeUserId));
         return makeJsonResponse({ messages: thread, source: 'google-drive-direct' });
       }
       if (/^\/api\/data/.test(url)) {
@@ -3754,10 +3847,38 @@ function closeChatModal() {
 async function selectMessengerPeer(peerId) {
   activeMessengerPeerId = peerId;
   renderChatUsersList();
+  const isGroup = String(peerId || '').startsWith('grp-');
+  const header = document.getElementById('messengerThreadHeader');
+  if (isGroup) {
+    const grp = (appData && appData.chatGroups || []).find((g) => g.id === peerId);
+    if (!grp) return;
+    const myId = (appData.profile && appData.profile.id) || '';
+    const isAdmin = String((appData.profile && appData.profile.email) || '').toLowerCase() === 'mrahaman27@gmail.com';
+    const canDelete = grp.createdBy === myId || isAdmin;
+    const memberCount = Array.isArray(grp.memberIds) ? grp.memberIds.length : 1;
+    header.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="avatar" style="background:linear-gradient(135deg,#006A4E,#1D4ED8);color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center;">👥</div>
+        <div>
+          <strong>${escapeHtml(grp.name)}</strong>
+          <div class="small muted">👥 Group Chat • ${memberCount} members</div>
+        </div>
+      </div>
+      <div class="admin-action-bar">
+        ${canDelete ? `<button type="button" class="social-btn" style="background:#dc2626;color:#fff;padding:4px 10px;font-size:0.75rem;" onclick="deleteChatGroup('${escapeHtml(grp.id)}')">🗑️ Delete Group</button>` : ''}
+      </div>`;
+    document.getElementById('messengerSendForm').classList.remove('hidden');
+    const bnBtn = document.getElementById('messengerBanglaBtn');
+    if (bnBtn) {
+      bnBtn.classList.toggle('active', Boolean(window.banglaTypingEnabled));
+      bnBtn.textContent = window.banglaTypingEnabled ? 'বাংলা' : 'EN';
+    }
+    await loadMessengerThread(peerId, true);
+    return;
+  }
   const peer = (appData && appData.network || []).find((m) => m.id === peerId);
   if (!peer) return;
 
-  const header = document.getElementById('messengerThreadHeader');
   header.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;">
       <div class="online-avatar-wrap">
@@ -4298,11 +4419,30 @@ function renderChatUsersList() {
       Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)) ||
       joinTs(b) - joinTs(a)
   );
-  if (!people.length) {
-    listEl.innerHTML = '<div class="empty-state">No other users found.</div>';
+  const groups = (Array.isArray(appData.chatGroups) ? appData.chatGroups : []).filter(
+    (g) => !q || String(g.name || '').toLowerCase().includes(q)
+  );
+  const groupHtml = groups
+    .map((g) => {
+      const isSelected = g.id === activeMessengerPeerId;
+      const mc = Array.isArray(g.memberIds) ? g.memberIds.length : 1;
+      return `
+        <div class="messenger-contact-item ${isSelected ? 'active' : ''}" style="border-left:4px solid #1D4ED8;" onclick="selectMessengerPeer('${escapeHtml(g.id)}')">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <div class="avatar" style="background:linear-gradient(135deg,#006A4E,#1D4ED8);color:#fff;font-size:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">👥</div>
+            <div style="min-width:0;">
+              <div class="post-author-name small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#1D4ED8;font-weight:800;">${escapeHtml(g.name)}</div>
+              <div class="muted" style="font-size:0.72rem;">👥 Group • ${mc} members</div>
+            </div>
+          </div>
+        </div>`;
+    })
+    .join('');
+  if (!people.length && !groups.length) {
+    listEl.innerHTML = '<div class="empty-state">No groups or users found.</div>';
     return;
   }
-  listEl.innerHTML = people
+  listEl.innerHTML = groupHtml + people
     .map((m) => {
       const unread = unreadMap[m.id] || 0;
       const isSelected = m.id === activeMessengerPeerId;
@@ -4331,6 +4471,89 @@ function logoutAdmin() {
   document.getElementById('adminLoginForm').classList.remove('hidden');
   document.getElementById('adminUsersSection').classList.add('hidden');
   showToast('Logged out of Admin Panel.');
+}
+
+// ===== FACEBOOK-STYLE MESSENGER GROUP CREATION =====
+let selectedGroupMemberIds = new Set();
+
+function openCreateChatGroupModal() {
+  selectedGroupMemberIds = new Set();
+  const modal = document.getElementById('createChatGroupModal');
+  if (!modal) return;
+  const nameEl = document.getElementById('newGroupNameInput');
+  const searchEl = document.getElementById('newGroupMemberSearch');
+  if (nameEl) nameEl.value = '';
+  if (searchEl) searchEl.value = '';
+  modal.classList.remove('hidden');
+  renderCreateGroupMembersList();
+  if (nameEl) nameEl.focus();
+}
+
+function closeCreateChatGroupModal() {
+  const modal = document.getElementById('createChatGroupModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function toggleGroupMemberPick(userId) {
+  if (selectedGroupMemberIds.has(userId)) selectedGroupMemberIds.delete(userId);
+  else selectedGroupMemberIds.add(userId);
+}
+
+function renderCreateGroupMembersList() {
+  const box = document.getElementById('newGroupMembersChecklist');
+  if (!box || !appData) return;
+  const q = (document.getElementById('newGroupMemberSearch')?.value || '').trim().toLowerCase();
+  const meId = (appData.profile && appData.profile.id) || '';
+  const users = (appData.users || []).filter((u) => u && u.id && u.id !== meId && (!q || String(u.name || '').toLowerCase().includes(q) || String(u.username || '').toLowerCase().includes(q)));
+  if (!users.length) {
+    box.innerHTML = '<div class="small muted" style="padding:10px;text-align:center;">No matching users.</div>';
+    return;
+  }
+  box.innerHTML = users
+    .map((u) => {
+      const checked = selectedGroupMemberIds.has(u.id) ? 'checked' : '';
+      return `<label style="display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px;cursor:pointer;border-bottom:1px solid #eef2f7;">
+        <input type="checkbox" ${checked} onchange="toggleGroupMemberPick('${escapeHtml(u.id)}')" />
+        <span style="font-weight:700;font-size:13.5px;">${escapeHtml(u.name)}</span>
+        <span class="muted small">${escapeHtml(u.username || '')}</span>
+      </label>`;
+    })
+    .join('');
+}
+
+async function submitCreateChatGroup() {
+  const name = (document.getElementById('newGroupNameInput')?.value || '').trim();
+  const memberIds = Array.from(selectedGroupMemberIds);
+  if (!name) return showToast('Please enter a Group Name.');
+  if (!memberIds.length) return showToast('Select at least 1 member for the group.');
+  const res = await apiFetch('/api/chat-groups', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, memberIds }),
+  });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Could not create group.');
+  if (json.data) appData = json.data;
+  closeCreateChatGroupModal();
+  renderChatUsersList();
+  if (json.group && json.group.id) {
+    await selectMessengerPeer(json.group.id);
+  }
+  showToast(`Group "${name}" created! 👥`);
+}
+
+async function deleteChatGroup(groupId) {
+  if (!confirm('Delete this group and all its messages permanently?')) return;
+  const res = await apiFetch(`/api/chat-groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Could not delete group.');
+  if (json.data) appData = json.data;
+  activeMessengerPeerId = '';
+  renderChatUsersList();
+  document.getElementById('messengerThreadHeader').innerHTML = '<span class="muted small">Group deleted. Select a user or create a new group!</span>';
+  document.getElementById('messengerMessagesBox').innerHTML = '<div class="empty-state">Select a person or group on the left to chat.</div>';
+  document.getElementById('messengerSendForm').classList.add('hidden');
+  showToast('Group deleted ✓');
 }
 
 async function loadAdminUsers() {

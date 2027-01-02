@@ -2240,7 +2240,10 @@
       <div class="messenger-layout">
         <!-- Left Contacts Sidebar -->
         <div class="messenger-sidebar">
-          <input type="text" id="chatSearchInput" class="text-input" placeholder="Search Messenger contacts..." oninput="renderChatUsersList()" />
+          <button type="button" class="btn btn-green" style="width:100%;margin-bottom:8px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;padding:9px 12px;" onclick="openCreateChatGroupModal()">
+            ➕ Create Group
+          </button>
+          <input type="text" id="chatSearchInput" class="text-input" placeholder="Search groups or contacts..." oninput="renderChatUsersList()" />
           <div id="chatUsersList" class="messenger-contacts-list"></div>
         </div>
 
@@ -2337,6 +2340,29 @@
 
   <script src="bangla-typing.js"></script>
   <script src="drive.js"></script>
-  <script src="app.js?v=20270102fast"></script>
+  <!-- Create Messenger Group Modal -->
+  <div id="createChatGroupModal" class="modal-backdrop hidden" style="z-index:2200;">
+    <div class="modal-card border-red-green" style="max-width:460px;width:94vw;padding:20px;border-radius:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="margin:0;color:var(--bb-green);">👥 Create New Chat Group</h3>
+        <button type="button" class="btn btn-outline-green small" onclick="closeCreateChatGroupModal()">✕</button>
+      </div>
+      <div style="margin-bottom:10px;">
+        <label style="font-size:13px;font-weight:700;display:block;margin-bottom:4px;">Group Name</label>
+        <input type="text" id="newGroupNameInput" class="text-input" placeholder="e.g. IELTS Batch 2027, Income Team..." style="width:100%;" />
+      </div>
+      <div style="margin-bottom:8px;">
+        <label style="font-size:13px;font-weight:700;display:block;margin-bottom:4px;">Select Group Members</label>
+        <input type="text" id="newGroupMemberSearch" class="text-input" placeholder="Search members..." oninput="renderCreateGroupMembersList()" style="width:100%;margin-bottom:6px;" />
+        <div id="newGroupMembersChecklist" style="max-height:230px;overflow-y:auto;border:1px solid #d1d5db;border-radius:10px;padding:6px;background:#f9fafb;"></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+        <button type="button" class="btn btn-outline-green" onclick="closeCreateChatGroupModal()">Cancel</button>
+        <button type="button" class="btn btn-green" onclick="submitCreateChatGroup()">✅ Create Group</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=20270102grp"></script>
 </body>
 </html>
