@@ -1326,7 +1326,7 @@ function escapeHtml(str) {
 
 function renderAvatarHtml(avatarUrl, name, color = '#006A4E', extraClass = '') {
   if (avatarUrl) {
-    return `<div class="avatar ${extraClass}"><img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" /></div>`;
+    return `<div class="avatar ${extraClass}"><img loading="lazy" decoding="async" src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" /></div>`;
   }
   return `<div class="avatar ${extraClass}" style="background:${escapeHtml(color)}">${escapeHtml(initials(name))}</div>`;
 }
@@ -2024,14 +2024,14 @@ function buildPostCardHtml(post) {
           if (m.category === 'image') {
             return `
               <div>
-                <img class="post-media-image" src="${escapeHtml(m.url)}" alt="${escapeHtml(m.originalName)}" loading="lazy" />
+                <img class="post-media-image" src="${escapeHtml(m.url)}" alt="${escapeHtml(m.originalName)}" loading="lazy" decoding="async" />
                 ${driveLinksHtml}
               </div>`;
           }
           if (m.category === 'video') {
             return `
               <div>
-                <video class="post-media-video" controls preload="metadata" playsinline onerror="this.outerHTML='<div class=&quot;empty-state&quot; style=&quot;padding:18px;border:1.5px dashed var(--bb-green);border-radius:10px;&quot;>🎬 This video file is syncing to cloud storage. For instant global playback, paste a YouTube link (youtu.be/...).</div>'" src="${escapeHtml(m.url)}"></video>
+                <video class="post-media-video" controls preload="none" playsinline onerror="this.outerHTML='<div class=&quot;empty-state&quot; style=&quot;padding:18px;border:1.5px dashed var(--bb-green);border-radius:10px;&quot;>🎬 This video file is syncing to cloud storage. For instant global playback, paste a YouTube link (youtu.be/...).</div>'" src="${escapeHtml(m.url)}"></video>
                 ${driveLinksHtml}
               </div>`;
           }
@@ -2199,7 +2199,7 @@ function renderPowerOfficialPosts() {
           if (m.kind === 'image') {
             return `
               <div style="display:flex;flex-direction:column;gap:4px;">
-                <img src="${escapeHtml(m.url)}" alt="${escapeHtml(m.originalName || 'Photo')}" style="max-width:100%;max-height:420px;border-radius:10px;object-fit:contain;background:#f4f7f5;" />
+                <img loading="lazy" decoding="async" src="${escapeHtml(m.url)}" alt="${escapeHtml(m.originalName || 'Photo')}" style="max-width:100%;max-height:420px;border-radius:10px;object-fit:contain;background:#f4f7f5;" />
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${encodeURIComponent(absUrl)}')">📋 Copy Image Link</button>
                   <a class="btn btn-outline-green small" href="${escapeHtml(m.url)}" download="${escapeHtml(m.originalName || 'photo')}">⬇ Download Photo</a>
@@ -2209,7 +2209,7 @@ function renderPowerOfficialPosts() {
           if (m.kind === 'video') {
             return `
               <div style="display:flex;flex-direction:column;gap:4px;">
-                <video src="${escapeHtml(m.url)}" controls style="max-width:100%;max-height:420px;border-radius:10px;background:#000;"></video>
+                <video src="${escapeHtml(m.url)}" controls preload="none" playsinline style="max-width:100%;max-height:420px;border-radius:10px;background:#000;"></video>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" class="btn btn-outline-green small" onclick="copyPowerPost('${encodeURIComponent(absUrl)}')">📋 Copy Video Link</button>
                   <a class="btn btn-outline-green small" href="${escapeHtml(m.url)}" download="${escapeHtml(m.originalName || 'video')}">⬇ Download Video</a>
@@ -3148,10 +3148,10 @@ function openViewPostModal(postId) {
   const mediaHtml = (post.media || [])
     .map((m) => {
       if (m.category === 'image') {
-        return `<img class="post-media-image" src="${escapeHtml(m.url)}" alt="${escapeHtml(m.originalName)}" />`;
+        return `<img class="post-media-image" loading="lazy" decoding="async" src="${escapeHtml(m.url)}" alt="${escapeHtml(m.originalName)}" />`;
       }
       if (m.category === 'video') {
-        return `<video class="post-media-video" controls preload="metadata" playsinline src="${escapeHtml(m.url)}"></video>`;
+        return `<video class="post-media-video" controls preload="none" playsinline src="${escapeHtml(m.url)}"></video>`;
       }
       if (m.category === 'audio') {
         return `<audio class="post-media-audio" controls src="${escapeHtml(m.url)}"></audio>`;
@@ -4021,9 +4021,9 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
           : '';
       const mediaHtml =
         m.mediaUrl && m.mediaKind === 'video'
-          ? `<video controls src="${escapeHtml(m.mediaUrl)}" style="max-width:260px;max-height:220px;border-radius:8px;margin-top:4px;display:block;"></video>`
+          ? `<video controls preload="none" playsinline src="${escapeHtml(m.mediaUrl)}" style="max-width:260px;max-height:220px;border-radius:8px;margin-top:4px;display:block;"></video>`
           : m.mediaUrl
-          ? `<img src="${escapeHtml(m.mediaUrl)}" alt="Photo" style="max-width:240px;max-height:240px;border-radius:8px;margin-top:4px;display:block;object-fit:cover;" />`
+          ? `<img loading="lazy" decoding="async" src="${escapeHtml(m.mediaUrl)}" alt="Photo" style="max-width:240px;max-height:240px;border-radius:8px;margin-top:4px;display:block;object-fit:cover;" />`
           : '';
       const safeSenderName =
         !mine && m.fromName && !/admin|anwar[\s_]*ai|\bbot\b/i.test(String(m.fromName))
