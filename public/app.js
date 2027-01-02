@@ -1600,6 +1600,21 @@ async function apiFetch(url, options = {}) {
         const thread = String(peerId || '').startsWith('grp-')
           ? allMsgs.filter((m) => m.toUserId === peerId)
           : allMsgs.filter((m) => (m.fromUserId === activeUserId && m.toUserId === peerId) || (m.fromUserId === peerId && m.toUserId === activeUserId));
+        // Real read receipt: mark incoming messages from peer as Seen and save to Google Drive
+        if (!String(peerId || '').startsWith('grp-')) {
+          let markedSeen = false;
+          const seenNow = new Date().toISOString();
+          for (const m of thread) {
+            if (m && m.fromUserId === peerId && m.toUserId === activeUserId && !m.read) {
+              m.read = true;
+              m.readAt = seenNow;
+              markedSeen = true;
+            }
+          }
+          if (markedSeen && raw) {
+            saveDirectToGoogleDrive(raw).catch(() => {});
+          }
+        }
         return makeJsonResponse({ messages: thread, source: 'google-drive-direct' });
       }
       if (/^\/api\/data/.test(url)) {
@@ -4551,7 +4566,7 @@ function renderMessengerMessages(messages, scrollToBottom = true) {
         </div>`;
       const editedTag = m.editedAt ? ' <span style="opacity:0.7;font-style:italic;">(edited)</span>' : '';
       const seenTick = mine
-        ? `<span class="msg-status-tick ${m.read ? '' : 'sent'}" title="${m.read ? 'Seen' : 'Sent'}">${m.read ? '✓✓ Seen' : '✓ Sent'}</span>`
+        ? `<span class="msg-status-tick ${m.read ? '' : 'sent'}" title="${m.read ? `Seen${m.readAt ? ' at ' + new Date(m.readAt).toLocaleString() : ''}` : 'Sent — Not seen yet'}">${m.read ? `✓✓ Seen${m.readAt ? ' ' + formatTime(m.readAt) : ''}` : '✓ Sent (Unseen)'}</span>`
         : '';
       return `
         ${dateDividerHtml}
