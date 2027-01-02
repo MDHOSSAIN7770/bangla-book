@@ -1960,6 +1960,7 @@ body {
 .modal-backdrop {
   position: fixed;
   inset: 0;
+  z-index: 2000 !important;
   background: rgba(15, 25, 20, 0.55);
   display: flex;
   align-items: center;
@@ -2087,6 +2088,7 @@ body {
 /* Full-Page Admin Panel + All-Device Responsive Grids */
 .admin-fullpage-backdrop {
   padding: 0 !important;
+  z-index: 2000 !important;
   background: var(--bg-canvas) !important;
 }
 
@@ -2254,6 +2256,7 @@ body {
 .messenger-fullpage-backdrop {
   padding: 0 !important;
   background: var(--bg-canvas) !important;
+  z-index: 2000 !important;
 }
 
 .messenger-fullpage-header {
