@@ -296,11 +296,34 @@ async function handleDirectDriveWrite(url, options = {}) {
     if (!mobile11) return makeJsonResponse({ error: 'All fields are mandatory: Enter a valid 11-digit WhatsApp / Mobile No.' }, 400);
     if (!emailValid) return makeJsonResponse({ error: 'All fields are mandatory: Enter a valid Email Address.' }, 400);
     if (password.length < 4) return makeJsonResponse({ error: 'All fields are mandatory: Password must be at least 4 characters.' }, 400);
-    if (email && raw.users.some((u) => String(u.email || '').toLowerCase() === email)) {
-      return makeJsonResponse({ error: 'Email already registered. Please login.' }, 409);
+    const normEmailCanon = (em) => {
+      const clean = String(em || '').trim().toLowerCase();
+      const parts = clean.split('@');
+      if (parts.length === 2 && (parts[1] === 'gmail.com' || parts[1] === 'googlemail.com')) {
+        return `${parts[0].replace(/\./g, '').split('+')[0]}@gmail.com`;
+      }
+      return clean;
+    };
+    const emailCanon = normEmailCanon(email);
+    const blk = raw.blockedRegistry || { emails: [], mobiles: [] };
+    const blkEmails = new Set((blk.emails || []).map(normEmailCanon));
+    const blkMobiles = new Set((blk.mobiles || []).map(normMobile11Client));
+    const isRestrictedMatch =
+      blkEmails.has(emailCanon) ||
+      blkMobiles.has(mobile11) ||
+      raw.users.some((u) => {
+        const st = String(u.status || '').toLowerCase();
+        if (!['restricted', 'blocked', 'banned'].includes(st)) return false;
+        return (emailCanon && normEmailCanon(u.email) === emailCanon) || (mobile11 && normMobile11Client(u.whatsapp) === mobile11);
+      });
+    if (isRestrictedMatch) {
+      return makeJsonResponse({ error: '🚫 This Email or Mobile No is RESTRICTED / BLOCKED by Admin. You cannot open a new account.' }, 403);
+    }
+    if (emailCanon && raw.users.some((u) => normEmailCanon(u.email) === emailCanon)) {
+      return makeJsonResponse({ error: 'ONE EMAIL = ONE ACCOUNT: This Email is already registered. Please login.' }, 409);
     }
     if (mobile11 && raw.users.some((u) => normMobile11Client(u.whatsapp) === mobile11)) {
-      return makeJsonResponse({ error: 'Mobile No already registered. Please login.' }, 409);
+      return makeJsonResponse({ error: 'ONE MOBILE = ONE ACCOUNT: This Mobile No is already registered. Please login.' }, 409);
     }
     const newUser = {
       id: `user-${Date.now()}`,
@@ -1131,6 +1154,19 @@ async function handleDirectDriveWrite(url, options = {}) {
     const nextStatus = String(bodyObj.status || 'active').toLowerCase();
     u.status = nextStatus;
     u.statusReason = String(bodyObj.reason || '').trim();
+    // Maintain permanent blockedRegistry so restricted/blocked/banned people can NEVER open a new account
+    raw.blockedRegistry = raw.blockedRegistry && typeof raw.blockedRegistry === 'object' ? raw.blockedRegistry : { emails: [], mobiles: [] };
+    raw.blockedRegistry.emails = Array.isArray(raw.blockedRegistry.emails) ? raw.blockedRegistry.emails : [];
+    raw.blockedRegistry.mobiles = Array.isArray(raw.blockedRegistry.mobiles) ? raw.blockedRegistry.mobiles : [];
+    const uEm = String(u.email || '').trim().toLowerCase();
+    const uMob = normMobile11Client(u.whatsapp);
+    if (['restricted', 'blocked', 'banned'].includes(nextStatus)) {
+      if (uEm && !raw.blockedRegistry.emails.includes(uEm)) raw.blockedRegistry.emails.push(uEm);
+      if (uMob && !raw.blockedRegistry.mobiles.includes(uMob)) raw.blockedRegistry.mobiles.push(uMob);
+    } else if (nextStatus === 'active') {
+      if (uEm) raw.blockedRegistry.emails = raw.blockedRegistry.emails.filter((x) => x !== uEm);
+      if (uMob) raw.blockedRegistry.mobiles = raw.blockedRegistry.mobiles.filter((x) => x !== uMob);
+    }
     // STRICT RULE: Queue user email in emailApprovalQueue & email Admin FIRST for approval!
     if (nextStatus === 'active' && u.email && String(u.email).includes('@') && (prevStatus !== 'active' || bodyObj.sendThanksEmail)) {
       raw.emailApprovalQueue = Array.isArray(raw.emailApprovalQueue) ? raw.emailApprovalQueue : [];
