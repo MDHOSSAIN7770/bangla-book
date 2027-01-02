@@ -2499,7 +2499,10 @@ function renderCommonFeed() {
 
 function renderPersonalFeed() {
   const container = document.getElementById('personalFeed');
-  let myPosts = appData.posts.filter((p) => p.authorId === appData.profile.id);
+  let myPosts = appData.posts
+    .filter((p) => p.authorId === appData.profile.id)
+    .slice()
+    .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
   if (personalTab === 'media') {
     myPosts = myPosts.filter((p) => p.media && p.media.length > 0);
   }
