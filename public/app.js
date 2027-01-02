@@ -140,6 +140,23 @@ function buildClientPayloadFromDrive(raw, uid) {
       isOnline: false,
     }));
   const isAdminUser = String(active.email || '').toLowerCase() === 'mrahaman27@gmail.com';
+  // Global Logout-From-All-Devices Checker: if user logged out on another device, force logout here too!
+  try {
+    const curTok = localStorage.getItem('bb_auth_token') || '';
+    const mVer = curTok.match(/-v(\d+)$/);
+    const localVer = mVer ? Number(mVer[1]) : 0;
+    const serverVer = Number(active.tokenVersion || 0);
+    if (curTok && localStorage.getItem('bb_session_logged_in') === 'true' && serverVer > localVer) {
+      isLoggedIn = false;
+      authToken = '';
+      localStorage.setItem('bb_session_logged_in', 'false');
+      localStorage.removeItem('bb_auth_token');
+      setTimeout(() => {
+        if (typeof updateAuthUI === 'function') updateAuthUI();
+        if (typeof showToast === 'function') showToast('Logged out from all devices.');
+      }, 60);
+    }
+  } catch (_) {}
   const allGroups = Array.isArray(raw && raw.chatGroups) ? raw.chatGroups : [];
   const chatGroups = isAdminUser
     ? allGroups
@@ -407,14 +424,26 @@ async function handleDirectDriveWrite(url, options = {}) {
     if (!isAdminCred && (user.status === 'banned' || user.status === 'blocked')) {
       return makeJsonResponse({ error: `Account is ${user.status.toUpperCase()} by Admin.` }, 403);
     }
+    const curVer = Number(user.tokenVersion || 0);
+    const verTok = isAdminCred ? `drive-admin-master-v${curVer}` : `drive-${user.id}-v${curVer}`;
     return makeJsonResponse({
       user,
-      token: isAdminCred ? 'drive-admin-master' : `drive-${user.id}`,
-      authToken: isAdminCred ? 'drive-admin-master' : `drive-${user.id}`,
-      adminToken: isAdminCred ? 'drive-admin-master' : '',
+      token: verTok,
+      authToken: verTok,
+      adminToken: isAdminCred ? verTok : '',
       warning: 'YOU ARE SO ACTIVE !!!',
       data: buildClientPayloadFromDrive(raw, user.id),
     });
+  }
+
+  // 2b) Global Logout from ALL Devices (POST /api/auth/logout)
+  if (/^\/api\/auth\/logout/.test(url)) {
+    if (active) {
+      active.tokenVersion = Number(active.tokenVersion || 0) + 1;
+      active.loggedOutAllAt = nowIso;
+      await saveDirectToGoogleDrive(raw);
+    }
+    return makeJsonResponse({ ok: true, loggedOutAllDevices: true });
   }
 
   const DAILY_LIMIT_MSG = 'YOUR LIMITE IS FINISHED FOR TODAY';
