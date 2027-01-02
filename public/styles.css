@@ -61,6 +61,68 @@ body {
   box-shadow: 0 8px 24px rgba(0, 106, 78, 0.14);
 }
 
+/* Glowing Animated Green LIVE Radar Pill (Home Right Sidebar) */
+.bb-live-radar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px 5px 10px;
+  border-radius: 999px;
+  background: #0d1b24;
+  border: 1.5px solid #22c55e;
+  box-shadow: 0 0 14px rgba(34, 197, 94, 0.45), inset 0 0 8px rgba(34, 197, 94, 0.2);
+}
+
+.bb-live-radar-dot {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 10px #4ade80, 0 0 18px rgba(34, 197, 94, 0.8);
+  flex-shrink: 0;
+}
+
+.bb-live-radar-dot::before,
+.bb-live-radar-dot::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: rgba(34, 197, 94, 0.45);
+  animation: bbLiveRadarRing 1.8s ease-out infinite;
+  pointer-events: none;
+}
+
+.bb-live-radar-dot::after {
+  inset: -12px;
+  background: rgba(34, 197, 94, 0.25);
+  animation-delay: 0.6s;
+}
+
+.bb-live-radar-label {
+  color: #4ade80;
+  font-size: 0.82rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 8px rgba(74, 222, 128, 0.65);
+}
+
+@keyframes bbLiveRadarRing {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.95;
+  }
+  70% {
+    transform: scale(1.65);
+    opacity: 0.15;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
 /* Topbar — STRICTLY LOCKED at the very top (never moves even 1px!) */
 body {
   padding-top: 78px !important;
