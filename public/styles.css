@@ -59,17 +59,25 @@ body {
   box-shadow: 0 8px 24px rgba(0, 106, 78, 0.14);
 }
 
-/* Topbar — Wide, Deep Pure Natural Green + Red & Memory Blue Layered Borders */
+/* Topbar — STRICTLY LOCKED at the very top (never moves even 1px!) */
+body {
+  padding-top: 78px !important;
+}
+
 .topbar {
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  width: 100%;
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 999 !important;
+  width: 100% !important;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
   background: linear-gradient(180deg, #006644 0%, #004D33 100%);
   border-top: 3px solid #003824;
   border-bottom: 4px solid #DA291C;
   box-shadow: 0 4px 0 #1D4ED8, 0 10px 26px rgba(0, 42, 28, 0.28);
-  margin-bottom: 4px;
+  margin: 0 !important;
 }
 
 .topbar-inner {
