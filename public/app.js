@@ -137,7 +137,8 @@ function buildClientPayloadFromDrive(raw, uid) {
       connected: Array.isArray(active.connections) && active.connections.includes(u.id),
       requestSent: Array.isArray(active.pendingSent) && active.pendingSent.includes(u.id),
       requestReceived: Array.isArray(active.pendingReceived) && active.pendingReceived.includes(u.id),
-      isOnline: false,
+      lastSeenAt: u.lastSeenAt || u.lastLoginAt || u.addedAt || '',
+      isOnline: Boolean(u.lastSeenAt && Date.now() - new Date(u.lastSeenAt).getTime() < 5 * 60 * 1000),
     }));
   const isAdminUser = String(active.email || '').toLowerCase() === 'mrahaman27@gmail.com';
   // Global Logout-From-All-Devices Checker: if user logged out on another device, force logout here too!
@@ -424,7 +425,9 @@ async function handleDirectDriveWrite(url, options = {}) {
     if (!isAdminCred && (user.status === 'banned' || user.status === 'blocked')) {
       return makeJsonResponse({ error: `Account is ${user.status.toUpperCase()} by Admin.` }, 403);
     }
-    const curVer = Number(user.tokenVersion || 0);
+      user.lastSeenAt = nowIso;
+      user.lastLoginAt = nowIso;
+      const curVer = Number(user.tokenVersion || 0);
     const verTok = isAdminCred ? `drive-admin-master-v${curVer}` : `drive-${user.id}-v${curVer}`;
     return makeJsonResponse({
       user,
@@ -446,6 +449,10 @@ async function handleDirectDriveWrite(url, options = {}) {
     return makeJsonResponse({ ok: true, loggedOutAllDevices: true });
   }
 
+  // Track Last Seen automatically on every authenticated action in Direct Drive mode
+  if (active && active.id) {
+    active.lastSeenAt = nowIso;
+  }
   const DAILY_LIMIT_MSG = 'YOUR LIMITE IS FINISHED FOR TODAY';
   const isDriveAdmin = String(active.email || '').toLowerCase() === 'mrahaman27@gmail.com';
   const todayBucket = new Date().toISOString().slice(0, 10);
@@ -4119,15 +4126,20 @@ async function selectMessengerPeer(peerId) {
   const peerFb = String(peer.facebookHandle || rawUserPeer.facebookHandle || '').trim();
   const peerX = String(peer.xHandle || rawUserPeer.xHandle || '').trim();
   const peerIg = String(peer.instagramHandle || rawUserPeer.instagramHandle || '').trim();
+  const peerLastSeen = String(peer.lastSeenAt || rawUserPeer.lastSeenAt || rawUserPeer.lastLoginAt || '').trim();
+  const peerOnlineNow = peer.isOnline || (peerLastSeen && Date.now() - new Date(peerLastSeen).getTime() < 5 * 60 * 1000);
+  const peerPresenceHtml = peerOnlineNow
+    ? '<span style="color:#16A34A;font-weight:700;">🟢 Online now</span>'
+    : `<span style="color:#6B7280;font-weight:600;">⚪ Last seen: ${escapeHtml(peerLastSeen ? formatLastSeenLabel(peerLastSeen) : 'Offline')}</span>`;
   header.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;">
       <div class="online-avatar-wrap">
         ${renderAvatarHtml('', peer.name, peer.color)}
-        ${peer.isOnline ? '<span class="online-avatar-dot"></span>' : ''}
+        ${peerOnlineNow ? '<span class="online-avatar-dot"></span>' : ''}
       </div>
       <div>
         <strong>${escapeHtml(peer.name)}</strong>
-        <div class="small muted">${peer.isOnline ? '<span style="color:#16A34A;font-weight:700;">🟢 Live</span>' : '<span style="color:#6B7280;font-weight:600;">⚪ Offline</span>'} • ${escapeHtml(peer.username || '')}</div>
+        <div class="small muted">${peerPresenceHtml} • ${escapeHtml(peer.username || '')}</div>
       </div>
     </div>
     <div class="admin-action-bar" style="flex-wrap:wrap;gap:5px;">
@@ -4623,6 +4635,17 @@ function messageUserInstagram(igVal, userName) {
   window.open(`https://ig.me/m/${encodeURIComponent(clean)}`, '_blank', 'noopener');
 }
 
+function formatLastSeenLabel(iso) {
+  if (!iso) return 'Never';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Offline';
+  const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
+  if (diffSec < 60) return 'Just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 function renderChatUsersList() {
   const listEl = document.getElementById('chatUsersList');
   if (!listEl || !appData) return;
@@ -4639,7 +4662,8 @@ function renderChatUsersList() {
         name: u.name,
         username: u.username || '',
         color: u.color || '#006A4E',
-        isOnline: false,
+        lastSeenAt: u.lastSeenAt || u.lastLoginAt || '',
+        isOnline: Boolean(u.lastSeenAt && Date.now() - new Date(u.lastSeenAt).getTime() < 5 * 60 * 1000),
       });
     }
   }
@@ -4698,7 +4722,7 @@ function renderChatUsersList() {
             </div>
             <div style="min-width:0;">
               <div class="post-author-name small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(m.name)}</div>
-              <div class="muted" style="font-size:0.72rem;">${m.isOnline ? '<span style="color:#16A34A;font-weight:700;">🟢 Live</span>' : '<span style="color:#6B7280;">⚪ Offline</span>'} • ${escapeHtml(m.username || '')}</div>
+              <div class="muted" style="font-size:0.72rem;">${m.isOnline ? '<span style="color:#16A34A;font-weight:700;">🟢 Live</span>' : `<span style="color:#6B7280;">🕒 ${escapeHtml(m.lastSeenAt ? formatLastSeenLabel(m.lastSeenAt) : 'Offline')}</span>`} • ${escapeHtml(m.username || '')}</div>
             </div>
           </div>
           ${unread > 0 ? `<span class="unread-dot-badge">${unread}</span>` : ''}
@@ -6260,7 +6284,7 @@ function renderAdminDashboard() {
                     ${escapeHtml(u.email || u.username)}${u.whatsapp ? ` • 📱 ${escapeHtml(u.whatsapp)}` : ''} • ${escapeHtml(u.roleLevel || u.level || 'User')}
                   </span>
                   <span class="muted" style="font-size:0.74rem;">
-                    🕒 Joined: <strong>${escapeHtml(joinedLabel)}</strong>${referrer ? ` • Referred by: <strong>${escapeHtml(referrer.name)}</strong>` : ''} •
+                    🕒 Joined: <strong>${escapeHtml(joinedLabel)}</strong> • <span style="color:#1D4ED8;font-weight:700;">👁 Last Seen: ${escapeHtml(u.lastSeenAt || u.lastLoginAt ? formatLastSeenLabel(u.lastSeenAt || u.lastLoginAt) : 'Not seen yet')}</span>${referrer ? ` • Referred by: <strong>${escapeHtml(referrer.name)}</strong>` : ''} •
                     <strong style="color:var(--bb-green);">৳${Number((u.powerWallet && u.powerWallet.bdt) || 0).toLocaleString()}</strong> /
                     <strong style="color:#B45309;">⭐ ${Number((u.powerWallet && u.powerWallet.points) || 0).toLocaleString()} Pts</strong>
                   </span>
