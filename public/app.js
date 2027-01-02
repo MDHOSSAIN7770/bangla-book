@@ -135,6 +135,8 @@ function buildClientPayloadFromDrive(raw, uid) {
       xHandle: u.xHandle || '',
       instagramHandle: u.instagramHandle || '',
       connected: Array.isArray(active.connections) && active.connections.includes(u.id),
+      requestSent: Array.isArray(active.pendingSent) && active.pendingSent.includes(u.id),
+      requestReceived: Array.isArray(active.pendingReceived) && active.pendingReceived.includes(u.id),
       isOnline: false,
     }));
   const isAdminUser = String(active.email || '').toLowerCase() === 'mrahaman27@gmail.com';
@@ -881,6 +883,19 @@ async function handleDirectDriveWrite(url, options = {}) {
   }
 
   // 10) Add / Remove Friend (supports /api/network/toggle/:id, /api/network/:id/toggle, /api/network/:id/connect)
+  // 10b) Decline Friend Request (POST /api/network/decline/:id)
+  const frDeclineMatch = url.match(/^\/api\/network\/decline\/([^/?]+)/);
+  if (frDeclineMatch) {
+    const fid = decodeURIComponent(frDeclineMatch[1]);
+    active.pendingReceived = (Array.isArray(active.pendingReceived) ? active.pendingReceived : []).filter((x) => x !== fid);
+    const sender = (raw.users || []).find((u) => u.id === fid);
+    if (sender) {
+      sender.pendingSent = (Array.isArray(sender.pendingSent) ? sender.pendingSent : []).filter((x) => x !== active.id);
+    }
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, data: buildClientPayloadFromDrive(raw, active.id) });
+  }
+
   const friendMatch =
     url.match(/^\/api\/network\/(toggle|connect)\/([^/?]+)/) ||
     url.match(/^\/api\/network\/([^/?]+)\/(toggle|connect)/);
@@ -888,34 +903,77 @@ async function handleDirectDriveWrite(url, options = {}) {
     const fid = decodeURIComponent(
       friendMatch[1] === 'toggle' || friendMatch[1] === 'connect' ? friendMatch[2] : friendMatch[1]
     );
+    const targetUser = (raw.users || []).find((u) => u.id === fid);
     active.connections = Array.isArray(active.connections) ? active.connections : [];
-    const exists = active.connections.indexOf(fid);
-    if (exists >= 0) {
-      active.connections.splice(exists, 1);
-    } else {
-      if (!checkDriveDailyLimit('addFriend', 10)) {
-        return makeJsonResponse({ error: DAILY_LIMIT_MSG }, 429);
-      }
-      bumpDriveDailyLimit('addFriend');
-      active.connections.push(fid);
-      const targetUser = (raw.users || []).find((u) => u.id === fid);
+    active.pendingSent = Array.isArray(active.pendingSent) ? active.pendingSent : [];
+    active.pendingReceived = Array.isArray(active.pendingReceived) ? active.pendingReceived : [];
+    if (targetUser) {
+      targetUser.connections = Array.isArray(targetUser.connections) ? targetUser.connections : [];
+      targetUser.pendingSent = Array.isArray(targetUser.pendingSent) ? targetUser.pendingSent : [];
+      targetUser.pendingReceived = Array.isArray(targetUser.pendingReceived) ? targetUser.pendingReceived : [];
+    }
+    raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+
+    // Case 1: Already mutual friends -> Unfriend mutually
+    if (active.connections.includes(fid)) {
+      active.connections = active.connections.filter((x) => x !== fid);
+      if (targetUser) targetUser.connections = targetUser.connections.filter((x) => x !== active.id);
+      await saveDirectToGoogleDrive(raw);
+      return makeJsonResponse({ connected: false, status: 'none', data: buildClientPayloadFromDrive(raw, active.id) });
+    }
+    // Case 2: Incoming request waiting -> ACCEPT mutually (like Facebook!)
+    if (active.pendingReceived.includes(fid)) {
+      active.pendingReceived = active.pendingReceived.filter((x) => x !== fid);
       if (targetUser) {
-        raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+        targetUser.pendingSent = targetUser.pendingSent.filter((x) => x !== active.id);
+        if (!targetUser.connections.includes(active.id)) targetUser.connections.push(active.id);
+      }
+      if (!active.connections.includes(fid)) active.connections.push(fid);
+      if (targetUser) {
         raw.notifications.unshift({
-          id: `notif-fr-${Date.now()}`,
+          id: `notif-facc-${Date.now()}`,
           toUserId: fid,
           fromUserId: active.id,
           fromUserName: active.name,
           fromUserColor: active.color || '#006A4E',
           type: 'friend_accept',
-          message: `🤝 ${active.name} added you as a friend!`,
+          message: `🎉 ${active.name} accepted your friend request! You are now friends.`,
           read: false,
           createdAt: nowIso,
         });
       }
+      await saveDirectToGoogleDrive(raw);
+      return makeJsonResponse({ connected: true, status: 'accepted', data: buildClientPayloadFromDrive(raw, active.id) });
+    }
+    // Case 3: Request already sent by you -> CANCEL request
+    if (active.pendingSent.includes(fid)) {
+      active.pendingSent = active.pendingSent.filter((x) => x !== fid);
+      if (targetUser) targetUser.pendingReceived = targetUser.pendingReceived.filter((x) => x !== active.id);
+      await saveDirectToGoogleDrive(raw);
+      return makeJsonResponse({ connected: false, status: 'cancelled', data: buildClientPayloadFromDrive(raw, active.id) });
+    }
+    // Case 4: Send NEW Friend Request (requires other user to Accept!)
+    if (!checkDriveDailyLimit('addFriend', 10)) {
+      return makeJsonResponse({ error: DAILY_LIMIT_MSG }, 429);
+    }
+    bumpDriveDailyLimit('addFriend');
+    active.pendingSent.push(fid);
+    if (targetUser) {
+      if (!targetUser.pendingReceived.includes(active.id)) targetUser.pendingReceived.push(active.id);
+      raw.notifications.unshift({
+        id: `notif-fr-${Date.now()}`,
+        toUserId: fid,
+        fromUserId: active.id,
+        fromUserName: active.name,
+        fromUserColor: active.color || '#006A4E',
+        type: 'friend_request',
+        message: `👤 ${active.name} sent you a friend request! Open Network to Accept or Decline.`,
+        read: false,
+        createdAt: nowIso,
+      });
     }
     await saveDirectToGoogleDrive(raw);
-    return makeJsonResponse({ connected: exists < 0, data: buildClientPayloadFromDrive(raw, active.id) });
+    return makeJsonResponse({ connected: false, status: 'requested', data: buildClientPayloadFromDrive(raw, active.id) });
   }
 
   // 11) POWER Page Post (POST /api/power/posts or /api/admin/power-posts)
@@ -2672,8 +2730,9 @@ function renderNetworkPage() {
       <div class="small muted">${escapeHtml(m.location)} • ${m.mutual || 1} mutual</div>
       ${m.hasPersonalDrive ? '<span class="badge-green">Own Drive Connected</span>' : ''}
       <button class="btn ${m.connected ? 'btn-outline-red' : 'btn-green'} full-width" onclick="toggleNetwork('${escapeHtml(m.id)}')">
-        ${m.connected ? 'Remove Friend' : '+ Add Friend'}
+        ${m.connected ? 'Remove Friend' : m.requestReceived ? '✅ Accept Request' : m.requestSent ? '⏳ Request Sent' : '+ Add Friend'}
       </button>
+      ${m.requestReceived ? `<button class="btn btn-red small" style="padding:6px 10px;font-size:0.78rem;" onclick="declineFriendRequest('${escapeHtml(m.id)}')">Decline</button>` : ''}
     </div>`;
 
   connectedGrid.innerHTML = connected.length
@@ -3313,6 +3372,16 @@ function closeViewPostModal() {
 }
 
 // Network Actions
+async function declineFriendRequest(memberId) {
+  const res = await apiFetch(`/api/network/decline/${encodeURIComponent(memberId)}`, { method: 'POST' });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Could not decline request.');
+  if (json.data) appData = json.data;
+  renderAll();
+  if (typeof renderAddFriendsDirectory === 'function') renderAddFriendsDirectory();
+  showToast('Friend request declined.');
+}
+
 async function toggleNetwork(memberId) {
   const res = await apiFetch(`/api/network/toggle/${encodeURIComponent(memberId)}`, {
     method: 'POST',
@@ -3326,11 +3395,20 @@ async function toggleNetwork(memberId) {
       renderAddFriendsDirectory();
     }
     await autoSyncCloudDrives();
-    showToast(
-      json.member.connected
-        ? `Added ${json.member.name} as a Friend! (${json.friendsAddedToday || 0}/10 today)`
-        : `Removed ${json.member.name} from Friends`
-    );
+    const mName = (json.member && json.member.name) || 'user';
+    if (json.status === 'requested') {
+      showToast(`Friend request sent! ⏳ Waiting for ${mName} to accept.`);
+    } else if (json.status === 'accepted') {
+      showToast(`🎉 Accepted! You and ${mName} are now friends!`);
+    } else if (json.status === 'cancelled') {
+      showToast('Friend request cancelled.');
+    } else {
+      showToast(
+        json.connected || (json.member && json.member.connected)
+          ? `Friend connected!`
+          : `Removed ${mName} from Friends`
+      );
+    }
   } else {
     showToast(json.error || 'Could not update friend connection.');
   }
@@ -3381,8 +3459,9 @@ function renderAddFriendsDirectory() {
           </div>
         </div>
         <button class="btn ${m.connected ? 'btn-outline-red' : 'btn-green'}" onclick="toggleNetwork('${escapeHtml(m.id)}')">
-          ${m.connected ? 'Friends ✓ (Remove)' : '+ Add Friend'}
+        ${m.connected ? 'Friends ✓ (Remove)' : m.requestReceived ? '✅ Accept Request' : m.requestSent ? '⏳ Request Sent (Cancel)' : '+ Add Friend'}
         </button>
+        ${m.requestReceived ? `<button class="btn btn-red small" style="padding:6px 10px;font-size:0.78rem;margin-left:4px;" onclick="declineFriendRequest('${escapeHtml(m.id)}')">✕</button>` : ''}
       </div>`
     )
     .join('');
