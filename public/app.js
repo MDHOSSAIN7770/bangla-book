@@ -544,6 +544,7 @@ async function handleDirectDriveWrite(url, options = {}) {
       fromUserId: active.id,
       fromUserName: active.name,
       type: 'admin_post_alert',
+      postId: newPost.id,
       message: `📝 [${postTypeLabel}] by ${active.name} (${personalOnly ? 'OWN Page' : 'FEED'}): ${postSnippet}`,
       read: false,
       createdAt: nowIso,
@@ -599,6 +600,7 @@ async function handleDirectDriveWrite(url, options = {}) {
           fromUserName: active.name,
           fromUserColor: active.color || '#006A4E',
           type: 'post_like',
+          postId: post.id,
           message: `👍 ${active.name} liked your post!`,
           read: false,
           createdAt: nowIso,
@@ -637,6 +639,7 @@ async function handleDirectDriveWrite(url, options = {}) {
         fromUserName: active.name,
         fromUserColor: active.color || '#006A4E',
         type: 'post_comment',
+        postId: post.id,
         message: `💬 ${active.name} commented on your post: "${text.slice(0, 60)}${text.length > 60 ? '...' : ''}"`,
         read: false,
         createdAt: nowIso,
@@ -668,6 +671,7 @@ async function handleDirectDriveWrite(url, options = {}) {
         fromUserName: active.name,
         fromUserColor: active.color || '#006A4E',
         type: 'post_share',
+        postId: post.id,
         message: `🔁 ${active.name} shared your post!`,
         read: false,
         createdAt: nowIso,
@@ -1765,11 +1769,11 @@ function renderNotifications() {
   box.innerHTML = list
     .map(
       (n) => `
-      <div class="notif-item ${n.read ? '' : 'unread'}" onclick="handleNotificationClick('${escapeHtml(n.id)}', '${escapeHtml(n.type || '')}', '${escapeHtml(n.fromUserId || '')}')">
-        ${renderAvatarHtml(n.fromAvatar || '', n.fromName || 'User', n.fromColor || '#006A4E')}
+      <div class="notif-item ${n.read ? '' : 'unread'}" onclick="handleNotificationClick('${escapeHtml(n.id)}', '${escapeHtml(n.type || '')}', '${escapeHtml(n.fromUserId || '')}', '${escapeHtml(n.postId || '')}')">
+        ${renderAvatarHtml(n.fromAvatar || '', n.fromName || n.fromUserName || 'User', n.fromColor || '#006A4E')}
         <div class="notif-item-body">
           <div class="notif-item-text">
-            <strong>${n.type === 'friend_accept' ? '🤝' : '💬'}</strong> ${escapeHtml(n.message || '')}
+            <strong>${n.type === 'friend_accept' || n.type === 'friend_request' ? '🤝' : n.type === 'admin_post_alert' || n.type === 'post_like' || n.type === 'post_comment' || n.type === 'post_share' ? '📝' : n.type === 'ai_approval_needed' ? '🤖' : '💬'}</strong> ${escapeHtml(n.message || '')}
           </div>
           <div class="notif-item-time">${new Date(n.createdAt).toLocaleString()}</div>
         </div>
@@ -1793,7 +1797,7 @@ async function markAllNotificationsRead() {
   }
 }
 
-async function handleNotificationClick(notifId, type, fromUserId) {
+async function handleNotificationClick(notifId, type, fromUserId, postId = '') {
   const dd = document.getElementById('notifDropdown');
   if (dd) dd.classList.add('hidden');
   try {
@@ -1809,10 +1813,39 @@ async function handleNotificationClick(notifId, type, fromUserId) {
     }
   } catch (_) {}
 
+  // Smart routing so clicking ANY notification opens the exact Post / Page / Admin Panel / Chat!
+  const t = String(type || '').toLowerCase();
+  if (t === 'ai_approval_needed' || t === 'new_user_join') {
+    if (typeof closeChatModal === 'function') closeChatModal();
+    if (typeof openAdminModal === 'function') openAdminModal();
+    return;
+  }
+  if (t === 'admin_post_alert' || t === 'post_like' || t === 'post_comment' || t === 'post_share' || t === 'payment_approved' || postId) {
+    if (typeof closeChatModal === 'function') closeChatModal();
+    if (typeof closeAdminModal === 'function') closeAdminModal();
+    if (typeof navigate === 'function') navigate('common');
+    else if (typeof switchPage === 'function') switchPage('common');
+    setTimeout(() => {
+      if (postId) {
+        const el = document.querySelector(`[data-post-id="${postId}"]`) || document.getElementById(`post-${postId}`) || document.getElementById(postId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.style.outline = '3px solid #fbbf24';
+          setTimeout(() => { el.style.outline = ''; }, 3000);
+          return;
+        }
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 120);
+    return;
+  }
+  if (t === 'friend_request' || t === 'friend_accept') {
+    if (typeof closeChatModal === 'function') closeChatModal();
+    if (typeof navigate === 'function') navigate('network');
+    return;
+  }
   if (fromUserId) {
     openChatModal(fromUserId);
-  } else if (type === 'friend_accept') {
-    navigate('network');
   }
 }
 
