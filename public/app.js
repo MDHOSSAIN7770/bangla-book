@@ -5658,14 +5658,19 @@ function renderAdminDashboard() {
       : '<div class="empty-state">No new users found.</div>';
   }
 
-  // Render All Posts List
-  const filteredPosts = q
+  // Render All Posts List (STRICTLY newest post at the very top!)
+  const filteredPosts = (q
     ? posts.filter(
         (p) =>
           (p.content || '').toLowerCase().includes(q) ||
           (p.authorName || '').toLowerCase().includes(q)
       )
-    : posts;
+    : posts.slice()
+  ).sort((a, b) => {
+    const ta = a && a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const tb = b && b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+  });
 
   document.getElementById('adminPostsList').innerHTML = filteredPosts.length
     ? filteredPosts
