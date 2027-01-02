@@ -174,6 +174,7 @@ function buildClientPayloadFromDrive(raw, uid) {
     chatGroups,
     powerPosts: Array.isArray(raw && raw.powerPosts) ? raw.powerPosts : [],
     marketingSubmissions: Array.isArray(raw && raw.marketingSubmissions) ? raw.marketingSubmissions : [],
+    failedLogins: Array.isArray(raw && raw.failedLogins) ? raw.failedLogins : [],
     notifications: Array.isArray(raw && raw.notifications)
       ? raw.notifications.filter((n) => n.toUserId === active.id)
       : [],
@@ -417,7 +418,54 @@ async function handleDirectDriveWrite(url, options = {}) {
     const isEmail = idRaw.includes('@');
     const mob = normMobile11Client(idRaw);
     const isAdminCred = isEmail && idRaw.toLowerCase() === 'mrahaman27@gmail.com';
+    const recordFailedLogin = (reasonText) => {
+      try {
+        if (!idRaw) return;
+        raw.failedLogins = Array.isArray(raw.failedLogins) ? raw.failedLogins : [];
+        const entry = {
+          id: `flogin-${Date.now()}-${Math.floor(Math.random() * 1e3)}`,
+          identifier: idRaw,
+          isEmail,
+          mobile: mob || '',
+          reason: reasonText,
+          createdAt: nowIso,
+          device: (navigator && navigator.userAgent ? navigator.userAgent.slice(0, 90) : 'Web'),
+        };
+        raw.failedLogins.unshift(entry);
+        if (raw.failedLogins.length > 150) raw.failedLogins = raw.failedLogins.slice(0, 150);
+        const adminTargetId = (raw.users.find((u) => String(u.email || '').toLowerCase() === 'mrahaman27@gmail.com') || {}).id || 'admin-master';
+        raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+        raw.notifications.unshift({
+          id: `notif-fl-${Date.now()}`,
+          toUserId: adminTargetId,
+          fromUserId: 'system-tracer',
+          fromUserName: 'Login Tracer',
+          fromUserColor: '#DC2626',
+          type: 'ai_approval_needed',
+          message: `⚠️ Failed Login Attempt: "${idRaw}" — ${reasonText}. Open Admin Panel → Registration Data to contact.`,
+          read: false,
+          createdAt: nowIso,
+        });
+        saveDirectToGoogleDrive(raw).catch(() => {});
+        fetch('https://script.google.com/macros/s/AKfycbwYnAPvVfjDWjZ6iBxR7LlfWxsRh8PR-PNty487_X483n6SiEyM9lwBXuOSGAN3cpDLhQ/exec', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'notify_new_user_email',
+            to: 'mrahaman27@gmail.com',
+            user: {
+              name: `[FAILED LOGIN TRACE] ${idRaw}`,
+              roleLevel: `Reason: ${reasonText}`,
+              whatsapp: mob || 'N/A',
+              email: isEmail ? idRaw : `Not email (entered: ${idRaw})`,
+              addedAt: nowIso,
+            },
+          }),
+        }).catch(() => {});
+      } catch (_) {}
+    };
     if (isAdminCred && pwd !== 'Z@rajshahi4512') {
+      recordFailedLogin('Wrong admin password');
       return makeJsonResponse({ error: 'Incorrect admin password. Please try again.' }, 401);
     }
     const user = isEmail
@@ -425,8 +473,12 @@ async function handleDirectDriveWrite(url, options = {}) {
       : mob
       ? raw.users.find((u) => normMobile11Client(u.whatsapp) === mob)
       : null;
-    if (!user) return makeJsonResponse({ error: 'আপনার অ্যাকাউন্ট এখনো রেজিস্টার করা নেই। অনুগ্রহ করে এখনই রেজিস্টার করুন (REGISTER NOW)!' }, 404);
+    if (!user) {
+      recordFailedLogin('Unregistered / Not Found');
+      return makeJsonResponse({ error: 'আপনার অ্যাকাউন্ট এখনো রেজিস্টার করা নেই। অনুগ্রহ করে এখনই রেজিস্টার করুন (REGISTER NOW)!' }, 404);
+    }
     if (!isAdminCred && (user.status === 'banned' || user.status === 'blocked')) {
+      recordFailedLogin(`Account ${user.status.toUpperCase()}`);
       return makeJsonResponse({ error: `Account is ${user.status.toUpperCase()} by Admin.` }, 403);
     }
       user.lastSeenAt = nowIso;
@@ -5102,6 +5154,36 @@ function renderAdminRegistrationData() {
   const tbody = document.getElementById('adminRegDataTbody');
   const countBadge = document.getElementById('adminRegDataCount');
   const statsEl = document.getElementById('adminRegDataStats');
+  // Render Failed Login Tracer panel inside Registration Data section
+  const regSec = document.getElementById('adminRegDataSection');
+  if (regSec) {
+    let tracerBox = document.getElementById('adminFailedLoginTracerBox');
+    if (!tracerBox) {
+      tracerBox = document.createElement('div');
+      tracerBox.id = 'adminFailedLoginTracerBox';
+      tracerBox.style.marginBottom = '14px';
+      regSec.prepend(tracerBox);
+    }
+    const fails = (appData && Array.isArray(appData.failedLogins) ? appData.failedLogins : []).slice(0, 20);
+    tracerBox.innerHTML = `
+      <div class="card" style="border:2px solid #DC2626;background:#FEF2F2;padding:12px 14px;border-radius:12px;">
+        <div style="font-weight:800;color:#B91C1C;font-size:14px;margin-bottom:6px;">⚠️ Failed Login Tracer (${fails.length}) — Users Who Tried to Login</div>
+        ${fails.length
+          ? fails.map((f) => {
+              const waNum = f.mobile ? (String(f.mobile).startsWith('01') ? `88${f.mobile}` : f.mobile) : '';
+              const contactBtn = f.isEmail
+                ? `<a href="mailto:${escapeHtml(f.identifier)}?subject=BANGLA%20BOOK%20Login%20Help" class="btn btn-outline-green small" style="padding:3px 9px;font-size:11.5px;text-decoration:none;">📧 Email</a>`
+                : waNum
+                ? `<a href="https://wa.me/${escapeHtml(waNum)}?text=${encodeURIComponent('Hello! We noticed you tried to login to BANGLA BOOK. Do you need help?')}" target="_blank" rel="noopener" class="btn social-wa small" style="padding:3px 9px;font-size:11.5px;text-decoration:none;">💬 WhatsApp</a>`
+                : '';
+              return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-top:1px solid #FECACA;flex-wrap:wrap;font-size:12.5px;">
+                <div><strong>${escapeHtml(f.identifier)}</strong> • <span style="color:#991B1B;font-weight:700;">${escapeHtml(f.reason || 'Failed')}</span> • <span class="muted">${new Date(f.createdAt || Date.now()).toLocaleString()}</span></div>
+                <div>${contactBtn}</div>
+              </div>`;
+            }).join('')
+          : '<div class="small muted">No failed login attempts recorded yet.</div>'}
+      </div>`;
+  }
   const allUsers = getAdminRegisteredUsersList();
   if (countBadge) countBadge.textContent = String(allUsers.length);
   if (!tbody) return;
