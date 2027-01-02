@@ -318,6 +318,42 @@ async function handleDirectDriveWrite(url, options = {}) {
     if (!roleLevel) return makeJsonResponse({ error: 'All fields are mandatory: Please select a Level.' }, 400);
     if (!mobile11) return makeJsonResponse({ error: 'All fields are mandatory: Enter a valid 11-digit WhatsApp / Mobile No.' }, 400);
     if (!emailValid) return makeJsonResponse({ error: 'All fields are mandatory: Enter a valid Email Address.' }, 400);
+    // Anti-Fake / Anti-Robotic Email & Fake BD Mobile Validator
+    const checkFakeEmail = (em) => {
+      const [local, dom] = String(em || '').toLowerCase().split('@');
+      if (!local || !dom) return 'Invalid email format.';
+      const disposable = new Set([
+        'mailinator.com','tempmail.com','temp-mail.org','10minutemail.com','guerrillamail.com',
+        'yopmail.com','trashmail.com','sharklasers.com','getnada.com','fakeinbox.com',
+        'maildrop.cc','dispostable.com','throwawaymail.com','mintemail.com','moakt.com',
+        'emailondeck.com','example.com','test.com','fake.com','spam4.me','mailnesia.com',
+        'tmpmail.org','tmpmail.net','mohmal.com','mailcatch.com','mytemp.email','grr.la',
+      ]);
+      if (disposable.has(dom) || /(tempmail|trashmail|fake|guerrilla|mailinator|yopmail|10min)/i.test(dom)) {
+        return '🚫 Disposable / fake email domains are strictly blocked. Please use a real Gmail/Yahoo/Outlook email.';
+      }
+      if (local.length < 3 || /^\d+$/.test(local) || /(.)\1{4,}/.test(local) || /\d{8,}/.test(local)) {
+        return '🚫 Robotic or fake email pattern detected. Please use your real email address.';
+      }
+      if (/^(test|fake|bot|spam|noreply|no-reply|asdf|qwerty|abc|xyz|demo|robot)\d*$/i.test(local)) {
+        return '🚫 Robotic / test email addresses are strictly blocked.';
+      }
+      return '';
+    };
+    const checkFakeMobile = (m11) => {
+      if (!/^01[3-9]\d{8}$/.test(m11)) {
+        return '🚫 Invalid Bangladesh mobile prefix. Use a real 11-digit BD number (013–019).';
+      }
+      const tail = m11.slice(3);
+      if (/^(\d)\1{7}$/.test(tail) || /01234567|12345678|23456789|87654321|98765432|000000|111111|999999/.test(m11)) {
+        return '🚫 Fake / repeated / sequential mobile number detected. Please enter your real WhatsApp / Mobile No.';
+      }
+      return '';
+    };
+    const fakeEmailErr = checkFakeEmail(email);
+    if (fakeEmailErr) return makeJsonResponse({ error: fakeEmailErr }, 400);
+    const fakeMobErr = checkFakeMobile(mobile11);
+    if (fakeMobErr) return makeJsonResponse({ error: fakeMobErr }, 400);
     if (password.length < 4) return makeJsonResponse({ error: 'All fields are mandatory: Password must be at least 4 characters.' }, 400);
     const normEmailCanon = (em) => {
       const clean = String(em || '').trim().toLowerCase();
