@@ -395,36 +395,68 @@ async function handleDirectDriveWrite(url, options = {}) {
     if (!checkDriveDailyLimit('totalPosts', 3)) {
       return makeJsonResponse({ error: DAILY_LIMIT_MSG }, 429);
     }
-    bumpDriveDailyLimit('totalPosts');
     let content = '';
     let personalOnly = false;
     const media = [];
+    const skippedFiles = [];
+    const inferCategoryAndMime = (f) => {
+      const t = String(f.type || '').toLowerCase();
+      const n = String(f.name || '').toLowerCase();
+      if (t.startsWith('image/') || /\.(jpe?g|png|gif|webp|bmp|heic|heif)$/i.test(n)) {
+        return { category: 'image', mimeType: t.startsWith('image/') ? t : 'image/jpeg' };
+      }
+      if (t.startsWith('video/') || /\.(mp4|mov|webm|mkv|3gp|avi|m4v)$/i.test(n)) {
+        return { category: 'video', mimeType: t.startsWith('video/') ? t : 'video/mp4' };
+      }
+      if (t.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac)$/i.test(n)) {
+        return { category: 'audio', mimeType: t.startsWith('audio/') ? t : 'audio/mpeg' };
+      }
+      return { category: 'document', mimeType: t || 'application/octet-stream' };
+    };
     if (bodyObj.__formData) {
       const fd = bodyObj.__formData;
       content = String(fd.get('content') || '').trim();
       personalOnly = fd.get('personalOnly') === 'true' || fd.get('personalOnly') === '1';
-      const files = fd.getAll('files').filter((f) => f && f.size > 0);
+      const files = fd.getAll('files').filter((f) => f && typeof f === 'object' && f.size > 0);
       for (let i = 0; i < Math.min(files.length, 6); i++) {
         const f = files[i];
-        const maxBytes = f.type && f.type.startsWith('image/') ? 10 * 1024 * 1024 : 4 * 1024 * 1024;
-        if (f.size <= maxBytes) {
-          const dataUrl = await fileToDataUrlClient(f);
-          if (dataUrl) {
-            media.push({
-              id: `media-${Date.now()}-${i}`,
-              originalName: f.name,
-              category: f.type.startsWith('video/') ? 'video' : f.type.startsWith('audio/') ? 'audio' : f.type.startsWith('image/') ? 'image' : 'document',
-              mimeType: f.type.startsWith('image/') ? 'image/jpeg' : f.type,
-              url: dataUrl,
-            });
-          }
+        const info = inferCategoryAndMime(f);
+        // Images are always auto-compressed client-side first (accept up to 50 MB raw camera photo!).
+        // Videos / audio / docs accept up to 10 MB directly.
+        const maxBytes = info.category === 'image' ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
+        if (f.size > maxBytes) {
+          const mb = (f.size / (1024 * 1024)).toFixed(1);
+          const limitMb = info.category === 'image' ? 50 : 10;
+          skippedFiles.push(`${f.name || 'File'} (${mb} MB > max ${limitMb} MB)`);
+          continue;
+        }
+        const dataUrl = await fileToDataUrlClient(f);
+        if (dataUrl) {
+          media.push({
+            id: `media-${Date.now()}-${i}`,
+            originalName: f.name || `file-${i}`,
+            category: info.category,
+            mimeType: info.category === 'image' ? 'image/jpeg' : info.mimeType,
+            url: dataUrl,
+          });
+        } else {
+          skippedFiles.push(`${f.name || 'File'} (ফাইলটি পড়া যায়নি / unreadable)`);
         }
       }
     } else {
       content = String(bodyObj.content || '').trim();
       personalOnly = Boolean(bodyObj.personalOnly);
     }
-    if (!content && !media.length) return makeJsonResponse({ error: 'Please write text or attach media.' }, 400);
+    if (!content && !media.length) {
+      if (skippedFiles.length > 0) {
+        return makeJsonResponse({
+          error: `ফাইল আপলোড করা যায়নি: ${skippedFiles.join(', ')}.\n\nটিপস: বড় ভিডিও হলে (১০ MB-এর বেশি) ছোট করে আপলোড করুন অথবা YouTube / Facebook / Google Drive ভিডিও লিংক পোস্টে পেস্ট করুন!`,
+        }, 400);
+      }
+      return makeJsonResponse({ error: 'অনুগ্রহ করে কিছু লিখুন অথবা একটি ছবি/ভিডিও যুক্ত করুন (Please write text or attach media).' }, 400);
+    }
+    // Count daily limit ONLY after the post is actually valid!
+    bumpDriveDailyLimit('totalPosts');
     const newPost = {
       id: `post-${Date.now()}-${Math.round(Math.random() * 1e4)}`,
       authorId: active.id,
