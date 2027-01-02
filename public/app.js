@@ -129,6 +129,11 @@ function buildClientPayloadFromDrive(raw, uid) {
       avatar: u.avatar || '',
       color: u.color || '#006A4E',
       role: u.headline || u.roleLevel || 'User',
+      whatsapp: u.whatsapp || '',
+      telegram: u.telegram || '',
+      facebookHandle: u.facebookHandle || '',
+      xHandle: u.xHandle || '',
+      instagramHandle: u.instagramHandle || '',
       connected: Array.isArray(active.connections) && active.connections.includes(u.id),
       isOnline: false,
     }));
@@ -753,6 +758,26 @@ async function handleDirectDriveWrite(url, options = {}) {
     const thread = raw.messages.filter((m) => (m.fromUserId === active.id && m.toUserId === peerId) || (m.fromUserId === peerId && m.toUserId === active.id));
     await saveDirectToGoogleDrive(raw);
     return makeJsonResponse({ ok: true, deletedId: msgId, messages: thread });
+  }
+
+  // 7d) Chat Invite Bell Notification (POST /api/notifications/invite-chat/:peerId)
+  const inviteMatch = url.match(/^\/api\/notifications\/invite-chat\/([^/?]+)/);
+  if (inviteMatch && options.method === 'POST') {
+    const peerId = decodeURIComponent(inviteMatch[1]);
+    raw.notifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+    raw.notifications.unshift({
+      id: `notif-inv-${Date.now()}`,
+      toUserId: peerId,
+      fromUserId: active.id,
+      fromUserName: active.name,
+      fromUserColor: active.color || '#1D4ED8',
+      type: 'chat_invite',
+      message: `💬 ${active.name} invited you to chat in BANGLA BOOK Messenger!`,
+      read: false,
+      createdAt: nowIso,
+    });
+    await saveDirectToGoogleDrive(raw);
+    return makeJsonResponse({ ok: true, data: buildClientPayloadFromDrive(raw, active.id) });
   }
 
   // 7) Messenger Send (POST /api/messages/:peerId)
@@ -3882,6 +3907,10 @@ async function selectMessengerPeer(peerId) {
   const rawUserPeer = (appData && appData.users || []).find((u) => u.id === peerId) || {};
   const peerPhone = String(peer.whatsapp || rawUserPeer.whatsapp || '').trim();
   const safePeerPhone = escapeHtml(peerPhone);
+  const peerTg = String(peer.telegram || rawUserPeer.telegram || '').trim();
+  const peerFb = String(peer.facebookHandle || rawUserPeer.facebookHandle || '').trim();
+  const peerX = String(peer.xHandle || rawUserPeer.xHandle || '').trim();
+  const peerIg = String(peer.instagramHandle || rawUserPeer.instagramHandle || '').trim();
   header.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;">
       <div class="online-avatar-wrap">
@@ -3894,14 +3923,15 @@ async function selectMessengerPeer(peerId) {
       </div>
     </div>
     <div class="admin-action-bar" style="flex-wrap:wrap;gap:5px;">
+      <button type="button" class="social-btn" style="background:#0f766e;color:#fff;padding:4px 9px;font-size:0.74rem;font-weight:800;" onclick="openEditMySocialLinks()" title="Add or edit your own personal WA / TG / FB / X / IG links">🔗 My Links</button>
       <button type="button" class="social-btn" style="background:#006A4E;color:#fff;padding:4px 10px;font-size:0.74rem;font-weight:800;" onclick="callUserMobile('${safePeerPhone}', '${escapeHtml(peer.name)}')" title="Direct Mobile Call">📞 Call</button>
       <button type="button" class="social-btn" style="background:#16A34A;color:#fff;padding:4px 10px;font-size:0.74rem;font-weight:800;" onclick="callUserWhatsApp('${safePeerPhone}', '${escapeHtml(peer.name)}')" title="WhatsApp Call / Chat">🟢 WA Call</button>
       <button type="button" class="social-btn" style="background:#1D4ED8;color:#fff;padding:4px 9px;font-size:0.74rem;" onclick="sendChatInvite('${escapeHtml(peer.id)}', '${escapeHtml(peer.name)}')" title="Send chat invite notification">🔔 Invite</button>
       <button type="button" class="social-btn social-wa" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserWhatsApp('${safePeerPhone}', '${escapeHtml(peer.name)}')">WA</button>
-      <button type="button" class="social-btn social-tg" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserTelegram('${escapeHtml(peer.telegram || '')}', '${safePeerPhone}', '${escapeHtml(peer.name)}')">TG</button>
-      <button type="button" class="social-btn social-fb" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserFacebook('${escapeHtml(peer.facebookHandle || '')}', '${escapeHtml(peer.name)}')">FB</button>
-      <button type="button" class="social-btn social-x" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserX('${escapeHtml(peer.xHandle || '')}', '${escapeHtml(peer.name)}')">X</button>
-      <button type="button" class="social-btn social-ig" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserInstagram('${escapeHtml(peer.instagramHandle || '')}', '${escapeHtml(peer.name)}')">IG</button>
+      <button type="button" class="social-btn social-tg" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserTelegram('${escapeHtml(peerTg)}', '${safePeerPhone}', '${escapeHtml(peer.name)}')">TG</button>
+      <button type="button" class="social-btn social-fb" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserFacebook('${escapeHtml(peerFb)}', '${escapeHtml(peer.name)}')">FB</button>
+      <button type="button" class="social-btn social-x" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserX('${escapeHtml(peerX)}', '${escapeHtml(peer.name)}')">X</button>
+      <button type="button" class="social-btn social-ig" style="padding:4px 9px;font-size:0.74rem;" onclick="messageUserInstagram('${escapeHtml(peerIg)}', '${escapeHtml(peer.name)}')">IG</button>
     </div>`;
 
   document.getElementById('messengerSendForm').classList.remove('hidden');
@@ -4585,6 +4615,34 @@ function callUserWhatsApp(rawPhone, name) {
     return;
   }
   window.open(`https://wa.me/${digits}`, '_blank', 'noopener,noreferrer');
+}
+
+async function openEditMySocialLinks() {
+  if (!appData || !appData.profile) return;
+  const p = appData.profile;
+  const whatsapp = prompt('Your WhatsApp / Mobile Number (e.g. 017XXXXXXXX):', p.whatsapp || '');
+  if (whatsapp === null) return;
+  const telegram = prompt('Your Telegram username or link (optional):', p.telegram || '');
+  if (telegram === null) return;
+  const facebookHandle = prompt('Your Facebook profile URL or username (optional):', p.facebookHandle || '');
+  if (facebookHandle === null) return;
+  const xHandle = prompt('Your X (Twitter) username or link (optional):', p.xHandle || '');
+  if (xHandle === null) return;
+  const instagramHandle = prompt('Your Instagram username or link (optional):', p.instagramHandle || '');
+  if (instagramHandle === null) return;
+
+  const fd = new FormData();
+  fd.append('whatsapp', whatsapp.trim());
+  fd.append('telegram', telegram.trim());
+  fd.append('facebookHandle', facebookHandle.trim());
+  fd.append('xHandle', xHandle.trim());
+  fd.append('instagramHandle', instagramHandle.trim());
+  const res = await apiFetch('/api/profile', { method: 'PUT', body: fd });
+  const json = await res.json();
+  if (!res.ok) return showToast(json.error || 'Could not save links.');
+  if (json.data) appData = json.data;
+  if (activeMessengerPeerId) await selectMessengerPeer(activeMessengerPeerId);
+  showToast('Your personal links saved to Google Drive! 🔗✓');
 }
 
 async function loadAdminUsers() {
