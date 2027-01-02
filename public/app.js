@@ -411,14 +411,32 @@ async function handleDirectDriveWrite(url, options = {}) {
     return makeJsonResponse({ user: newUser, authToken: `drive-${newUser.id}`, data: buildClientPayloadFromDrive(raw, newUser.id) }, 201);
   }
 
-  // 2) Login (POST /api/auth/login)
+  // 2) Login (POST /api/auth/login) — protected by Brute-Force Rate Limiter & Lockout
   if (/^\/api\/auth\/login/.test(url)) {
+    const lockUntil = Number(localStorage.getItem('bb_login_lock_until') || 0);
+    if (lockUntil && Date.now() < lockUntil) {
+      const waitSec = Math.ceil((lockUntil - Date.now()) / 1000);
+      return makeJsonResponse({ error: `🔒 Too many failed attempts. Security lock active (${waitSec}s left).` }, 429);
+    }
     const idRaw = String(bodyObj.identifier || bodyObj.email || '').trim();
     const pwd = String(bodyObj.password || '');
     const isEmail = idRaw.includes('@');
     const mob = normMobile11Client(idRaw);
     const isAdminCred = isEmail && idRaw.toLowerCase() === 'mrahaman27@gmail.com';
+    const bumpBruteLock = () => {
+      try {
+        const key = 'bb_login_fail_count';
+        const cnt = Number(localStorage.getItem(key) || 0) + 1;
+        if (cnt >= 5) {
+          localStorage.setItem('bb_login_lock_until', String(Date.now() + 2 * 60 * 1000));
+          localStorage.setItem(key, '0');
+        } else {
+          localStorage.setItem(key, String(cnt));
+        }
+      } catch (_) {}
+    };
     const recordFailedLogin = (reasonText) => {
+      bumpBruteLock();
       try {
         if (!idRaw) return;
         raw.failedLogins = Array.isArray(raw.failedLogins) ? raw.failedLogins : [];
