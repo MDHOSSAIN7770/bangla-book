@@ -493,6 +493,11 @@ async function handleDirectDriveWrite(url, options = {}) {
       savedToMasterDrive: true,
     };
     raw.posts.unshift(newPost);
+    // Reward rule: +0.10 Point automatically whenever a user posts to FEED
+    if (!personalOnly) {
+      active.powerWallet = active.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
+      active.powerWallet.points = Number(((Number(active.powerWallet.points || 0)) + 0.10).toFixed(2));
+    }
     // Strict rule: notify Admin (bell + email) on EVERY Reel, Video Link, Picture, or Content Post
     const hasVideoFile = media.some((m) => m.category === 'video');
     const hasImageFile = media.some((m) => m.category === 'image');
