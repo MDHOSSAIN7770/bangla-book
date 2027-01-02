@@ -1163,6 +1163,10 @@ async function handleDirectDriveWrite(url, options = {}) {
     if (!Number.isFinite(amountBdt) || amountBdt < 0) {
       return makeJsonResponse({ error: 'Enter a valid TK amount.' }, 400);
     }
+    const existingPaid = Number(post.paidBdt || post.paidAmountBdt || 0);
+    if (existingPaid > 0) {
+      return makeJsonResponse({ error: `Already Paid & Approved (৳${existingPaid.toFixed(2)} BDT)!` }, 409);
+    }
     const author = (raw.users || []).find((u) => u.id === post.authorId);
     if (author && amountBdt > 0) {
       author.powerWallet = author.powerWallet || { bdt: 0, usd: 0, points: 0, lastApprovedAt: '', note: '' };
@@ -1171,7 +1175,9 @@ async function handleDirectDriveWrite(url, options = {}) {
       author.powerWallet.note = `Approved post payment: +৳${amountBdt.toFixed(2)} BDT`;
     }
     post.approvalStatus = 'approved';
-    post.paidAmountBdt = Number(((post.paidAmountBdt || 0) + amountBdt).toFixed(2));
+    const newPaidTotal = Number((existingPaid + amountBdt).toFixed(2));
+    post.paidBdt = newPaidTotal;
+    post.paidAmountBdt = newPaidTotal;
     post.paidAt = nowIso;
     raw.paymentLedger = Array.isArray(raw.paymentLedger) ? raw.paymentLedger : [];
     raw.paymentLedger.unshift({
@@ -5370,7 +5376,7 @@ async function createPromoDraft(e) {
 async function approvePromoCampaign(id) {
   if (!adminToken) return;
   const text = (document.getElementById(`promoDraftText_${id}`)?.value || '').trim();
-  const res = await fetch(`/api/admin/promo/${encodeURIComponent(id)}/approve`, {
+  const res = await apiFetch(`/api/admin/promo/${encodeURIComponent(id)}/approve`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
     body: JSON.stringify({ text }),
@@ -6100,15 +6106,15 @@ function renderAdminDashboard() {
                 <span class="${p.approvalStatus === 'pending' ? 'status-badge-restricted' : 'status-badge-active'}" style="margin-left:6px;">
                   ${p.approvalStatus === 'pending' ? 'PENDING' : 'APPROVED ✓'}
                 </span>
-                ${Number(p.paidBdt || 0) > 0 ? `<span class="badge-green" style="margin-left:4px;">Paid ৳${Number(p.paidBdt).toFixed(2)}</span>` : ''}
+                ${Number(p.paidBdt || p.paidAmountBdt || 0) > 0 ? `<span class="badge-green" style="margin-left:4px;">Paid ৳${Number(p.paidBdt || p.paidAmountBdt).toFixed(2)}</span>` : ''}
               </span>
               <span class="small">${escapeHtml((p.content || '[Media Post]').slice(0, 140))}</span>
               <span class="muted small">${(p.likes || []).length} Likes • ${(p.dislikes || []).length} Dislikes • ${(p.comments || []).length} Comments • ${(p.media || []).length} Files</span>
             </div>
             <div class="admin-action-bar" style="flex-wrap:wrap;gap:6px;align-items:center;">
               ${
-                Number(p.paidBdt || 0) > 0
-                  ? `<button type="button" class="btn btn-outline-green small" style="padding:5px 12px;font-size:0.78rem;font-weight:800;cursor:default;opacity:0.9;" disabled>✅ Paid (৳${Number(p.paidBdt).toFixed(2)})</button>`
+                Number(p.paidBdt || p.paidAmountBdt || 0) > 0
+                  ? `<button type="button" class="btn btn-outline-green small" style="padding:5px 12px;font-size:0.78rem;font-weight:800;cursor:default;opacity:0.9;" disabled>✅ Paid &amp; Approved (৳${Number(p.paidBdt || p.paidAmountBdt).toFixed(2)})</button>`
                   : `<select id="adminPostPaySelect_${escapeHtml(p.id)}" class="text-input" style="width:auto;padding:4px 8px;font-size:0.78rem;" onchange="onAdminPostPaySelectChange('${escapeHtml(p.id)}')" title="Select TK payment amount">
                       <option value="10">10 TK</option>
                       <option value="1">1 TK</option>
